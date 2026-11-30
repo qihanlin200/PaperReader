@@ -14,6 +14,14 @@ PaperReader is an AI assisted research paper workspace for macOS and Windows. Re
 
 Click either image to view it at full size.
 
+## Reading mode architecture
+
+[![Reading mode architecture showing quick reading, the deep reading evidence index, and PDF questions](docs/reading-mode-system-map-en.png)](docs/reading-mode-system-map-en.svg)
+
+Quick reading uses the full text or excerpts from key pages to produce an overview and suggest what to read next. In deep reading, each unit produces both a segment report and a short evidence summary with page references. Summaries from adjacent units form a paper-wide index that the model uses to synthesize findings and check their conditions and limits. When space permits, it also consults the detailed segment reports.
+
+For follow-up questions, PaperReader retrieves passages from the PDF and combines them with your selection and recent conversation. You can also quote a report excerpt, ask a question, and follow the answer’s page references back to the paper.
+
 ## Highlights
 
 ### Library and PDF reading

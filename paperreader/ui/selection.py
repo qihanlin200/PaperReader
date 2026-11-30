@@ -1,6 +1,30 @@
 """Keep PDF selections inside the clicked column and visual paragraph."""
 from dataclasses import dataclass
 from statistics import median
+import re
+
+
+_FOLIO = re.compile(r'(?:\d{1,4}|[ivxlcdm]{1,8})\Z', re.I)
+
+
+def without_page_folios(words, page_width, page_height):
+    """Omit isolated page numbers in the margins of a cross-page drag."""
+    line_sizes = {}
+    for word in words:
+        line = (word[5], word[6])
+        line_sizes[line] = line_sizes.get(line, 0) + 1
+    margin = max(24, page_height * .08)
+    kept = []
+    for word in words:
+        text = word[4].strip('[]().- ')
+        centre = (word[0] + word[2]) / 2
+        in_margin = word[1] < margin or word[3] > page_height - margin
+        isolated = line_sizes[(word[5], word[6])] == 1
+        if (in_margin and isolated and _FOLIO.fullmatch(text) and
+                abs(centre - page_width / 2) < page_width * .18):
+            continue
+        kept.append(word)
+    return kept
 
 
 def column_words(words, anchor, page_width, page_height):

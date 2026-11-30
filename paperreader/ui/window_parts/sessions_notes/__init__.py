@@ -1,6 +1,7 @@
 """Sessions Notes behavior for the main window."""
 from html import escape
 from pathlib import Path
+from datetime import datetime
 import uuid
 from paperreader.services.lazy import fitz
 from PySide6.QtCore import Signal, QSignalBlocker, QUrl, QUrlQuery
@@ -339,7 +340,10 @@ class SessionsNotesMixin:
     def preview_mark(self, row):
         if self.paper and 0 <= row < len(self.paper["marks"]):
             mark = self.paper["marks"][row]
-            self.mark_preview.set_markdown(f"### 第 {mark['page']+1} 页\n\n{mark['text']}\n\n---\n\n{mark['comment']}")
+            if mark.get("kind") == "quick":
+                self.mark_preview.set_markdown(f"### 第 {mark['page']+1} 页\n\n{mark['comment']}")
+            else:
+                self.mark_preview.set_markdown(f"### 第 {mark['page']+1} 页\n\n{mark['text']}\n\n---\n\n{mark['comment']}")
         else: self.mark_preview.set_markdown("")
 
     def edit_markdown(self, title, text=""):
@@ -350,31 +354,54 @@ class SessionsNotesMixin:
         accepted = dialog.exec()
         return editor.toPlainText(), bool(accepted)
 
-    def selection_action(self, action, text, rects, page=None):
+    def selection_action(self, action, text, rects, page=None, page_rects=None, page_texts=None):
         page = self.page if page is None else page
+        page_rects = page_rects or [(page, rects)]
+        page_texts = page_texts or {}
         if action == "复制":
             from PySide6.QtWidgets import QApplication
             QApplication.clipboard().setText(text)
         elif action == "针对所选内容提问":
+            if self.pdf_fullscreen_state is not None:
+                self.toggle_pdf_fullscreen()
             self.quote_passage = Passage(page, text, tuple(rects))
-            self.quote = f"[第 {page+1} 页] {text}"; self.quote_label.set_markdown(self.quote); self.quote_box.show(); self.question.setFocus()
+            page_label = (f"第 {page_rects[0][0]+1}–{page_rects[-1][0]+1} 页"
+                          if len(page_rects) > 1 else f"第 {page+1} 页")
+            self.quote = f"[{page_label}] {text}"; self.quote_label.set_markdown(self.quote); self.quote_box.show(); self.question.setFocus()
         elif action in ("取消高亮", "删除批注"):
             if not self.paper: return
             for mark in self.paper["marks"]:
-                if mark["page"] == page and any(fitz.Rect(a).intersects(fitz.Rect(b)) for a in rects for b in mark["rects"]):
-                    if action == "取消高亮": mark["highlight"] = False
-                    else: mark["comment"] = ""
+                for selected_page, selected_rects in page_rects:
+                    if mark["page"] == selected_page and any(
+                            fitz.Rect(a).intersects(fitz.Rect(b))
+                            for a in selected_rects for b in mark["rects"]):
+                        if action == "取消高亮": mark["highlight"] = False
+                        else: mark["comment"] = ""
+                        break
             self.paper["marks"] = [m for m in self.paper["marks"] if m.get("highlight", True) or m.get("comment")]
             self.persist(); self.refresh()
         elif action == "翻译所选内容":
             if self.busy: return
             self.show_translation(text)
+        elif action == "快速批注":
+            if not self.paper or page is None: return
+            timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            self.paper["marks"].append(dict(
+                id=str(uuid.uuid4()), page=page, text="快速批注点", rects=rects,
+                comment=f"快速批注点 · {timestamp}", highlight=False, kind="quick"))
+            self.persist(); self.refresh()
+            self.analysis_tabs.setCurrentWidget(self.marks_tab)
+            self.marks.setCurrentRow(len(self.paper["marks"]) - 1)
         else:
             comment = ""
             if action == "添加批注":
                 comment, ok = self.edit_markdown("添加批注")
                 if not ok: return
-            self.paper["marks"].append(dict(id=str(uuid.uuid4()), page=page, text=text, rects=rects, comment=comment, highlight=True))
+            for selected_page, selected_rects in page_rects:
+                self.paper["marks"].append(dict(
+                    id=str(uuid.uuid4()), page=selected_page,
+                    text=page_texts.get(selected_page, text),
+                    rects=selected_rects, comment=comment, highlight=True))
             self.persist(); self.refresh()
 
     def show_translation(self, original):
@@ -398,7 +425,11 @@ class SessionsNotesMixin:
         if not self.busy: dialog.testing = False
 
     def goto_mark(self, item):
-        self.view.jump(self.paper["marks"][self.marks.row(item)]["page"])
+        mark = self.paper["marks"][self.marks.row(item)]
+        if mark.get("kind") == "quick" and mark.get("rects"):
+            self.view.show_citation(mark["page"], mark["rects"])
+        else:
+            self.view.jump(mark["page"])
 
     def edit_mark(self):
         row = self.marks.currentRow()

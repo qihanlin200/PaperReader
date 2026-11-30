@@ -110,7 +110,7 @@ class ThemesMixin:
             pane.layout().setContentsMargins(inset, inset, inset, inset)
         default_mark = Path(__file__).resolve().parent.parent.parent.parent / "assets" / "brand-diamond.svg"
         self.brand_icon.setPixmap(QIcon(str(pack.brand_icon or default_mark)).pixmap(QSize(24, 24)))
-        self.question.setPlaceholderText(pack.question_placeholder)
+        self.question.setPlaceholderText("输入论文分析、原文追问，或继续中断的任务…")
 
     def build_model_settings(self, dialog, form):
         return build_model_settings(self, dialog, form, Job)

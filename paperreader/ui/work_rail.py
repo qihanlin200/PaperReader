@@ -117,6 +117,22 @@ def draw_symbol(painter, symbol, color):
         painter.drawRoundedRect(QRectF(9, 2, 8, 6), 2, 2)
         for y in (12, 16, 20):
             painter.drawLine(9, y, 17, y)
+    elif symbol == 'copy':
+        painter.drawRoundedRect(QRectF(7, 6, 15, 17), 2, 2)
+        painter.drawLine(4, 18, 4, 3); painter.drawLine(4, 3, 17, 3)
+        painter.drawLine(10, 11, 18, 11); painter.drawLine(10, 15, 18, 15)
+    elif symbol == 'translate':
+        painter.drawRoundedRect(QRectF(2, 3, 22, 20), 3, 3)
+        painter.drawLine(13, 3, 13, 23)
+        painter.drawText(QRectF(3, 4, 10, 17), Qt.AlignmentFlag.AlignCenter, 'A')
+        painter.drawText(QRectF(13, 4, 10, 17), Qt.AlignmentFlag.AlignCenter, '文')
+    elif symbol == 'highlight':
+        painter.drawLine(3, 23, 23, 23)
+        marker = QPainterPath(QPointF(5, 18))
+        marker.lineTo(16, 4); marker.lineTo(22, 9); marker.lineTo(11, 22)
+        marker.closeSubpath()
+        painter.drawPath(marker)
+        painter.drawLine(14, 7, 20, 12)
     elif symbol == 'shield':
         shield = QPainterPath(QPointF(13, 2))
         shield.lineTo(22, 6); shield.lineTo(21, 15)

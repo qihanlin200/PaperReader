@@ -552,7 +552,8 @@ class StreamingUITests(unittest.TestCase):
         self.assertIn('partial answer', answer)
         self.assertIn('生成中断', answer)
         self.assertTrue(self.errors)
-        self.assertEqual(self.window.question.toPlainText(), 'question')
+        self.assertEqual(self.window.question.toPlainText(), '')
+        self.assertEqual(self.library.all()[0]['messages'][-1]['resume']['partial'], 'partial answer')
         self.assertTrue(self.window.chat_status.toggle.isChecked())
         self.assertFalse(self.window.chat_status.timer.isActive())
 
@@ -698,7 +699,7 @@ class StreamingUITests(unittest.TestCase):
         self.assertFalse(any(key.startswith('paperreader-figure:')
                              for key in browser.math_resources))
 
-    def test_read_button_restarts_and_continue_preserves_partial(self):
+    def test_analysis_can_restart_and_continue_preserves_partial(self):
         from PySide6.QtCore import QUrl
         from PySide6.QtGui import QTextCursor
         from PySide6.QtTest import QTest
@@ -717,18 +718,21 @@ class StreamingUITests(unittest.TestCase):
 
         with patch('paperreader.ui.window.complete', side_effect=model):
             for index in (1, 2):
-                self.assertEqual(window.read_button.text(), "阅读")
+                self.assertEqual(window.send_button.text(), "发送 ↑")
                 window.read_button.click()
+                self.assertEqual(window.send_button.text(), "停止")
                 self.assertEqual(window.read_button.text(), "停止")
                 deadline = time.monotonic() + 1.5
                 while f"第{index}次的部分内容" not in window.summary.toPlainText() and time.monotonic() < deadline:
                     QTest.qWait(10)
                 self.assertIn(f"第{index}次的部分内容", window.summary.toPlainText())
-                window.read_button.click()
+                (window.read_button if index == 1 else window.send_button).click()
                 self.wait()
+                self.assertEqual(window.read_button.text(), "阅读")
+                self.assertEqual(window.send_button.text(), "发送 ↑")
                 self.assertIn("继续阅读", window.summary.toPlainText())
                 self.assertTrue(self.library.get(window.paper['id'])['analyses']['quick']['stopped'])
-            self.assertEqual(len(requests[1]), 2)  # Top button restarted with no partial answer.
+            self.assertEqual(len(requests[1]), 2)  # A fresh run excludes the partial answer.
             window.reload(window.paper["id"])
             link = window.summary.document().find("继续阅读")
             self.assertFalse(link.isNull())
@@ -742,6 +746,88 @@ class StreamingUITests(unittest.TestCase):
         self.assertIn("第2次的部分内容。续读完成。", window.summary.toPlainText())
         self.assertNotIn("继续阅读", window.summary.toPlainText())
         self.assertEqual(self.errors, [])
+
+    def test_deep_progress_waits_for_synthesis_and_final_save(self):
+        import threading
+        from PySide6.QtTest import QTest
+        release = threading.Event()
+        def staged(_pages, _config, _key, _mode, _complete, emit, **_kwargs):
+            def event(kind, **fields):
+                emit(json.dumps({'kind': kind, **fields}, ensure_ascii=False))
+            event('plan', plan='v6', total=23, segment_total=22)
+            for index in range(22):
+                event('checkpoint', title=f'全文精读 · 第 {index+1}/22 段', text='分段内容')
+            event('phase', phase='synthesis', round=1, total=8)
+            for index in range(5):
+                event('checkpoint', title=f'精读证据整理 · 第 1 轮 {index+1}/8 组', text='证据内容')
+            release.wait(3)
+            event('phase', phase='final')
+            event('checkpoint', title='生成全文精读总报告', text='最终内容')
+            return dict(scope='全部原文', text='最终内容', report='最终内容',
+                        segments_text='分段内容', segments=22)
+        self.window.analysis_mode.setCurrentIndex(1)
+        with patch('paperreader.ui.window.run_analysis', side_effect=staged):
+            try:
+                self.window.analyze()
+                deadline = time.monotonic() + 2
+                while len(self.window.paper.get('analyses', {}).get('deep', {}).get('resume', {}).get('completed', [])) < 27 \
+                        and time.monotonic() < deadline:
+                    QTest.qWait(10)
+                self.assertTrue(self.window.busy)
+                self.assertGreaterEqual(self.window.analysis_progress_bar.value(), 75)
+                self.assertLess(self.window.analysis_progress_bar.value(), 100)
+                self.assertNotIn('100%', self.window.analysis_progress_label.text())
+                self.window.persist()
+                self.assertNotEqual(self.window.statusBar().currentMessage(), '已保存到本地')
+            finally:
+                release.set()
+                self.wait()
+        self.assertEqual(self.window.analysis_progress_bar.value(), 100)
+        self.assertEqual(self.window.analysis_progress_label.text(), '100%')
+        self.assertEqual(self.errors, [])
+
+    def test_deep_stream_updates_do_not_rebuild_completed_segments(self):
+        from paperreader.ui.markdown import MarkdownBrowser
+        self.window.analysis_mode.setCurrentIndex(1)
+        self.window.select_deep_view('segments')
+        browser = self.window.analysis_browsers['deep_segments']
+        self.assertIsInstance(browser, MarkdownBrowser)
+        draft_key = self.paper['id'] + ':deep'
+        stable = '# 分段报告\n\n## 第 1 段\n\n已完成证据 [第 1 页]'
+        with patch.object(browser, '_replace_html', wraps=browser._replace_html) as replace:
+            for count in range(1, 40):
+                live = '\n\n## 第 2 段\n\n' + '正在生成。' * count
+                self.window.summary_drafts[draft_key] = dict(
+                    report='精读报告等待中', segments=stable + live,
+                    segments_stable=stable, segments_live=live)
+                self.window.refresh_analysis()
+            self.assertLessEqual(replace.call_count, 2)
+            self.assertEqual(browser.toPlainText().count('已完成证据'), 1)
+            self.assertIn('正在生成。' * 39, browser.toPlainText())
+            self.assertIn('paperreader-page://open', browser.document().toHtml())
+
+    def test_deep_index_is_saved_but_not_shown_in_segment_view(self):
+        calls = 0
+        def model(config, key, messages, on_chunk=None, *, cancel=None, on_usage=None):
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                answer = ('分段内容与证据 [第 1 页]\n\n# 证据索引\n'
+                          '主题：方法\n- 主张：方法有效；依据：第 1 页')
+            else:
+                answer = '最终精读报告'
+            on_chunk(answer)
+            return answer
+        self.window.analysis_mode.setCurrentIndex(1)
+        with patch('paperreader.ui.window.complete', side_effect=model):
+            self.window.analyze()
+            self.wait()
+        saved = self.library.get(self.paper['id'])['analyses']['deep']
+        self.assertTrue(saved['complete'])
+        self.assertEqual(saved['evidence_index']['segment_count'], 1)
+        self.window.select_deep_view('segments')
+        self.assertIn('分段内容与证据', self.window.summary.toPlainText())
+        self.assertNotIn('证据索引', self.window.summary.toPlainText())
 
     def test_title_double_click_opens_and_context_menu_renames_in_wide_dialog(self):
         from PySide6.QtWidgets import QInputDialog, QMenu
@@ -880,6 +966,115 @@ class StreamingUITests(unittest.TestCase):
         self.assertEqual(view.selected()[0], 'Alpha Beta')
         view.close(); doc.close()
 
+    def test_pdf_drag_selects_exact_characters_in_both_directions(self):
+        from PySide6.QtCore import QPoint, Qt
+        from PySide6.QtTest import QTest
+        from paperreader.ui.pdf import PageView
+        doc = fitz.open()
+        page = doc.new_page(); page.insert_text((72, 72), 'Alpha Beta')
+        view = PageView(); view.display(page, []); view.show()
+        chars = [char for span in page.get_text('rawdict')['blocks'][0]['lines'][0]['spans']
+                 for char in span['chars']]
+        def point(index, after=False):
+            rect = fitz.Rect(chars[index]['bbox'])
+            x = rect.x1 - .2 if after else rect.x0 + .2
+            return QPoint(round(x * view.scale), round((rect.y0 + rect.y1) / 2 * view.scale))
+        start, end = point(2), point(7, after=True)  # p through e
+        QTest.mousePress(view, Qt.MouseButton.LeftButton, pos=start)
+        QTest.mouseMove(view, point(3, after=True))
+        self.assertEqual(view.selected()[0], 'ph')
+        QTest.mouseMove(view, end)
+        self.assertEqual(view.selected()[0], 'pha Be')
+        QTest.mouseRelease(view, Qt.MouseButton.LeftButton, pos=end)
+        self.assertEqual(view.selected()[0], 'pha Be')
+        QTest.mousePress(view, Qt.MouseButton.LeftButton, pos=end)
+        QTest.mouseMove(view, start)
+        QTest.mouseRelease(view, Qt.MouseButton.LeftButton, pos=start)
+        self.assertEqual(view.selected()[0], 'pha Be')
+        QTest.mousePress(view, Qt.MouseButton.LeftButton, pos=point(0))
+        QTest.mouseRelease(view, Qt.MouseButton.LeftButton, pos=point(0, after=True))
+        self.assertEqual(view.selected()[0], 'A')
+        QTest.mousePress(view, Qt.MouseButton.LeftButton, pos=QPoint(10, 10))
+        QTest.mouseRelease(view, Qt.MouseButton.LeftButton, pos=end)
+        self.assertEqual(view.selected(), ('', []))
+        view.close(); doc.close()
+
+    def test_pdf_drag_selects_across_pages_in_both_directions(self):
+        from PySide6.QtCore import QPoint, Qt
+        from PySide6.QtTest import QTest
+        from paperreader.ui.pdf import ContinuousPDF
+        doc = fitz.open()
+        for number, text in enumerate(('Alpha Beta', 'Second Page', 'Third End'), 1):
+            page = doc.new_page(width=300, height=260)
+            page.insert_text((40, 65), text)
+            page.insert_text((148, 245), str(number))
+        reader = ContinuousPDF(); reader.resize(640, 800); reader.show(); reader.load(doc)
+        self.app.processEvents()
+        for index in range(3):
+            reader.ensure_selection_page(index)
+        def point(index, x):
+            view = reader.pages[index]
+            word = view.words[0]
+            return QPoint(round(x * view.scale), round((word[1] + word[3]) / 2 * view.scale))
+        first = point(0, reader.pages[0].words[0][0] + 1)
+        last = point(1, reader.pages[1].words[0][2] - .2)
+        start_view, end_view = reader.pages[:2]
+        cross_end = start_view.mapFrom(reader.widget(), end_view.mapTo(reader.widget(), last))
+        QTest.mousePress(start_view, Qt.MouseButton.LeftButton, pos=first)
+        QTest.mouseMove(start_view, cross_end)
+        QTest.mouseRelease(start_view, Qt.MouseButton.LeftButton, pos=cross_end)
+        payload = reader.cross_selection_payload()
+        self.assertEqual([item[0] for item in payload], [0, 1])
+        self.assertEqual(payload[0][1], 'Alpha Beta')
+        self.assertEqual(payload[1][1], 'Second')
+        self.assertTrue(all(item[2] for item in payload))
+        reader.clear_cross_selection()
+        reverse_start = point(1, reader.pages[1].words[0][2] - .2)
+        reverse_end = point(0, reader.pages[0].words[0][0] + 1)
+        cross_end = end_view.mapFrom(reader.widget(), start_view.mapTo(reader.widget(), reverse_end))
+        QTest.mousePress(end_view, Qt.MouseButton.LeftButton, pos=reverse_start)
+        QTest.mouseMove(end_view, cross_end)
+        QTest.mouseRelease(end_view, Qt.MouseButton.LeftButton, pos=cross_end)
+        payload = reader.cross_selection_payload()
+        self.assertEqual([item[0] for item in payload], [0, 1])
+        self.assertEqual(payload[0][1], 'Alpha Beta')
+        self.assertEqual(payload[1][1], 'Second')
+        reader.clear_cross_selection()
+        third_view = reader.pages[2]
+        third = point(2, third_view.words[0][2] - .2)
+        cross_end = start_view.mapFrom(reader.widget(), third_view.mapTo(reader.widget(), third))
+        QTest.mousePress(start_view, Qt.MouseButton.LeftButton, pos=first)
+        QTest.mouseMove(start_view, cross_end)
+        QTest.mouseRelease(start_view, Qt.MouseButton.LeftButton, pos=cross_end)
+        payload = reader.cross_selection_payload()
+        self.assertEqual([item[0] for item in payload], [0, 1, 2])
+        self.assertEqual(payload[1][1], 'Second Page')
+        self.assertEqual(payload[2][1], 'Third')
+        reader.verticalScrollBar().setValue(reader.verticalScrollBar().maximum())
+        reader.scrolled()
+        self.assertEqual([item[1] for item in reader.cross_selection_payload()],
+                         [item[1] for item in payload])
+        reader.clear_document(); reader.close(); doc.close()
+
+    def test_cross_page_selection_actions_use_all_selected_pages(self):
+        from PySide6.QtWidgets import QApplication
+        doc = fitz.open()
+        for label in ('First page', 'Second page'):
+            doc.new_page().insert_text((72, 72), label)
+        paper = self.library.import_pdf(doc.tobytes(), 'Cross page paper')
+        doc.close(); self.window.reload(paper['id'])
+        selected = [(0, 'First', [[72, 60, 100, 75]]),
+                    (1, 'Second', [[72, 60, 112, 75]])]
+        with patch.object(self.window.view, 'cross_selection_payload', return_value=selected):
+            self.window.pdf_action(1, '复制', 'Second', selected[1][2])
+            self.assertEqual(QApplication.clipboard().text(), 'First\n\nSecond')
+            self.window.pdf_action(1, '针对所选内容提问', 'Second', selected[1][2])
+            self.assertIn('第 1–2 页', self.window.quote)
+            self.assertIn('First\n\nSecond', self.window.quote)
+            self.window.pdf_action(1, '高亮', 'Second', selected[1][2])
+        self.assertEqual([mark['page'] for mark in self.window.paper['marks']], [0, 1])
+        self.assertEqual([mark['text'] for mark in self.window.paper['marks']], ['First', 'Second'])
+
     def test_splitter_click_collapse_restore_and_immediate_drag(self):
         from PySide6.QtTest import QTest
         from PySide6.QtCore import Qt, QPoint
@@ -953,10 +1148,16 @@ class StreamingUITests(unittest.TestCase):
     def test_native_pinch_follows_each_delta_and_ignores_duplicate_qt_pinch(self):
         from PySide6.QtCore import QPoint, QPointF, Qt
         from PySide6.QtGui import QNativeGestureEvent, QPointingDevice, QWheelEvent
+        from PySide6.QtTest import QTest
         from PySide6.QtWidgets import QGestureEvent, QPinchGesture
         self.window.show(); self.app.processEvents()
         reader = self.window.view
         page = reader.pages[0]
+        deadline = time.monotonic() + 6
+        while page.bitmap is None and time.monotonic() < deadline:
+            QTest.qWait(25)
+            self.app.processEvents()
+        self.assertIsNotNone(page.bitmap)
         original_bitmap = page.bitmap.cacheKey()
         original_scale = reader.scale
         centre = reader.viewport().rect().center()
@@ -1028,23 +1229,78 @@ class StreamingUITests(unittest.TestCase):
         QApplication.sendEvent(reader.viewport(), zoom)
         self.assertAlmostEqual(reader.scale, original_scale*2**(120/480))
 
-    def test_pdf_fullscreen_starts_at_150_percent_and_restores_zoom(self):
+    def test_pdf_fullscreen_uses_auto_fit_and_restores_preview_width(self):
+        from PySide6.QtTest import QTest
+        self.window.show()
+        QTest.qWait(120); self.app.processEvents()
+        reader = self.window.view
+        def expected_fit():
+            width = min(reader.viewport().width(), reader.width() - 2 * reader.frameWidth()
+                        - reader.verticalScrollBar().sizeHint().width())
+            return max(.5, min(4, (width-28)/reader.pages[0].base_size[0]))
+        self.assertTrue(reader.auto_fit_width)
+        self.window.toggle_pdf_fullscreen()
+        QTest.qWait(120); self.app.processEvents()
+        self.assertAlmostEqual(reader.scale, expected_fit(), places=2)
+        self.window.toggle_pdf_fullscreen()
+        self.app.processEvents()
+        if self.window.reading_splitter.sizes()[0] == 0:
+            self.window.reading_splitter.toggle(0)
+        QTest.qWait(120); self.app.processEvents()
+        self.assertAlmostEqual(reader.scale, expected_fit(), places=2)
+
+    def test_pdf_selection_followup_exits_fullscreen_and_restores_layout(self):
         self.window.show()
         self.app.processEvents()
-        original_scale = self.window.view.scale
+        original_sizes = self.window.reading_splitter.sizes()
         self.window.toggle_pdf_fullscreen()
         self.app.processEvents()
-        self.assertAlmostEqual(self.window.view.scale, 1.5)
-        self.assertEqual(self.window.zoom_label.text(), '150%')
-        self.window.toggle_pdf_fullscreen()
+        self.assertIsNotNone(self.window.pdf_fullscreen_state)
+
+        self.window.pdf_action(0, '针对所选内容提问', 'Paper text', [[72, 60, 120, 80]])
         self.app.processEvents()
-        self.assertAlmostEqual(self.window.view.scale, original_scale)
+
+        self.assertIsNone(self.window.pdf_fullscreen_state)
+        self.assertFalse(self.window.isFullScreen())
+        self.assertEqual(self.window.reading_splitter.sizes(), original_sizes)
+        self.assertTrue(self.window.quote_box.isVisible())
+        self.assertIn('Paper text', self.window.quote)
+        self.assertTrue(self.window.question.hasFocus())
+
+    def test_pdf_auto_fit_tracks_preview_resize_until_manual_zoom(self):
+        from PySide6.QtTest import QTest
+        self.window.show()
+        QTest.qWait(120); self.app.processEvents()
+        reader = self.window.view
+        def expected_fit():
+            width = min(reader.viewport().width(), reader.width() - 2 * reader.frameWidth()
+                        - reader.verticalScrollBar().sizeHint().width())
+            return max(.5, min(4, (width - 28) / reader.pages[0].base_size[0]))
+        self.assertTrue(self.window.pdf_calibrate_button.isChecked())
+        self.window.reading_splitter.setSizes([650, 400, 400])
+        QTest.qWait(120); self.app.processEvents()
+        self.assertAlmostEqual(reader.scale, expected_fit(), places=2)
+        self.window.zoom(1.2)
+        manual_scale = reader.scale
+        self.assertFalse(reader.auto_fit_width)
+        self.assertFalse(self.window.pdf_calibrate_button.isChecked())
+        self.window.reading_splitter.setSizes([500, 475, 475])
+        QTest.qWait(120); self.app.processEvents()
+        self.assertAlmostEqual(reader.scale, manual_scale)
+        self.window.pdf_calibrate_button.click()
+        QTest.qWait(120); self.app.processEvents()
+        self.assertTrue(reader.auto_fit_width)
+        self.assertAlmostEqual(reader.scale, expected_fit(), places=2)
 
     def test_live_zoom_reuses_pages_and_bitmap_until_settled(self):
         from PySide6.QtTest import QTest
         self.window.show()
         for _ in range(10): self.app.processEvents()
         reader = self.window.view; page = reader.pages[0]
+        deadline = time.monotonic() + 6
+        while page.bitmap is None and time.monotonic() < deadline:
+            QTest.qWait(25)
+            self.app.processEvents()
         self.assertIsNotNone(page.bitmap)
         bitmap_key = page.bitmap.cacheKey()
         old_render_scale = page.render_scale
@@ -1059,6 +1315,71 @@ class StreamingUITests(unittest.TestCase):
             self.app.processEvents()
         self.assertEqual(page.render_scale, reader.scale)
         self.assertNotEqual(page.bitmap.cacheKey(), bitmap_key)
+
+    def test_pdf_context_menu_adds_quick_annotation_without_dialog(self):
+        from PySide6.QtCore import QPoint
+        from PySide6.QtGui import QIcon
+        from PySide6.QtTest import QTest
+        from unittest.mock import MagicMock
+        self.window.show()
+        page_view = self.window.view.pages[0]
+        deadline = time.monotonic() + 6
+        while page_view.page is None and time.monotonic() < deadline:
+            self.app.processEvents(); QTest.qWait(25)
+        self.assertIsNotNone(page_view.page)
+        class FakeMenu:
+            def __init__(self, parent):
+                self.actions = []
+            def setObjectName(self, name):
+                pass
+            def addSeparator(self):
+                pass
+            def addAction(self, *args):
+                action = MagicMock()
+                action.text.return_value = args[-1]
+                action.icon.return_value = args[0] if len(args) == 2 else QIcon()
+                self.actions.append(action)
+                return action
+            def exec(self, position):
+                action = next(item for item in self.actions if item.text() == '快速批注')
+                self.assertions(self.actions, action)
+                return action
+        def check_action(actions, action):
+            self.assertEqual(len(actions), 8)
+            self.assertTrue(all(not item.icon().isNull() for item in actions))
+            self.assertFalse(action.icon().isNull())
+            action.setEnabled.assert_called_with(True)
+        with patch('paperreader.ui.pdf.QMenu', FakeMenu), patch.object(
+                self.window, 'edit_markdown', side_effect=AssertionError('不应弹出编辑窗口')):
+            FakeMenu.assertions = staticmethod(check_action)
+            page_view.show_context_menu(QPoint(90, 100), QPoint(90, 100))
+        mark = self.library.get(self.paper['id'])['marks'][-1]
+        self.assertEqual(mark['kind'], 'quick')
+        self.assertFalse(mark['highlight'])
+        self.assertRegex(mark['comment'], r'^快速批注点 · \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$')
+        self.assertEqual(self.window.analysis_tabs.currentWidget(), self.window.marks_tab)
+        self.assertEqual(self.window.marks.currentRow(), 0)
+        self.assertIn(mark['comment'], self.window.mark_preview.toPlainText())
+
+    def test_pdf_click_shows_caret_only_on_text(self):
+        from PySide6.QtCore import QPoint, Qt
+        from PySide6.QtTest import QTest
+        from paperreader.ui.pdf import PageView
+        doc = fitz.open()
+        page = doc.new_page()
+        page.insert_text((72, 72), 'Paper text')
+        view = PageView()
+        view.display(page, [])
+        view.show()
+        word = view.words[0]
+        text_pos = QPoint(round((word[0] + word[2]) / 2 * view.scale),
+                          round((word[1] + word[3]) / 2 * view.scale))
+        QTest.mouseClick(view, Qt.MouseButton.LeftButton, pos=text_pos)
+        self.assertIsNotNone(view.caret)
+        self.assertIsNone(view.caret_at(QPoint(10, 10)))
+        QTest.mouseClick(view, Qt.MouseButton.LeftButton, pos=QPoint(10, 10))
+        self.assertIsNone(view.caret)
+        view.close(); doc.close()
 
     def test_remove_highlight_and_comment_independently(self):
         p = self.window.paper
@@ -1140,9 +1461,9 @@ class StreamingUITests(unittest.TestCase):
         self.assertFalse(self.window.quote_box.isHidden())
         self.window.clear_quote()
         self.assertTrue(self.window.quote_box.isHidden())
-        next(button for button in self.window.findChildren(QPushButton) if button.text() == '校准').click()
-        self.assertAlmostEqual(self.window.view.scale,
-            max(.5, min(4, (self.window.view.viewport().width()-28)/self.window.doc[0].rect.width)))
+        calibrate = next(button for button in self.window.findChildren(QPushButton)
+                         if button.text() == '校准')
+        self.assertTrue(calibrate.isChecked())
 
     def test_analysis_selected_text_followup_context_and_save(self):
         from PySide6.QtGui import QTextCursor, QContextMenuEvent
@@ -1223,11 +1544,97 @@ class StreamingUITests(unittest.TestCase):
 
         self.window.show(); self.app.processEvents()
         self.window.question.setPlainText('键盘提交的问题')
-        with patch('paperreader.ui.window.complete', side_effect=self.model):
+        def routed_model(config, key, messages, on_chunk=None, *, cancel=None):
+            if '你只负责判断' in messages[0]['content']:
+                return '{"intent":"followup","target":"auto"}'
+            return self.model(config, key, messages, on_chunk, cancel=cancel)
+        with patch('paperreader.ui.window_parts.followup.complete', side_effect=routed_model), \
+             patch('paperreader.ui.window.complete', side_effect=routed_model):
             QTest.keyClick(self.window.question, Qt.Key.Key_Return)
             self.wait()
         self.assertEqual(self.window.question.toPlainText(), '')
         self.assertEqual(self.library.all()[0]['messages'][0]['question'], '键盘提交的问题')
+
+    def test_shared_composer_routes_analysis_and_followup(self):
+        routes = [
+            ('简要分析这篇文章', '{"intent":"quick","target":"analysis"}', 'quick'),
+            ('完整分析这篇文章', '{"intent":"deep","target":"analysis"}', 'deep'),
+            ('解释术语', '{"intent":"followup","target":"auto"}', 'followup'),
+        ]
+        for question, response, expected in routes:
+            with self.subTest(expected=expected):
+                self.window.question.setPlainText(question)
+                with patch('paperreader.ui.window_parts.followup.complete', return_value=response), \
+                     patch.object(self.window, 'analyze') as analyze, \
+                     patch.object(self.window, 'ask') as ask:
+                    self.window.submit_request(); self.wait()
+                if expected == 'followup':
+                    ask.assert_called_once()
+                    analyze.assert_not_called()
+                else:
+                    analyze.assert_called_once_with(mode=expected)
+                    ask.assert_not_called()
+                self.assertEqual(self.window.send_button.text(), '发送 ↑')
+        self.assertEqual(self.errors, [])
+
+    def test_intent_recognition_can_be_stopped(self):
+        from paperreader.services.analysis import AnalysisStopped
+        def waiting_model(config, key, messages, on_chunk=None, *, cancel=None):
+            if cancel.wait(2):
+                raise AnalysisStopped()
+            return '{"intent":"quick","target":"analysis"}'
+        self.window.question.setPlainText('分析这篇文章')
+        with patch('paperreader.ui.window_parts.followup.complete', side_effect=waiting_model):
+            self.window.submit_request()
+            self.assertEqual(self.window.send_button.text(), '停止')
+            self.assertFalse(self.window.read_button.isEnabled())
+            self.window.send_button.click()
+            self.wait()
+        self.assertEqual(self.window.send_button.text(), '发送 ↑')
+        self.assertEqual(self.window.read_button.text(), '阅读')
+        self.assertTrue(self.window.read_button.isEnabled())
+        self.assertEqual(self.window.question.toPlainText(), '分析这篇文章')
+        self.assertEqual(self.errors, [])
+
+    def test_followup_stop_and_natural_language_continue(self):
+        from PySide6.QtTest import QTest
+        from paperreader.services.analysis import AnalysisStopped
+        calls = []
+        def model(config, key, messages, on_chunk=None, *, cancel=None):
+            if '你只负责判断' in messages[0]['content']:
+                return ('{"intent":"continue","target":"followup"}'
+                        if '继续' in messages[-1]['content']
+                        else '{"intent":"followup","target":"auto"}')
+            calls.append(messages)
+            if len(calls) == 1:
+                on_chunk('前半段。')
+                if cancel.wait(2):
+                    raise AnalysisStopped()
+            on_chunk('后半段。')
+            return '后半段。'
+
+        self.window.question.setPlainText('解释这个概念')
+        with patch('paperreader.ui.window_parts.followup.complete', side_effect=model), \
+             patch('paperreader.ui.window.complete', side_effect=model):
+            self.window.submit_request()
+            deadline = time.monotonic() + 2
+            while '前半段。' not in self.window.chat.toPlainText() and time.monotonic() < deadline:
+                QTest.qWait(10)
+            self.assertEqual(self.window.send_button.text(), '停止')
+            self.assertEqual(self.window.read_button.text(), '阅读')
+            self.assertFalse(self.window.read_button.isEnabled())
+            self.window.toggle_ask(); self.wait()
+            self.assertEqual(self.window.send_button.text(), '发送 ↑')
+            self.assertTrue(self.window.read_button.isEnabled())
+            self.assertIn('前半段。', self.window.paper['messages'][-1]['resume']['partial'])
+            self.window.question.setPlainText('继续刚才的追问')
+            self.window.submit_request(); self.wait()
+        self.assertIn('前半段。', calls[1][-2]['content'])
+        self.assertEqual(self.window.paper['messages'][-1]['content'], '前半段。后半段。')
+        self.assertNotIn('resume', self.window.paper['messages'][-1])
+        self.assertEqual(len(self.window.paper['messages']), 2)
+        self.assertEqual(self.window.send_button.text(), '发送 ↑')
+        self.assertEqual(self.errors, [])
 
     def test_model_switch_persistence_and_inset_controls(self):
         from paperreader.services.profiles import new_profile
@@ -1731,6 +2138,40 @@ class StreamingUITests(unittest.TestCase):
         nav.wheelEvent(event)
         self.assertGreater(nav.horizontalScrollBar().value(), 0)
 
+    def test_question_markers_hover_forms_a_soft_size_curve(self):
+        from PySide6.QtTest import QTest
+        nav = self.window.question_navigation
+        self.window.show()
+        nav.update_questions([f'Question {i}' for i in range(12)])
+        self.app.processEvents()
+        markers = [nav.row.itemAt(i).widget() for i in range(12)]
+        nav.ensureWidgetVisible(markers[4], 8, 0)
+        self.app.processEvents()
+        QTest.mouseMove(markers[4], markers[4].rect().center())
+        QTest.qWait(220); self.app.processEvents()
+        self.assertEqual(nav.hovered, 4)
+        self.assertEqual(markers[4].diameter, 17)
+        self.assertEqual(markers[3].diameter, 10.5)
+        self.assertEqual(markers[5].diameter, 10.5)
+        self.assertEqual(markers[2].diameter, 6.5)
+        self.assertEqual(markers[11].diameter, 17)
+        self.assertEqual(markers[11].tint, 0)
+        self.assertEqual(markers[4].tint, 1)
+        QTest.mouseMove(markers[5], markers[5].rect().center())
+        QTest.qWait(220); self.app.processEvents()
+        self.assertEqual(nav.hovered, 5)
+        self.assertEqual(markers[5].diameter, 17)
+        self.assertEqual(markers[4].diameter, 10.5)
+        self.assertEqual(markers[11].diameter, 17)
+        nav.choose(5)
+        QTest.qWait(220); self.app.processEvents()
+        self.assertEqual(markers[5].diameter, 17)
+        self.assertEqual(markers[5].tint, 0)
+        nav.set_hover(None)
+        QTest.qWait(220); self.app.processEvents()
+        self.assertEqual(markers[4].diameter, 4.5)
+        self.assertEqual(markers[5].diameter, 17)
+
 
     def test_chat_bubbles_keep_alignment_after_indented_markdown(self):
         from paperreader.services.sessions import ensure_sessions
@@ -1896,6 +2337,8 @@ class StreamingUITests(unittest.TestCase):
             self.window.analyze(); self.wait()
             self.assertTrue(self.window.paper['analyses']['quick']['complete'])
             quick = self.window.paper['analyses']['quick']['text']
+            quick_display = self.window.summary.toPlainText()
+            self.assertLess(quick_display.index('Markdown result'), quick_display.index('已完成'))
             self.window.analysis_mode.setCurrentIndex(1)
             self.window.analyze(); self.wait()
         self.assertEqual(self.window.deep_view, 'segments')
@@ -1907,8 +2350,12 @@ class StreamingUITests(unittest.TestCase):
         self.assertIn('分段报告', self.window.summary.toPlainText())
         self.assertIn('report', analyses['deep'])
         self.assertIn('segments_text', analyses['deep'])
+        segment_display = self.window.summary.toPlainText()
+        self.assertLess(segment_display.index('Markdown result'), segment_display.index('已完成'))
         self.window.deep_view_buttons['report'].click()
         self.assertIn('精读报告', self.window.summary.toPlainText())
+        report_display = self.window.summary.toPlainText()
+        self.assertLess(report_display.index('Markdown result'), report_display.index('已完成'))
 
     def test_analysis_tabs_and_deep_view_controls(self):
         from PySide6.QtWidgets import QTabWidget

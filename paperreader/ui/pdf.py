@@ -1,10 +1,11 @@
 from paperreader.services.lazy import fitz
 from paperreader.services.pdf_raster import rasterize_page_data, rasterize_pdf_file
-from paperreader.ui.selection import column_words, paragraph_words
+from paperreader.ui.selection import column_words, paragraph_words, without_page_folios
 from paperreader.services.themes import get_theme
 from paperreader.ui.theme import current_theme, theme_color
-from PySide6.QtCore import Qt, QRect, QRectF, QPoint, Signal, QEvent, QElapsedTimer, QEventLoop, QObject
-from PySide6.QtGui import QPixmap, QImage, QPainter, QColor
+from paperreader.ui.work_rail import menu_symbol_icon
+from PySide6.QtCore import Qt, QRect, QRectF, QPoint, QPointF, Signal, QEvent, QElapsedTimer, QEventLoop, QObject
+from PySide6.QtGui import QPixmap, QImage, QPainter, QColor, QPen
 from PySide6.QtWidgets import QApplication, QLabel, QMenu
 from concurrent.futures import ProcessPoolExecutor
 from multiprocessing import get_context
@@ -49,6 +50,9 @@ class PageView(QLabel):
         self.marks = []
         self.words = []
         self.words_ready = False
+        self.character_rects = None
+        self.select_all_columns = False
+        self.caret = None
         self.citation_rects = []
         self.bitmap = None
         self.render_scale = None
@@ -64,6 +68,9 @@ class PageView(QLabel):
         self.display_image(page, marks, image, density)
 
     def display_image(self, page, marks, image, density):
+        if page is not self.page:
+            self.character_rects = None
+            self.caret = None
         self.page, self.marks = page, marks
         if not self.words_ready:
             self.words = page.get_text("words", sort=True)
@@ -72,6 +79,7 @@ class PageView(QLabel):
         self.selection = QRect()
         self.click_selection = None
         self.anchor = self.endpoint = None
+        self.column_cache = None
         bitmap = QPixmap.fromImage(image)
         bitmap.setDevicePixelRatio(density)
         super().clear()
@@ -86,6 +94,7 @@ class PageView(QLabel):
         self.fast_preview = False
         self.marks = []
         self.click_selection = None
+        self.caret = None
         self.double_click_timer.invalidate()
         super().clear()
 
@@ -93,11 +102,13 @@ class PageView(QLabel):
         if event.button() == Qt.MouseButton.LeftButton:
             point = event.position().toPoint()
             if self.select_paragraph_on_third_click(point):
+                self.caret = None
                 event.accept()
                 return
+            self.caret = self.caret_at(point)
             self.click_selection = None
             self.start = point
-            self.anchor = self.endpoint = self.start
+            self.anchor = self.endpoint = point if self.caret is not None else None
             self.selection = QRect()
             self.update()
             event.accept()
@@ -113,6 +124,7 @@ class PageView(QLabel):
             event.accept()
             return
         self.start = None
+        self.caret = None
         self.click_selection = None
         self.anchor = self.endpoint = None
         pdf_point = fitz.Point(event.position().x()/self.scale, event.position().y()/self.scale)
@@ -148,6 +160,8 @@ class PageView(QLabel):
     def mouseMoveEvent(self, event):
         if self.start is not None:
             self.endpoint = event.position().toPoint()
+            if self.endpoint != self.start:
+                self.caret = None
             self.selection = QRect(self.start, self.endpoint).normalized()
             self.update()
             event.accept()
@@ -165,34 +179,115 @@ class PageView(QLabel):
         else:
             event.ignore()
 
+    def caret_at(self, position):
+        if self.page is None or not self.words:
+            return None
+        point = fitz.Point(position.x() / self.scale, position.y() / self.scale)
+        point *= self.page.derotation_matrix
+        if not any(fitz.Rect(word[:4]).contains(point) for word in self.words):
+            return None
+        if self.character_rects is None:
+            self.character_rects = [fitz.Rect(char['bbox'])
+                                    for block in self.page.get_text('rawdict')['blocks']
+                                    if 'lines' in block
+                                    for line in block['lines']
+                                    for span in line['spans']
+                                    for char in span['chars']]
+        for rect in self.character_rects:
+            if rect.contains(point):
+                x = rect.x0 if point.x < (rect.x0 + rect.x1) / 2 else rect.x1
+                rotation = self.page.rotation_matrix
+                return (fitz.Point(x, rect.y0) * rotation,
+                        fitz.Point(x, rect.y1) * rotation)
+        return None
+
     def selected(self):
         if self.page is not None and self.click_selection is not None:
             return self.click_selection
         if self.page is None or self.anchor is None or self.endpoint is None:
             return "", []
-        if (self.endpoint - self.anchor).manhattanLength() < 3:
-            return "", []
         words = self.words
         if not words:
             return "", []
-        cache_key = (self.anchor.x(), self.anchor.y(), self.scale)
+        if self.select_all_columns:
+            words = without_page_folios(words, self.page.cropbox.width, self.page.cropbox.height)
+            if not words:
+                return "", []
+        cache_key = (self.anchor.x(), self.anchor.y(), self.scale, self.select_all_columns)
         cached = getattr(self, 'column_cache', None)
         if cached is None or cached[0] != cache_key:
-            point = fitz.Point(self.anchor.x()/self.scale, self.anchor.y()/self.scale) * self.page.derotation_matrix
-            words = column_words(words, point, self.page.cropbox.width, self.page.cropbox.height)
-            self.column_cache = (cache_key, words)
-        else: words = cached[1]
-        # PyMuPDF text coordinates are unrotated; mouse coordinates are rendered/rotated.
-        def nearest(point):
-            p = fitz.Point(point.x()/self.scale, point.y()/self.scale)
-            def distance(word):
-                rect = fitz.Rect(word[:4]) * self.page.rotation_matrix
-                dx = max(rect.x0-p.x, 0, p.x-rect.x1)
-                dy = max(rect.y0-p.y, 0, p.y-rect.y1)
-                return dx*dx + dy*dy
-            return min(range(len(words)), key=lambda i: distance(words[i]))
-        first, last = sorted((nearest(self.anchor), nearest(self.endpoint)))
-        return self.selected_text(words[first:last+1])
+            if not self.select_all_columns:
+                point = fitz.Point(self.anchor.x()/self.scale, self.anchor.y()/self.scale) * self.page.derotation_matrix
+                words = column_words(words, point, self.page.cropbox.width, self.page.cropbox.height)
+            self.column_cache = (cache_key, words, self.selection_units(words))
+        units = self.column_cache[2]
+        if not units:
+            return "", []
+
+        def boundary(position):
+            if position.y() < 0:
+                return 0
+            if position.y() > self.height():
+                return len(units)
+            point = fitz.Point(position.x() / self.scale, position.y() / self.scale)
+            point *= self.page.derotation_matrix
+            def distance(unit):
+                rect = unit[1]
+                dx = max(rect.x0 - point.x, 0, point.x - rect.x1)
+                dy = max(rect.y0 - point.y, 0, point.y - rect.y1)
+                return dx * dx + dy * dy
+            index = min(range(len(units)), key=lambda i: distance(units[i]))
+            rect = units[index][1]
+            return index + (point.x >= (rect.x0 + rect.x1) / 2)
+
+        first, last = sorted((boundary(self.anchor), boundary(self.endpoint)))
+        if first == last:
+            return "", []
+        chosen = units[first:last]
+        fragments = []
+        rects = []
+        previous_line = previous_word = None
+        for char, rect, line, word_id in chosen:
+            if previous_line is not None and line != previous_line:
+                fragments.append("\n")
+            elif previous_word is not None and word_id != previous_word:
+                fragments.append(" ")
+            fragments.append(char)
+            if rects and line == previous_line:
+                old = rects[-1]
+                rects[-1] = [min(old[0], rect.x0), min(old[1], rect.y0),
+                             max(old[2], rect.x1), max(old[3], rect.y1)]
+            else:
+                rects.append([rect.x0, rect.y0, rect.x1, rect.y1])
+            previous_line, previous_word = line, word_id
+        return "".join(fragments), rects
+
+    def selection_units(self, words):
+        """Order the PDF's actual character boxes by the existing column-aware word order."""
+        blocks = self.page.get_text('rawdict')['blocks']
+        units = []
+        for word_id, word in enumerate(words):
+            x0, y0, x1, y1, text, block_id, line_id, _ = word
+            line = (block_id, line_id)
+            try:
+                chars = [char for span in blocks[block_id]['lines'][line_id]['spans']
+                         for char in span['chars']]
+            except (IndexError, KeyError):
+                chars = []
+            selected = []
+            for char in chars:
+                rect = fitz.Rect(char['bbox'])
+                centre = (rect.tl + rect.br) / 2
+                if x0 - .5 <= centre.x <= x1 + .5 and y0 - .5 <= centre.y <= y1 + .5 \
+                        and not char['c'].isspace():
+                    selected.append((char['c'], rect, line, word_id))
+            if not selected:
+                width = (x1 - x0) / max(1, len(text))
+                selected = [(char, fitz.Rect(x0 + index * width, y0,
+                                            x0 + (index + 1) * width, y1), line, word_id)
+                            for index, char in enumerate(text)]
+            units.extend(selected)
+        return units
 
     @staticmethod
     def selected_text(selected):
@@ -220,16 +315,26 @@ class PageView(QLabel):
             point = fitz.Point(position.x()/self.scale, position.y()/self.scale) * self.page.derotation_matrix
             hit_rects = [r for mark in self.marks for r in mark["rects"] if fitz.Rect(r).contains(point)]
         overlapping = [mark for mark in self.marks if any(fitz.Rect(a).intersects(fitz.Rect(b)) for a in hit_rects for b in mark["rects"])]
+        icons = ("copy", "translate", "question", "highlight", "clipboard")
         for index, name in enumerate(("复制", "翻译所选内容", "针对所选内容提问", "高亮", "添加批注")):
             if index == 3:
                 menu.addSeparator()
-            menu.addAction(name).setEnabled(bool(text))
+            menu.addAction(menu_symbol_icon(icons[index], size=18), name).setEnabled(bool(text))
+        quick = menu.addAction(menu_symbol_icon("edit", size=18), "快速批注")
+        quick.setEnabled(self.page is not None)
         menu.addSeparator()
-        menu.addAction("取消高亮").setEnabled(any(mark.get("highlight", True) for mark in overlapping))
-        menu.addAction("删除批注").setEnabled(any(mark.get("comment") for mark in overlapping))
+        menu.addAction(menu_symbol_icon("eraser", size=18), "取消高亮").setEnabled(
+            any(mark.get("highlight", True) for mark in overlapping))
+        menu.addAction(menu_symbol_icon("trash", size=18), "删除批注").setEnabled(
+            any(mark.get("comment") for mark in overlapping))
         rects = hit_rects
         chosen = menu.exec(global_position)
         if chosen:
+            if chosen is quick:
+                point = fitz.Point(position.x()/self.scale, position.y()/self.scale)
+                point *= self.page.derotation_matrix
+                rects = [[point.x-2, point.y-2, point.x+2, point.y+2]]
+                text = ""
             self.action.emit(chosen.text(), text, rects)
 
     def paintEvent(self, event):
@@ -254,6 +359,11 @@ class PageView(QLabel):
         painter.setBrush(QColor(60, 140, 255, 90))
         _, rects = self.selected()
         for rect in rects: draw_rect(rect)
+        if self.caret is not None:
+            painter.setPen(QPen(QColor(theme_color('#66ddda')), 1.5))
+            start, end = self.caret
+            painter.drawLine(QPointF(start.x * self.scale, start.y * self.scale),
+                             QPointF(end.x * self.scale, end.y * self.scale))
 
 
 from bisect import bisect_right
@@ -266,6 +376,7 @@ class ContinuousPDF(QScrollArea):
     action = Signal(int, str, str, list)
     pageChanged = Signal(int)
     zoomChanged = Signal(float)
+    autoFitChanged = Signal(bool)
 
     def contextMenuEvent(self, event):
         if self.pages:
@@ -280,12 +391,20 @@ class ContinuousPDF(QScrollArea):
         self.verticalScrollBar().setSingleStep(45)
         self.doc = None
         self.scale = 1.3
+        self.auto_fit_width = True
         self.columns = 1
         self.follow_theme = True
         self.pages = []
         self.offsets = []
         self.marks = []
         self.current = -1
+        self.cross_selection = None
+        self.cross_pages = set()
+        self.cross_dragging = False
+        self.selection_drag_viewport_pos = None
+        self.selection_scroll_timer = QTimer(self)
+        self.selection_scroll_timer.setInterval(35)
+        self.selection_scroll_timer.timeout.connect(self.scroll_selection_drag)
         self.citation_page = None
         self.queue = []
         self.render_timer = QTimer(self)
@@ -297,6 +416,10 @@ class ContinuousPDF(QScrollArea):
         self.render_bridge.finished.connect(self.apply_render_result)
         self.verticalScrollBar().valueChanged.connect(self.scrolled)
         self.viewport().installEventFilter(self)
+        self.fit_width_timer = QTimer(self)
+        self.fit_width_timer.setSingleShot(True)
+        self.fit_width_timer.setInterval(60)
+        self.fit_width_timer.timeout.connect(self.fit_width)
         self.viewport().grabGesture(Qt.GestureType.PinchGesture)
         self.gesture_active = False
         self.pinch_source = None
@@ -351,8 +474,9 @@ class ContinuousPDF(QScrollArea):
             self.end_loading()
 
     def clear_document(self):
+        self.clear_cross_selection()
         self.end_loading()
-        self.render_timer.stop(); self.settle_timer.stop()
+        self.render_timer.stop(); self.settle_timer.stop(); self.fit_width_timer.stop()
         self.render_generation += 1
         self.queue = []; self.gesture_active = False; self.pinch_source = None
         self.pages = []; self.offsets = []; self.current = -1; self.doc = None; self.marks = []
@@ -360,6 +484,7 @@ class ContinuousPDF(QScrollArea):
         self.setWidget(QWidget())
 
     def load(self, doc, page=0):
+        self.clear_cross_selection()
         if not self.loading_active:
             self.begin_loading()
         self._building_document = True
@@ -391,6 +516,8 @@ class ContinuousPDF(QScrollArea):
                 QApplication.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
         self.setWidget(container)
         self.layout_pages()
+        if self.auto_fit_width:
+            self.fit_width(page)
         self._building_document = False
         self.jump(page)
         self.scrolled()
@@ -428,6 +555,7 @@ class ContinuousPDF(QScrollArea):
     def set_columns(self, columns, page):
         if self.columns == columns:
             return
+        self.clear_cross_selection()
         self.columns = columns
         self.resizing_pages = True
         self.layout_pages()
@@ -481,8 +609,13 @@ class ContinuousPDF(QScrollArea):
         # Keep only visible pages and neighbours as raster images.
         for i, view in enumerate(self.pages):
             if i not in wanted and view.page is not None:
-                view.clear(); view.page = None; view.selection = QRect()
-                view.anchor = view.endpoint = None
+                if i in self.cross_pages:
+                    view.bitmap = None
+                    view.render_scale = None
+                    view.fast_preview = False
+                else:
+                    view.clear(); view.page = None; view.selection = QRect()
+                    view.anchor = view.endpoint = None
                 view.setText(f'第 {i+1} 页')
         if self.queue and not self.render_timer.isActive(): self.render_timer.start(0)
 
@@ -578,7 +711,136 @@ class ContinuousPDF(QScrollArea):
         if self.settle_timer.isActive():
             self.settle_timer.start(90)
 
+    def clear_cross_selection(self):
+        self.selection_scroll_timer.stop()
+        for index in self.cross_pages:
+            if index < len(self.pages):
+                view = self.pages[index]
+                view.anchor = view.endpoint = None
+                view.select_all_columns = False
+                view.update()
+        self.cross_selection = None
+        self.cross_pages = set()
+        self.cross_dragging = False
+        self.selection_drag_viewport_pos = None
+
+    def page_at_content(self, point):
+        def distance(view):
+            rect = view.geometry()
+            dx = max(rect.left() - point.x(), 0, point.x() - rect.right())
+            dy = max(rect.top() - point.y(), 0, point.y() - rect.bottom())
+            return dx * dx + dy * dy
+        return min(range(len(self.pages)), key=lambda i: distance(self.pages[i]))
+
+    def ensure_selection_page(self, index):
+        view = self.pages[index]
+        if view.page is None:
+            view.page = self.doc[index]
+            view.words = view.page.get_text('words', sort=True)
+            view.words_ready = True
+            view.column_cache = None
+        return view
+
+    def update_cross_selection(self, content_point):
+        if not self.cross_selection or not self.pages:
+            return
+        anchor_index, anchor_point, _, _ = self.cross_selection
+        endpoint_index = self.page_at_content(content_point)
+        endpoint_view = self.pages[endpoint_index]
+        endpoint_point = endpoint_view.mapFrom(self.widget(), content_point)
+        self.cross_selection = (anchor_index, anchor_point, endpoint_index, endpoint_point)
+        current = set(range(min(anchor_index, endpoint_index), max(anchor_index, endpoint_index) + 1))
+        if anchor_index == endpoint_index:
+            current = set()
+        for index in self.cross_pages - current:
+            view = self.pages[index]
+            view.anchor = view.endpoint = None
+            view.select_all_columns = False
+            view.update()
+        self.cross_pages = current
+        if not current:
+            view = self.ensure_selection_page(anchor_index)
+            view.anchor, view.endpoint = anchor_point, endpoint_point
+            view.select_all_columns = False
+            view.update()
+            return
+        downward = endpoint_index > anchor_index
+        for index in current:
+            view = self.ensure_selection_page(index)
+            top = QPoint(0, -2)
+            bottom = QPoint(0, view.height() + 2)
+            if index == anchor_index:
+                view.anchor = anchor_point
+                view.endpoint = bottom if downward else top
+            elif index == endpoint_index:
+                view.anchor = top if downward else bottom
+                view.endpoint = endpoint_point
+            else:
+                view.anchor, view.endpoint = top, bottom
+            view.click_selection = None
+            view.select_all_columns = True
+            view.update()
+
+    def cross_selection_payload(self):
+        if not self.cross_selection or not self.cross_pages:
+            return []
+        return [(index, *self.ensure_selection_page(index).selected())
+                for index in sorted(self.cross_pages)]
+
+    def scroll_selection_drag(self):
+        position = self.selection_drag_viewport_pos
+        if not self.cross_dragging or position is None:
+            self.selection_scroll_timer.stop()
+            return
+        edge = 36
+        direction = -1 if position.y() < edge else 1 if position.y() > self.viewport().height() - edge else 0
+        if not direction:
+            self.selection_scroll_timer.stop()
+            return
+        bar = self.verticalScrollBar()
+        previous = bar.value()
+        bar.setValue(previous + direction * 28)
+        if bar.value() == previous:
+            self.selection_scroll_timer.stop()
+            return
+        self.update_cross_selection(self.widget().mapFrom(self.viewport(), position))
+
     def eventFilter(self, watched, event):
+        if isinstance(watched, PageView) and watched in self.pages:
+            kind = event.type()
+            if kind == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+                self.clear_cross_selection()
+                if watched.page is not None:
+                    point = event.position().toPoint()
+                    if watched.caret_at(point) is not None:
+                        index = self.pages.index(watched)
+                        self.cross_selection = (index, point, index, point)
+                        self.cross_dragging = True
+            elif kind == QEvent.Type.MouseMove and self.cross_dragging and self.cross_selection:
+                if watched is self.pages[self.cross_selection[0]]:
+                    content_point = watched.mapTo(self.widget(), event.position().toPoint())
+                    self.update_cross_selection(content_point)
+                    position = self.widget().mapTo(self.viewport(), content_point)
+                    self.selection_drag_viewport_pos = position
+                    if position.y() < 36 or position.y() > self.viewport().height() - 36:
+                        self.selection_scroll_timer.start()
+                    else:
+                        self.selection_scroll_timer.stop()
+                    if self.cross_pages:
+                        event.accept()
+                        return True
+            elif kind == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton \
+                    and self.cross_dragging and self.cross_selection:
+                content_point = watched.mapTo(self.widget(), event.position().toPoint())
+                self.update_cross_selection(content_point)
+                self.cross_dragging = False
+                self.selection_scroll_timer.stop()
+                if self.cross_pages:
+                    self.pages[self.cross_selection[0]].start = None
+                    event.accept()
+                    return True
+        if watched is self.viewport() and event.type() == QEvent.Type.Resize:
+            self.schedule_fit_width()
         if event.type() == QEvent.Type.DevicePixelRatioChange and isinstance(watched, PageView) and watched.page is not None:
             anchor, endpoint, click_selection = watched.anchor, watched.endpoint, watched.click_selection
             watched.display(watched.page, watched.marks, self.pdf_colors())
@@ -624,8 +886,40 @@ class ContinuousPDF(QScrollArea):
                 event.accept(); return True
         return super().eventFilter(watched, event)
 
-    def zoom(self, factor, anchor=None):
+    def set_auto_fit_width(self, enabled):
+        enabled = bool(enabled)
+        if enabled == self.auto_fit_width:
+            return
+        self.auto_fit_width = enabled
+        self.autoFitChanged.emit(enabled)
+        if enabled:
+            self.fit_width()
+        else:
+            self.fit_width_timer.stop()
+
+    def schedule_fit_width(self):
+        if self.auto_fit_width and self.doc is not None:
+            self.fit_width_timer.start()
+
+    def fit_width(self, page=None):
+        # Reserve scrollbar space even when it is currently hidden. Otherwise a
+        # page near the viewport height can repeatedly show/hide the scrollbar.
+        viewport_width = min(self.viewport().width(), self.width() - 2 * self.frameWidth()
+                             - self.verticalScrollBar().sizeHint().width())
+        if not self.pages or viewport_width < 80:
+            return
+        first = max(0, min(len(self.pages) - 1, self.current if page is None else page))
+        first -= first % self.columns
+        widths = [self.pages[i].base_size[0]
+                  for i in range(first, min(first + self.columns, len(self.pages)))]
+        available = viewport_width - 28 - 16 * (len(widths) - 1)
+        target = max(.5 / self.columns, min(4, available / sum(widths)))
+        self.zoom(target / self.scale, manual=False)
+
+    def zoom(self, factor, anchor=None, *, manual=True):
         if self.doc is None: return
+        if manual:
+            self.set_auto_fit_width(False)
         new_scale = max(.5 / self.columns, min(4, self.scale*factor))
         if abs(new_scale-self.scale) < .0001: return
         if anchor is None: anchor = self.viewport().rect().center()
@@ -663,4 +957,5 @@ class ContinuousPDF(QScrollArea):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         if hasattr(self, 'loading_panel'): self.position_loading_panel()
+        if hasattr(self, 'fit_width_timer'): self.schedule_fit_width()
         self.scrolled()

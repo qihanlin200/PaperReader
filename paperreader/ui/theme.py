@@ -432,13 +432,15 @@ QPushButton#Primary:hover { background: #8ce9e6; }
 QPushButton#Primary:disabled { background: #294d53; color: #7ea6ac; border-color: #294d53; }
 QPushButton#Quiet { background: transparent; border-color: transparent; color: #a6b8ce; }
 QPushButton#Quiet:hover { background: #1c2c3d; color: #e4ebf5; }
+QPushButton#MarkActionButton { background: #1e2c3a; border-color: #567089; color: #e4ebf5; }
+QPushButton#MarkActionButton:hover { background: #294154; border-color: #66ddda; }
 QFrame#AnalysisOutline { background: #101824; border: 1px solid #34475b; border-radius: 8px; }
 QListWidget#AnalysisOutlineList::item { padding: 7px 8px; margin: 1px 0; }
-QPushButton#QuestionMarker { background: transparent; color: #66ddda; border: none; padding: 0; min-height: 0; font-size: 18px; }
-QPushButton#QuestionMarker:hover { background: #294251; }
+QPushButton#QuestionMarker { background: transparent; border: none; padding: 0; min-height: 0; }
 QPushButton#PdfLayoutButton { padding: 2px 5px; min-height: 20px; }
 QPushButton#PdfLayoutButton:checked { background: #203849; border-color: #66ddda; }
 QPushButton#NavButton, QLineEdit#PdfNumberInput { padding: 3px 8px; min-height: 18px; max-height: 18px; }
+QPushButton#NavButton:checked { background: #203849; border-color: #66ddda; }
 QPushButton#AddPaperGroup { padding: 0; min-height: 36px; max-height: 36px; font-size: 20px; font-weight: 500; }
 QPushButton#Danger { color: #efb0b3; }
 QPushButton:focus, QLineEdit:focus, QTextEdit:focus { border-color: #66ddda; }

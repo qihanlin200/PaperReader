@@ -108,7 +108,7 @@ class RequestStatus(QWidget):
             self.render_status(context or self.owner)
         else:
             html = self.html_for(self.context)
-            self.browser.set_status_html(html + '<hr>' if html else '')
+            self.browser.set_status_html(html)
 
     def html_for(self, context, href='paperreader-status:toggle', *, footer=False):
         record = self.records.get(context)

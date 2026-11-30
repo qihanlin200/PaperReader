@@ -72,6 +72,15 @@ class PdfReadingMixin:
 
     def pdf_action(self, page, action, text, rects):
         # Selection can be on a partially visible page, distinct from the top page.
+        selected = self.view.cross_selection_payload()
+        if action != '快速批注' and selected and any(index == page for index, _, _ in selected):
+            text = '\n\n'.join(part for _, part, _ in selected if part)
+            page_rects = [(index, shapes) for index, _, shapes in selected if shapes]
+            if page_rects:
+                self.selection_action(action, text, page_rects[0][1], page=page_rects[0][0],
+                                      page_rects=page_rects,
+                                      page_texts={index: part for index, part, _ in selected})
+                return
         self.selection_action(action, text, rects, page=page)
 
     def turn(self, delta):
@@ -88,7 +97,9 @@ class PdfReadingMixin:
                 return
             hidden = [root_layout.itemAt(i).widget() for i in range(root_layout.count())]
             hidden = [widget for widget in hidden if widget and widget.isVisible()]
-            self.pdf_fullscreen_state = (self.windowState(), self.view.scale, hidden, self.statusBar().isVisible())
+            self.pdf_fullscreen_state = (
+                self.windowState(), self.view.scale, hidden, self.statusBar().isVisible(),
+                self.geometry(), self.splitter.sizes(), self.reading_splitter.sizes())
             for widget in hidden:
                 widget.hide()
             self.statusBar().hide()
@@ -106,7 +117,7 @@ class PdfReadingMixin:
             self.pdf_escape.setEnabled(True)
             QTimer.singleShot(0, self.set_fullscreen_pdf_zoom)
         else:
-            window_state, scale, hidden, status_visible = state
+            window_state, scale, hidden, status_visible, geometry, split_sizes, reading_sizes = state
             self.pdf_fullscreen_state = None
             self.pdf_reader_layout.addWidget(self.pdf_nav)
             self.pdf_nav.show()
@@ -118,7 +129,14 @@ class PdfReadingMixin:
                 widget.show()
             self.statusBar().setVisible(status_visible)
             self.setWindowState(window_state)
-            self.view.zoom(scale / self.view.scale)
+            if window_state == Qt.WindowState.WindowNoState:
+                self.setGeometry(geometry)
+            self.splitter.setSizes(split_sizes)
+            self.reading_splitter.setSizes(reading_sizes)
+            if self.view.auto_fit_width:
+                QTimer.singleShot(0, self.view.fit_width)
+            else:
+                self.view.zoom(scale / self.view.scale)
             self.pdf_fullscreen_button.setIcon(menu_symbol_icon("expand", size=18))
             self.pdf_fullscreen_button.setToolTip("PDF 全屏")
             self.pdf_fullscreen_button.setAccessibleName("PDF 全屏")
@@ -126,23 +144,20 @@ class PdfReadingMixin:
 
     def set_fullscreen_pdf_zoom(self):
         if self.pdf_fullscreen_state is not None:
-            self.view.zoom(1.5 / self.view.scale)
+            if self.view.auto_fit_width:
+                self.view.fit_width()
+            else:
+                self.view.zoom(1.5 / self.view.scale, manual=False)
 
     def set_pdf_columns(self, columns):
         self.view.set_columns(columns, self.page)
         for number, control in self.pdf_layout_buttons.items():
             control.setChecked(number == columns)
-        self.fit_width()
+        if self.view.auto_fit_width:
+            self.fit_width()
 
     def fit_width(self):
-        if self.doc:
-            columns = self.view.columns
-            start = self.page - self.page % columns
-            widths = [self.view.pages[i].base_size[0]
-                      for i in range(start, min(start + columns, len(self.view.pages)))]
-            available = self.view.viewport().width() - 28 - 16 * (len(widths) - 1)
-            target = max(.5 / columns, min(4, available / sum(widths)))
-            self.view.zoom(target/self.view.scale)
+        self.view.fit_width()
 
     def open_analysis_page(self, url):
         if url.scheme() != "paperreader-page" or url.host() != "open" or not self.paper or not self.doc:

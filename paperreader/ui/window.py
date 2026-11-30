@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 import json
 from html import escape
 from pathlib import Path
@@ -45,6 +45,7 @@ from paperreader.services.sessions import ensure_sessions, create_session
 from paperreader.services.retrieval import CITATION, Passage, PassageIndex, asks_about_assistant
 from paperreader.services.persona import assistant_name, with_persona
 from paperreader.services.analysis import run_analysis, split_deep_response, supports_keyword
+from paperreader.services.evidence_index import visible_segment
 import json
 from paperreader.services.profiles import normalize_profiles, active_profile
 
@@ -102,6 +103,7 @@ class Window(PapersMixin, PdfReadingMixin, FollowupMixin, SessionsNotesMixin, Th
         self.quote_passage = None
         self.analysis_cancel = None
         self.chat_cancel = None
+        self.router_cancel = None
         self.pool = QThreadPool.globalInstance()
         self.summary_drafts = {}
         self.chat_drafts = {}
@@ -262,7 +264,11 @@ class Window(PapersMixin, PdfReadingMixin, FollowupMixin, SessionsNotesMixin, Th
         self.pdf_color_button.setEnabled(False)
         self.pdf_color_button.setToolTip("切换 PDF 背景配色")
         nav.insertWidget(4, self.pdf_color_button)
-        self.pdf_calibrate_button = button("校准", self.fit_width, "NavButton")
+        self.pdf_calibrate_button = button(
+            "校准", lambda checked: self.view.set_auto_fit_width(checked), "NavButton")
+        self.pdf_calibrate_button.setCheckable(True)
+        self.pdf_calibrate_button.setChecked(True)
+        self.pdf_calibrate_button.setToolTip("自动按预览窗口宽度缩放 PDF；手动缩放后关闭")
         nav.addWidget(self.pdf_calibrate_button)
         nav.addWidget(button("−", lambda: self.zoom(.85), "NavButton"))
         self.zoom_label = self.pdf_number_input("缩放百分比", 70, self.apply_pdf_zoom)
@@ -274,6 +280,7 @@ class Window(PapersMixin, PdfReadingMixin, FollowupMixin, SessionsNotesMixin, Th
         self.view.action.connect(self.pdf_action)
         self.view.pageChanged.connect(self.reading_page_changed)
         self.view.zoomChanged.connect(lambda scale: self.zoom_label.setText(f"{scale:.0%}"))
+        self.view.autoFitChanged.connect(self.pdf_calibrate_button.setChecked)
         self.pdf_reader_layout = rl
         self.pdf_fullscreen_state = None
         rl.addWidget(self.view, 1)
@@ -302,6 +309,7 @@ class Window(PapersMixin, PdfReadingMixin, FollowupMixin, SessionsNotesMixin, Th
         self.read_button.setFixedHeight(36)
         row.addWidget(self.read_button); wl.addWidget(head)
         tabs = QTabWidget()
+        self.analysis_tabs = tabs
         self.analysis_frame = AnalysisBreathingFrame()
         analysis_frame_layout = QVBoxLayout(self.analysis_frame)
         analysis_frame_layout.setContentsMargins(1, 1, 1, 1)
@@ -358,14 +366,17 @@ class Window(PapersMixin, PdfReadingMixin, FollowupMixin, SessionsNotesMixin, Th
         tabs.currentChanged.connect(lambda index: self.outline_button.setVisible(index == 0))
         tabs.currentChanged.connect(lambda _: self.analysis_outline.hide())
         self.notes = MarkdownEditor("记录你的理解与思考，支持 Markdown…"); tabs.addTab(self.notes, "笔记")
-        marks_widget = QWidget(); ml = QVBoxLayout(marks_widget); ml.setContentsMargins(10, 10, 10, 10)
+        marks_widget = QWidget(); self.marks_tab = marks_widget
+        ml = QVBoxLayout(marks_widget); ml.setContentsMargins(10, 10, 10, 10)
         self.marks = QListWidget(); ml.addWidget(self.marks)
         self.mark_preview = MarkdownBrowser(); ml.addWidget(self.mark_preview)
         self.marks.currentRowChanged.connect(self.preview_mark); self.marks.itemDoubleClicked.connect(self.goto_mark)
         for names in [[("编辑批注", self.edit_mark), ("取消高亮", lambda: self.remove_mark_part("取消高亮"))],
                       [("删除批注", lambda: self.remove_mark_part("删除批注")), ("全部移除", self.delete_mark)]]:
             actions = QHBoxLayout()
-            for name, fn in names: actions.addWidget(button(name, fn, "Danger" if name.startswith("删除") or name == "全部移除" else "Quiet"))
+            for name, fn in names:
+                style = "Danger" if name.startswith("删除") or name == "全部移除" else "MarkActionButton"
+                actions.addWidget(button(name, fn, style))
             ml.addLayout(actions)
         tabs.addTab(marks_widget, "批注"); wl.addWidget(tabs, 1); self.reading_splitter.addWidget(workspace)
 
@@ -430,7 +441,7 @@ class Window(PapersMixin, PdfReadingMixin, FollowupMixin, SessionsNotesMixin, Th
         card_layout.addWidget(self.quote_label); ql.addWidget(quote_card); form.addWidget(quote_box)
         quote_box.hide()
         self.question = QuestionEdit()
-        self.question.submitRequested.connect(self.ask)
+        self.question.submitRequested.connect(self.submit_request)
         self.question.setMinimumHeight(104); form.addWidget(self.question, 1)
         self.model_selector = QComboBox(); self.model_selector.setMinimumWidth(0)
         self.model_selector.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
@@ -657,10 +668,11 @@ class Window(PapersMixin, PdfReadingMixin, FollowupMixin, SessionsNotesMixin, Th
         self.sync_library_rail()
         self.view_mode_buttons[mode].setChecked(True)
         self.current_view_mode = mode
-        if mode in (3, 4) and self.doc is not None:
+        if mode in (3, 4) and self.doc is not None and self.view.auto_fit_width:
             # Refit after the splitter has applied the new PDF viewport width.
             QTimer.singleShot(0, lambda: self.fit_width()
                               if self.current_view_mode == mode and self.doc is not None
+                              and self.view.auto_fit_width
                               and self.reading_splitter.sizes()[0] > 0 else None)
 
     def sync_library_rail(self, *_):
@@ -701,7 +713,11 @@ class Window(PapersMixin, PdfReadingMixin, FollowupMixin, SessionsNotesMixin, Th
         self.update_pdf_page_counter()
         self.refresh_analysis()
         self.render_chat()
-        self.marks.clear(); self.marks.addItems([f"P{m['page']+1} · {m['text'][:55]}\n{m['comment']}" for m in self.paper["marks"]])
+        self.marks.clear()
+        self.marks.addItems([
+            f"P{m['page']+1} · {m['comment']}" if m.get("kind") == "quick" else
+            f"P{m['page']+1} · {m['text'][:55]}\n{m['comment']}"
+            for m in self.paper["marks"]])
 
     def refresh_analysis(self):
         if not self.paper:
@@ -732,23 +748,40 @@ class Window(PapersMixin, PdfReadingMixin, FollowupMixin, SessionsNotesMixin, Th
         else:
             text = draft or saved or "选择快读模式后点击“阅读”开始分析。"
         footer = ""
-        if not draft and record.get("stopped") and record.get("resume"):
+        if not draft and record.get("resume") and not record.get("complete"):
             footer = '<hr><p align="left" style="-qt-block-indent:0;"><a href="paperreader-analysis:continue">继续阅读</a></p>'
-        text = link_analysis_pages(text, self.paper['id'], len(self.doc))
-        figure_cards = {}
-        if FIGURE_REFERENCE.search(text) or FIGURE_INSERT.search(text):
-            if self._figure_index is None:
-                self._figure_index = figure_index(self.doc)
-            text, figure_numbers = insert_figure_markers(text, self._figure_index)
-            for number in figure_numbers:
-                if number not in self._figure_images:
-                    self._figure_images[number] = figure_excerpt(self.doc, self._figure_index[number])
-                page_number = self._figure_index[number][0] + 1
-                href = f'paperreader-page://open?paper={self.paper["id"]}&page={page_number}'
-                figure_cards[f'PRPAPERFIGURE{number}END'] = (
-                    self._figure_images[number], f'原文图 {number} · 第 {page_number} 页页面节选（点击查看原页）', href)
-        self.summary.set_markdown(text, footer_html=footer, reuse=True,
-                                  trusted_figures=figure_cards)
+        def prepare_markup(source):
+            source = link_analysis_pages(source, self.paper['id'], len(self.doc))
+            cards = {}
+            if FIGURE_REFERENCE.search(source) or FIGURE_INSERT.search(source):
+                if self._figure_index is None:
+                    self._figure_index = figure_index(self.doc)
+                source, figure_numbers = insert_figure_markers(source, self._figure_index)
+                for number in figure_numbers:
+                    if number not in self._figure_images:
+                        self._figure_images[number] = figure_excerpt(self.doc, self._figure_index[number])
+                    page_number = self._figure_index[number][0] + 1
+                    href = f'paperreader-page://open?paper={self.paper["id"]}&page={page_number}'
+                    cards[f'PRPAPERFIGURE{number}END'] = (
+                        self._figure_images[number],
+                        f'原文图 {number} · 第 {page_number} 页页面节选（点击查看原页）', href)
+            return source, cards
+
+        streaming_segments = (mode == 'deep' and self.deep_view == 'segments' and
+                              isinstance(draft, dict) and 'segments_stable' in draft)
+        if streaming_segments:
+            stable = draft['segments_stable']
+            cache = getattr(self, '_segment_render_cache', None)
+            if cache is None or cache[:2] != (self.paper['id'], stable):
+                prepared, cards = prepare_markup(stable)
+                cache = (self.paper['id'], stable, prepared, cards)
+                self._segment_render_cache = cache
+            self.summary.set_streamed_markdown(cache[2], draft['segments_live'],
+                                               trusted_figures=cache[3])
+        else:
+            text, figure_cards = prepare_markup(text)
+            self.summary.set_markdown(text, footer_html=footer, reuse=True,
+                                      trusted_figures=figure_cards)
         self.analysis_status.restore((self.paper['id'], mode), record.get('request_status'))
         self.analysis_status.render_inline()
         self.analysis_pages.setCurrentWidget(self.summary)
@@ -805,7 +838,9 @@ class Window(PapersMixin, PdfReadingMixin, FollowupMixin, SessionsNotesMixin, Th
             except Exception as exc:
                 self.error("保存已读内容失败：" + str(exc))
             if request_status: request_status.finish(stopped=True)
-            self.statusBar().showMessage("已停止追问" if request_label == '论文追问' else "已停止阅读")
+            self.statusBar().showMessage(
+                "已停止追问" if request_label == '论文追问' else
+                "已停止请求" if request_label == '意图识别' else "已停止阅读")
             return True
         def finish(value):
             if stopped(): return
@@ -875,29 +910,28 @@ class Window(PapersMixin, PdfReadingMixin, FollowupMixin, SessionsNotesMixin, Th
         return timer
 
     def toggle_reading(self):
-        if self.analysis_cancel is None:
+        if self.analysis_cancel is not None:
+            self.toggle_ask()
+        elif not self.busy and self.router_cancel is None and self.chat_cancel is None:
             self.analyze()
-            return
-        self.analysis_cancel.set()
-        self.read_button.setText("停止中…")
-        self.read_button.setEnabled(False)
 
     def continue_reading(self, url):
         if url.toString() == "paperreader-analysis:continue":
             self.analyze(resume_reading=True)
 
-    def analyze(self, *, resume_reading=False):
+    def analyze(self, *, mode=None, resume_reading=False):
         if not self.paper or self.busy: return
-        mode = self.analysis_mode.currentData(); paper = self.paper
+        mode = mode or self.analysis_mode.currentData(); paper = self.paper
+        self.analysis_mode.setCurrentIndex(0 if mode == 'quick' else 1)
         record = paper.get('analyses', {}).get(mode, {})
         previous = record.get('text')
         if mode == 'quick' and not previous: previous = paper['summary']
         label = '快读模式' if mode == 'quick' else '精读模式'
         other_label = '精读模式' if mode == 'quick' else '快读模式'
-        resume = record.get('resume') if resume_reading and record.get('stopped') else None
+        resume = record.get('resume') if resume_reading and not record.get('complete') else None
         if resume_reading and resume is None:
             return
-        if previous and not record.get('stopped'):
+        if previous and not resume_reading and not record.get('stopped'):
             dialog = QMessageBox(self)
             dialog.setWindowTitle(f'重新阅读 · {label}')
             dialog.setTextFormat(Qt.TextFormat.RichText)
@@ -913,7 +947,7 @@ class Window(PapersMixin, PdfReadingMixin, FollowupMixin, SessionsNotesMixin, Th
         config = dict(self.config)
         profile = [config.get('id'), config['model']]
         if resume and resume['profile'][:2] != profile:
-            self.error("继续阅读需要原来的模型配置。也可点击「阅读」从头开始。")
+            self.error("继续阅读需要原来的模型配置。也可重新发起分析。")
             return
         checkpoint_profile = resume['profile'] if resume else profile
         pack = get_theme(record['theme_id'] if resume else self.profile_config["theme"])
@@ -926,8 +960,12 @@ class Window(PapersMixin, PdfReadingMixin, FollowupMixin, SessionsNotesMixin, Th
         completed = list(resume['completed']) if resume else []
         title = resume['title'] if resume else ""
         partial = resume['partial'] if resume else ""
-        active_plan = resume.get('plan') if resume else 'v5'
+        active_plan = resume.get('plan') if resume else ('v7' if mode == 'deep' else 'v5')
         progress_total = 1
+        progress_phase = 'segments'
+        segment_total = 1
+        synthesis_round = 0
+        synthesis_total = 1
         progress_scale = max(1200, min(8000, sum(len(text) for _, text in pages) // 8))
         self.analysis_progress_paper_id = paper['id']
         self.analysis_progress_bar.setValue(0)
@@ -936,8 +974,23 @@ class Window(PapersMixin, PdfReadingMixin, FollowupMixin, SessionsNotesMixin, Th
         self.analysis_progress_state.setToolTip('')
         self.analysis_progress_widget.show()
 
+        def phase_progress():
+            if progress_phase == 'final':
+                return 90, 9
+            if progress_phase == 'synthesis':
+                round_span = 15 * .5 ** synthesis_round
+                round_base = 75 + 15 * (1 - .5 ** (synthesis_round - 1))
+                done = sum(part['title'].startswith('证据索引补建 ·') for part in completed)
+                return round_base + round_span * min(done, synthesis_total) / synthesis_total, round_span / synthesis_total
+            done = sum(part['title'].startswith('全文精读 · 第 ') for part in completed)
+            return 75 * min(done, segment_total) / segment_total, 75 / segment_total
+
         def update_progress():
-            value = round(100 * min(len(completed), progress_total) / progress_total)
+            if mode == 'deep' and active_plan in ('v6', 'v7'):
+                value = 99 if any(part['title'] == '生成全文精读总报告' for part in completed) else round(phase_progress()[0])
+            else:
+                value = round(100 * min(len(completed), progress_total) / progress_total)
+            value = min(99, max(self.analysis_progress_bar.value(), value))
             self.analysis_progress_bar.setValue(value)
             self.analysis_progress_label.setText(f'{value}%')
 
@@ -957,20 +1010,27 @@ class Window(PapersMixin, PdfReadingMixin, FollowupMixin, SessionsNotesMixin, Th
                     value = round(45 * count / (count + progress_scale))
                     self.analysis_progress_state.setText('分段报告')
                     self.analysis_progress_state.setToolTip('')
+            elif mode == 'deep' and active_plan in ('v6', 'v7'):
+                base, span = phase_progress()
+                count = len(partial)
+                value = round(base + .9 * span * count / (count + progress_scale))
             else:
                 base = 100 * len(completed) / progress_total
                 span = 100 / progress_total
                 count = len(partial)
                 value = round(base + .9 * span * count / (count + progress_scale))
-            value = max(self.analysis_progress_bar.value(), min(95, value))
+            value = max(self.analysis_progress_bar.value(), min(99, value))
             if value != self.analysis_progress_bar.value():
                 self.analysis_progress_bar.setValue(value)
                 self.analysis_progress_label.setText(f'约 {value}%')
 
         def analysis_text():
-            sections = [f"## {part['title']}\n\n{part['text']}" for part in completed]
+            sections = [f"## {part['title']}\n\n" + (
+                visible_segment(part['text']) if mode == 'deep' else part['text'])
+                for part in completed]
             if title:
-                sections.append(f"## {title}\n\n{partial}")
+                sections.append(f"## {title}\n\n" + (
+                    visible_segment(partial) if mode == 'deep' else partial))
             return header + "\n\n".join(sections)
 
         def deep_draft():
@@ -982,13 +1042,18 @@ class Window(PapersMixin, PdfReadingMixin, FollowupMixin, SessionsNotesMixin, Th
                     'segments': '# 分段报告\n\n' + (segments or '模型生成分段报告时将在这里显示。'),
                 }
             parts = completed + ([{"title": title, "text": partial}] if title else [])
-            segments = [f"## {part['title']}\n\n{part['text']}" for part in parts
+            segments = [f"## {part['title']}\n\n{visible_segment(part['text'])}" for part in parts
                         if part['title'].startswith('全文精读')]
             reports = [part['text'] for part in parts
                        if part['title'] == '生成全文精读总报告']
             return {
                 'report': header + (reports[-1] if reports else '分段分析进行中，完成后生成精读报告。'),
                 'segments': '# 分段报告\n\n' + ('\n\n'.join(segments) if segments else '正在读取论文原文…'),
+                'segments_stable': '# 分段报告\n\n' + ('\n\n'.join(
+                    f"## {part['title']}\n\n{visible_segment(part['text'])}" for part in completed
+                    if part['title'].startswith('全文精读'))),
+                'segments_live': (f"\n\n## {title}\n\n{visible_segment(partial)}"
+                                  if title.startswith('全文精读') else ''),
             }
 
         def display_draft():
@@ -1011,6 +1076,7 @@ class Window(PapersMixin, PdfReadingMixin, FollowupMixin, SessionsNotesMixin, Th
                 **({'report': deep_parts['report'],
                     'segments_text': deep_parts['segments']} if deep_parts else {}),
                 model=config['model'], theme_id=pack.identifier, assistant_name=pack.assistant_name,
+                interrupted_at=datetime.now(timezone.utc).isoformat(),
                 resume=dict(completed=completed.copy(), title=title, partial=partial,
                             profile=checkpoint_profile,
                             plan=active_plan),
@@ -1018,10 +1084,27 @@ class Window(PapersMixin, PdfReadingMixin, FollowupMixin, SessionsNotesMixin, Th
             self.library.save(paper)
         def progress(serialized):
             nonlocal title, partial, progress_total, active_plan
+            nonlocal progress_phase, segment_total, synthesis_round, synthesis_total
             event = json.loads(serialized)
-            if event['kind'] == 'plan':
+            if event['kind'] == 'discard_synthesis':
+                completed[:] = [part for part in completed
+                                if not part['title'].startswith('精读证据整理 ·')]
+                if title.startswith('精读证据整理 ·'):
+                    title = partial = ''
+            elif event['kind'] == 'plan':
                 active_plan = event.get('plan', active_plan)
                 progress_total = max(1, event['total'])
+                segment_total = max(1, event.get('segment_total', progress_total - 1))
+                update_progress()
+            elif event['kind'] == 'phase':
+                progress_phase = event['phase']
+                if progress_phase == 'synthesis':
+                    synthesis_round = max(1, event['round'])
+                    synthesis_total = max(1, event['total'])
+                    self.analysis_progress_state.setText('整理证据')
+                else:
+                    self.analysis_progress_state.setText('生成报告')
+                self.analysis_progress_state.setToolTip('')
                 update_progress()
             elif event['kind'] == 'fallback':
                 active_plan = 'v4'
@@ -1055,8 +1138,7 @@ class Window(PapersMixin, PdfReadingMixin, FollowupMixin, SessionsNotesMixin, Th
             render_timer.stop(); render_timer.deleteLater()
             self.analysis_cancel = None
             self.analysis_frame.set_active(False)
-            self.read_button.setText("阅读")
-            self.read_button.setEnabled(True)
+            self.reset_send_button()
             if not keep_progress:
                 self.analysis_progress_widget.hide()
             self.summary_drafts.pop(draft_key, None)
@@ -1068,7 +1150,8 @@ class Window(PapersMixin, PdfReadingMixin, FollowupMixin, SessionsNotesMixin, Th
                 paper.setdefault('analyses', {})[mode] = dict(
                     text=text, complete=True, model=config['model'], segments=result['segments'],
                     **({'report': header+'分析范围：'+result['scope']+'\n\n'+result['report'],
-                        'segments_text': '# 分段报告\n\n'+result['segments_text']} if mode == 'deep' else {}),
+                        'segments_text': '# 分段报告\n\n'+result['segments_text'],
+                        'evidence_index': result.get('evidence_index')} if mode == 'deep' else {}),
                     theme_id=pack.identifier, assistant_name=pack.assistant_name,
                 )
                 if mode == 'quick': paper['summary'] = text
@@ -1096,7 +1179,7 @@ class Window(PapersMixin, PdfReadingMixin, FollowupMixin, SessionsNotesMixin, Th
 
         self.analysis_cancel = cancel
         self.analysis_frame.set_active(True)
-        self.read_button.setText("停止")
+        self.set_send_button_running()
         if not self.task(
             lambda emit: run_analysis(pages, config, key, mode, complete, emit, theme=pack.identifier,
                                       cancel=cancel, resume=resume),
@@ -1105,7 +1188,7 @@ class Window(PapersMixin, PdfReadingMixin, FollowupMixin, SessionsNotesMixin, Th
         ):
             self.analysis_cancel = None
             self.analysis_frame.set_active(False)
-            self.read_button.setText("阅读")
+            self.reset_send_button()
             self.analysis_progress_widget.hide()
         else:
             self.statusBar().clearMessage()

@@ -21,7 +21,8 @@ class PapersMixin:
     def persist(self):
         try:
             if self.paper: self.library.save(self.paper)
-            self.statusBar().showMessage("已保存到本地")
+            if not getattr(self, 'analysis_progress_widget', None) or self.analysis_progress_widget.isHidden():
+                self.statusBar().showMessage("已保存到本地")
         except Exception as exc: self.error("本地保存失败：" + str(exc))
 
     def reload(self, identifier=None, *, reopen=True, refresh_metadata=True):

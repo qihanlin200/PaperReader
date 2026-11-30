@@ -97,6 +97,12 @@ class MarkdownBrowser(QTextBrowser):
         self._markdown_text = ''
         self._markdown_footer = ''
         self._trusted_figures = {}
+        self._status_start = 0
+        self._status_end = 0
+        self._status_reserved = False
+        self._stream_stable_source = None
+        self._stream_live_start = 0
+        self._stream_live_source = ''
         self._figure_labels = {}
         self._math_result = MathResult(self)
         self._math_result.ready.connect(self._math_ready)
@@ -112,6 +118,8 @@ class MarkdownBrowser(QTextBrowser):
         self.setOpenLinks(False)
 
     def setHtml(self, text):
+        self._stream_stable_source = None
+        self._stream_live_source = ''
         document = self.document()
         layout_enabled = document.isLayoutEnabled()
         document.setLayoutEnabled(False)
@@ -122,7 +130,11 @@ class MarkdownBrowser(QTextBrowser):
 
     def _replace_html(self, text):
         self._body_html = text
-        super().setHtml(scale_stylesheet(self._status_html + text))
+        super().setHtml(scale_stylesheet(text))
+        self._status_start = self.document().characterCount() - 1
+        self._status_end = 0
+        self._status_reserved = False
+        self._replace_status_prefix(self._status_html)
         if not self.normalize_tables:
             return
 
@@ -155,9 +167,42 @@ class MarkdownBrowser(QTextBrowser):
                 visit(child)
         visit(self.document().rootFrame())
 
+    def _replace_status_prefix(self, html):
+        document = self.document()
+        previous_length = document.characterCount()
+        if html and not self._status_reserved:
+            separator = QTextCursor(document)
+            separator.setPosition(0)
+            separator.insertBlock()
+            separator.setPosition(0)
+            separator.setBlockFormat(QTextBlockFormat())
+            self._status_reserved = True
+        cursor = QTextCursor(document)
+        cursor.setPosition(0)
+        cursor.setPosition(self._status_end, QTextCursor.MoveMode.KeepAnchor)
+        cursor.removeSelectedText()
+        if html:
+            cursor.insertHtml(scale_stylesheet(html))
+        self._status_end = cursor.position()
+        if not html and self._status_reserved:
+            separator = QTextCursor(document)
+            separator.setPosition(0)
+            separator.setPosition(1, QTextCursor.MoveMode.KeepAnchor)
+            separator.removeSelectedText()
+            self._status_reserved = False
+        shift = document.characterCount() - previous_length
+        self._status_start = document.characterCount() - 1
+        if self._stream_stable_source is not None:
+            self._stream_live_start += shift
+
     def refresh_theme(self, old_html=None, new_html=None):
         position = self.verticalScrollBar().value()
         self.document().setDefaultStyleSheet(document_stylesheet())
+        if self._stream_stable_source is not None:
+            self.set_markdown(self._markdown_text, footer_html=self._markdown_footer,
+                              trusted_figures=self._trusted_figures)
+            self.verticalScrollBar().setValue(position)
+            return
         if '```mermaid' in self._markdown_text and old_html is None and new_html is None:
             self.set_markdown(self._markdown_text, footer_html=self._markdown_footer,
                               trusted_figures=self._trusted_figures)
@@ -208,8 +253,13 @@ class MarkdownBrowser(QTextBrowser):
         position = scrollbar.value()
         following = position == scrollbar.maximum()
         self._status_html = html
-        self.setHtml(self._body_html)
-        if self.reading_style: self.format_reading_text()
+        document = self.document()
+        layout_enabled = document.isLayoutEnabled()
+        document.setLayoutEnabled(False)
+        try:
+            self._replace_status_prefix(html)
+        finally:
+            document.setLayoutEnabled(layout_enabled)
         scrollbar.setValue(scrollbar.maximum() if following else position)
 
     def selected_source(self):
@@ -261,6 +311,8 @@ class MarkdownBrowser(QTextBrowser):
             return
         self._markdown_text = text
         self._markdown_footer = footer_html
+        self._stream_stable_source = None
+        self._stream_live_source = ''
         self._trusted_figures = trusted_figures
         self._figure_labels = {
             'paperreader-figure:' + hashlib.sha256(token.encode()).hexdigest(): card[1]
@@ -282,6 +334,58 @@ class MarkdownBrowser(QTextBrowser):
             document.setLayoutEnabled(layout_enabled)
         scrollbar.setValue(scrollbar.maximum() if following else previous)
         self.headingsChanged.emit()
+
+    def set_streamed_markdown(self, stable, live, *, trusted_figures=None):
+        """Append completed Markdown once; replace only the active plain-text tail."""
+        trusted_figures = trusted_figures or {}
+        if (stable == self._stream_stable_source and
+                live == self._stream_live_source):
+            return
+        if (self._stream_stable_source is None or
+                not stable.startswith(self._stream_stable_source)):
+            self.set_markdown(stable, trusted_figures=trusted_figures)
+            self._stream_stable_source = stable
+            self._stream_live_start = self._status_start
+        else:
+            self._trusted_figures = trusted_figures
+            self._figure_labels = {
+                'paperreader-figure:' + hashlib.sha256(token.encode()).hexdigest(): card[1]
+                for token, card in trusted_figures.items()
+            }
+        delta = stable[len(self._stream_stable_source):]
+        scrollbar = self.verticalScrollBar()
+        previous = scrollbar.value()
+        following = previous == scrollbar.maximum()
+        document = self.document()
+        layout_enabled = document.isLayoutEnabled()
+        document.setLayoutEnabled(False)
+        try:
+            cursor = QTextCursor(document)
+            append_only = not delta and live.startswith(self._stream_live_source)
+            if append_only:
+                cursor.setPosition(self._status_start)
+                cursor.insertText(live[len(self._stream_live_source):], QTextCharFormat())
+            else:
+                cursor.setPosition(self._stream_live_start)
+                cursor.setPosition(self._status_start, QTextCursor.MoveMode.KeepAnchor)
+                cursor.removeSelectedText()
+                delta_start = cursor.position()
+                if delta:
+                    cursor.insertHtml(self.html_fragment(delta))
+                    self._stream_stable_source = stable
+                self._stream_live_start = cursor.position()
+                if live:
+                    cursor.insertText(live, QTextCharFormat())
+                if delta and self.reading_style:
+                    self.format_reading_text(delta_start)
+            self._status_start = cursor.position()
+        finally:
+            document.setLayoutEnabled(layout_enabled)
+        self._stream_live_source = live
+        self._markdown_text = stable + live
+        scrollbar.setValue(scrollbar.maximum() if following else previous)
+        if delta:
+            self.headingsChanged.emit()
 
     def html_fragment(self, text):
         pending = set()
@@ -373,11 +477,11 @@ class MarkdownBrowser(QTextBrowser):
                                 trusted_figures=self._trusted_figures)
 
 
-    def format_reading_text(self):
+    def format_reading_text(self, start_position=0):
         """Qt Markdown does not consistently apply CSS paragraph metrics; format blocks directly."""
         heading_background = get_theme(current_theme()).heading_background
-        block = self.document().begin()
-        previous = None
+        block = self.document().findBlock(start_position) if start_position else self.document().begin()
+        previous = block.previous() if block.isValid() and block.previous().isValid() else None
         figure_indent = None
         while block.isValid():
             cursor = QTextCursor(block)
