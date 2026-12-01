@@ -10,7 +10,7 @@ import shutil
 from uuid import uuid4
 
 from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QRunnable, Qt, QTimer, QUrl, Signal, Slot
-from PySide6.QtGui import QColor, QLinearGradient, QDesktopServices, QIcon, QPainter, QPen
+from PySide6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPen
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListView, QMenu, QMessageBox, QTabBar,
     QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplitter, QStackedWidget, QTabWidget, QTreeWidget, QTreeWidgetItem, QStyle, QStyleOptionButton, QVBoxLayout, QWidget,
@@ -19,8 +19,11 @@ from PySide6.QtWidgets import (
 from paperreader.services.themes import get_theme
 from paperreader.logger import get_logger
 from paperreader.services.lazy import fitz, keyring
-from paperreader.research_agent import CITATION, RunLimit, execute, expand_mindmap, space_title
+from paperreader.research_agent.service import execute_run, prepare_run
+from paperreader.research_agent.storage import ResearchStore, identify_evidence
+from paperreader.research_agent import CITATION, RunLimit, expand_mindmap, space_title
 from paperreader.services.research_pdf import PDFDownloadBlocked, download_citation_pdf
+from paperreader.ui.research_report import ResearchReportBrowser
 from paperreader.ui.composer import QuestionEdit
 from paperreader.ui.pdf import ContinuousPDF
 from paperreader.ui.math_render import markdown_html
@@ -40,29 +43,6 @@ from paperreader.ui.work_rail import menu_symbol_icon
 
 
 log = get_logger(__name__)
-
-
-class ScrollTextCard(QFrame):
-    def paintEvent(self, event):
-        super().paintEvent(event)
-        with QPainter(self) as painter:
-            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-            painter.setPen(Qt.PenStyle.NoPen)
-            paper = QLinearGradient(0, 0, self.width(), 0)
-            for stop, color in ((0, "#b98e58"), (0.12, "#efd3a1"),
-                                (0.85, "#efd3a1"), (1, "#b98e58")):
-                paper.setColorAt(stop, QColor(color))
-            painter.setBrush(paper)
-            painter.drawRect(self.rect().adjusted(8, 5, -8, -5))
-            for x in (1, self.width() - 12):
-                rod = QLinearGradient(x, 0, x + 11, 0)
-                for stop, color in ((0, "#252619"), (0.4, "#625e37"), (1, "#28281c")):
-                    rod.setColorAt(stop, QColor(color))
-                painter.setBrush(rod)
-                painter.drawRoundedRect(QRectF(x, 1, 11, self.height() - 2), 4, 4)
-                painter.setBrush(QColor("#97602f"))
-                for y in (2, self.height() - 7):
-                    painter.drawRoundedRect(QRectF(x, y, 11, 5), 2, 2)
 
 
 class ResearchModelPicker(QComboBox):
@@ -195,7 +175,7 @@ class ResearchJob(QRunnable):
         self.events = ResearchEvents()
 
     def run(self):
-        self.events.update.emit("done", execute(*self.args, self.events.update.emit))
+        execute_run(*self.args, self.events.update.emit)
 
 
 class MindmapJob(QRunnable):
@@ -260,7 +240,8 @@ class ResearchWorkspace(QWidget):
         super().__init__(window)
         self.window = window
         self.path = window.library.root / "research-spaces.json"
-        self.spaces = json.loads(self.path.read_text(encoding="utf-8")) if self.path.exists() else []
+        self.store = ResearchStore(self.path)
+        self.spaces = self.store.load()
         self.active = None
         self.detail_run = None
         self.previewed_source_id = None
@@ -268,15 +249,6 @@ class ResearchWorkspace(QWidget):
         self.conclusion_cache = {}
         self.drafts = {}
         self.visible_space = None
-        recovered = False
-        for space in self.spaces:
-            for run in space["runs"]:
-                if run["status"] == "运行中":
-                    run["status"] = "已中断"
-                    recovered = True
-        if recovered:
-            self.save()
-
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 8, 0)
         self.split = QSplitter()
@@ -672,10 +644,8 @@ class ResearchWorkspace(QWidget):
     def save(self):
         if hasattr(self, "trace_save"):
             self.trace_save.stop()
-        temp = self.path.with_suffix(".tmp")
         try:
-            temp.write_text(json.dumps(self.spaces, ensure_ascii=False), encoding="utf-8")
-            temp.replace(self.path)
+            self.store.save(self.spaces)
         except OSError:
             self.window.statusBar().showMessage("研究数据保存失败，请检查存储空间。")
             return False
@@ -1016,7 +986,6 @@ class ResearchWorkspace(QWidget):
         if not config.get("model", "").strip():
             self.window.error("请在系统设置中配置研究使用的模型。")
             return
-        plan = old["plan"] if old else ""
         paper_search = (old.get("paper_search", old.get("academic", False))
                         if old else self.academic.isChecked())
         web_search = old.get("web_search", False) if old else self.web_search.isChecked()
@@ -1038,21 +1007,13 @@ class ResearchWorkspace(QWidget):
         for source in sources:
             if source["kind"] == "paper":
                 source["path"] = str(self.window.library.pdf_path(source))
-        identifiers = [source["id"] for source in sources]
-        reuse = old and old["sources"] == identifiers and old["plan"] == plan
         previous = space["runs"][:resume] if old else space["runs"]
         history = "\n".join(f"问：{run['question'][:400]}\n答：{run['answer'][-650:]}" for run in previous[-3:])
-        workflow = (deepcopy(old.get("workflow")) if reuse else None) or {"phase": "规划", "tasks": []}
-        if workflow["tasks"]:
-            workflow["phase"] = "执行"
-        run = dict(workflow=workflow, id=uuid4().hex, question=question, plan=plan, query=f"{question}\n{plan}",
-                   history=history, sources=identifiers, status="运行中", answer="",
-                   evidence=deepcopy(old["evidence"]) if reuse else [], scanned=old["scanned"] if reuse else 0,
-                   academic=paper_search or web_search, paper_search=paper_search, web_search=web_search,
-                   search_engine=(old.get("search_engine", "bing") if old else
-                                  self.window.profile_config.get("brightdata_engine", "bing")),
-                   academic_done=bool(reuse and old.get("academic_done")),
-                   trace=[], parent=old["id"] if old else None)
+        run = prepare_run(
+            space, sources, question, config, old=old, history=history,
+            paper_search=paper_search, web_search=web_search,
+            engine=old.get("search_engine", "bing") if old else
+            self.window.profile_config.get("brightdata_engine", "bing"))
         self.append_trace(run, "开始处理提问")
         space["runs"].append(run)
         if not self.save():
@@ -1088,8 +1049,22 @@ class ResearchWorkspace(QWidget):
 
     @Slot(str, object)
     def on_event(self, kind, value):
+        if self.active is None:
+            return
         space, run, limit = self.active
+        if kind == "run_event":
+            if (value["project_id"] != space["id"] or value["run_id"] != run["id"]
+                    or value["sequence"] <= run.get("event_sequence", 0)):
+                return
+            run["event_sequence"] = value["sequence"]
+            kind, value = value["kind"], value["value"]
         if kind == "chunk":
+            run["stream_answer"] = run.get("stream_answer", "") + value
+            run["stream_dirty"] = True
+            if not self.trace_refresh.isActive():
+                self.trace_refresh.start()
+            if not self.trace_save.isActive():
+                self.trace_save.start()
             return
         if kind == "workflow":
             was_research = self.is_research(run)
@@ -1124,9 +1099,13 @@ class ResearchWorkspace(QWidget):
                 for task in run["workflow"]["tasks"]:
                     if task["status"] == "执行中":
                         task["status"] = status
-            run["answer"] = answer or run["answer"]
+            run["answer"] = answer or run["answer"] or run.get("stream_answer", "")
+            run.pop("stream_answer", None)
+            run.pop("stream_dirty", None)
             self.append_trace(run, status)
             self.active = None
+        if kind in ("workflow", "checkpoint", "academic"):
+            identify_evidence(run)
         if kind in ("trace", "trace_usage", "trace_model"):
             if not self.trace_save.isActive():
                 self.trace_save.start()
@@ -1140,6 +1119,8 @@ class ResearchWorkspace(QWidget):
     def refresh_pending_trace(self):
         if self.active:
             space, run, _ = self.active
+            if run.pop("stream_dirty", False) and self.selected() is space:
+                self.render()
             if self.expanded_turn == run["id"] and self.selected() is space:
                 self.update_subtasks(run, len(space["runs"]) - 1)
         if (self.detail_run and self.detail_slot.currentWidget() is self.detail
@@ -1480,10 +1461,12 @@ class ResearchWorkspace(QWidget):
                 preview = f"研究要点：{plain(summary)}。 " if summary else ""
                 status = run["status"]
                 status_suffix = f" · {escape(status)}" if status != "已完成" else ""
+                streamed = run.get("stream_answer", "")
                 reply.setText(f"<b>{plain(title)}</b>{status_suffix}"
-                              + (f"<p>{preview}展开卡片查看详细内容。</p>" if not expanded else ""))
+                              + (f"<p>{preview}展开卡片查看详细内容。</p>" if not expanded else "")
+                              + (markdown_html(streamed, {}, {}, renderer=None) if streamed else ""))
             else:
-                answer = run["answer"] or ("正在处理…" if run["status"] == "运行中" else run["status"])
+                answer = run.get("stream_answer") or run["answer"] or ("正在处理…" if run["status"] == "运行中" else run["status"])
                 completed = run["status"] == "已完成"
                 snapshot = (answer, index, current_theme(), completed, run.get("answer_layout"),
                             self.discussion_space.viewport().width() >= 680)
@@ -1530,7 +1513,14 @@ class ResearchWorkspace(QWidget):
         final_body, closing = split_closing_summary(blocks[-1])
         blocks = [*blocks[:-1], final_body]
 
-        def render_text(markdown, *, scroll_style=False):
+        def render_text(markdown, *, rich_component=False):
+            if rich_component or "```mermaid" in markdown:
+                browser = ResearchReportBrowser()
+                browser.setOpenLinks(False)
+                browser.anchorClicked.connect(self.open_detail)
+                browser.set_markdown(CITATION.sub(
+                    lambda match: self.citation_markdown(index, int(match[1]), match[0]), markdown))
+                return browser
             label = WrappedOverviewLabel()
             label.setWordWrap(True)
             label.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
@@ -1540,8 +1530,7 @@ class ResearchWorkspace(QWidget):
             label.linkActivated.connect(lambda url: self.open_detail(QUrl(url)))
             markup = markdown_html(markdown, {}, {}, renderer=None)
             label.setText(CITATION.sub(
-                lambda match: self.citation_html(index, int(match[1]), match[0],
-                                                 scroll_style=scroll_style), markup))
+                lambda match: self.citation_html(index, int(match[1]), match[0]), markup))
             label.installEventFilter(scroll_area)
             return label
 
@@ -1558,16 +1547,12 @@ class ResearchWorkspace(QWidget):
                 horizontal = component == "Row" and scroll_area.viewport().width() >= 680
                 children = QHBoxLayout(container) if horizontal else QVBoxLayout(container)
                 children.setContentsMargins(0, 0, 0, 0)
-                children.setSpacing(8)
+                children.setSpacing(12)
             for number, item in enumerate(group["items"], 1):
-                scroll_style = current_theme() == "naruto" and payload.get("text_component", "Text") in (
-                    "Text", "ScrollText")
-                bare_text = component == "Text" and not scroll_style
-                panel = (QWidget() if bare_text else
-                         ScrollTextCard() if scroll_style else QFrame())
+                bare_text = component == "Text"
+                panel = QWidget() if bare_text else QFrame()
                 panel.setObjectName(
                     "ResearchLayoutText" if bare_text else
-                    "ScrollTextCard" if scroll_style else
                     "ResearchLayoutCallout" if component == "Callout" else
                     "ResearchLayoutEvidence" if component == "Evidence" else
                     "ResearchLayoutTable" if component == "Table" else
@@ -1575,10 +1560,10 @@ class ResearchWorkspace(QWidget):
                 panel.setProperty("layoutComponent", component)
                 body = QVBoxLayout(panel)
                 body.setAlignment(Qt.AlignmentFlag.AlignTop)
-                if scroll_style:
-                    body.setContentsMargins(22, 15, 22, 15)
-                elif bare_text:
+                if bare_text:
                     body.setContentsMargins(4, 4, 4, 4)
+                else:
+                    body.setContentsMargins(12, 12, 12, 12)
                 title = item["title"]
                 markdown = "\n\n".join(blocks[block] for block in item["blocks"])
                 cited_sources = sorted(set(re.findall(r"【E\d+】", markdown)))
@@ -1602,7 +1587,7 @@ class ResearchWorkspace(QWidget):
                     heading_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse |
                                                           Qt.TextInteractionFlag.TextSelectableByKeyboard)
                     body.addWidget(heading_label)
-                body.addWidget(render_text(markdown, scroll_style=scroll_style))
+                body.addWidget(render_text(markdown, rich_component=component in ("Diagram", "Table")))
                 if component == "Tabs":
                     container.addTab(panel, title or str(number))
                 elif component == "Timeline":
@@ -1620,13 +1605,11 @@ class ResearchWorkspace(QWidget):
                     children.addWidget(panel, 1)
             target.addWidget(container)
         if closing:
-            scroll_style = current_theme() == "naruto"
-            summary_card = ScrollTextCard() if scroll_style else QFrame()
-            summary_card.setObjectName("ScrollTextCard" if scroll_style else "ResearchResultCard")
+            summary_card = QFrame()
+            summary_card.setObjectName("ResearchResultCard")
             summary_layout = QVBoxLayout(summary_card)
-            if scroll_style:
-                summary_layout.setContentsMargins(22, 15, 22, 15)
-            summary_layout.addWidget(render_text(closing, scroll_style=scroll_style))
+            summary_layout.setContentsMargins(12, 12, 12, 12)
+            summary_layout.addWidget(render_text(closing))
             target.addWidget(summary_card)
         return True
 
@@ -1774,12 +1757,9 @@ class ResearchWorkspace(QWidget):
                     return f"research-web:{index}-{number}"
         return ""
 
-    def citation_html(self, index, number, label, *, scroll_style=False):
+    def citation_html(self, index, number, label):
         href = self.citation_href(index, number)
         external = self.web_citation_href(index, number)
-        if scroll_style:
-            primary = f'<a style="color:#793516" href="{href}">{label}</a>'
-            return primary + (f' <a style="color:#793516" href="{external}">↗</a>' if external else "")
         return link(label, href) + (" " + link("↗", external) if external else "")
 
     def citation_markdown(self, index, number, label):

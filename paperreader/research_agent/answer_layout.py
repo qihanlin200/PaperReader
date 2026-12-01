@@ -34,7 +34,7 @@ def split_closing_summary(markdown):
 
 LAYOUT_COMPONENTS = frozenset({
     "Text", "Card", "Row", "List", "Tabs", "Evidence", "Table",
-    "Timeline", "Callout", "Divider",
+    "Timeline", "Callout", "Divider", "Diagram",
 })
 
 
@@ -75,6 +75,11 @@ def validate_layout(layout, count, blocks=None):
                 return False
             if blocks is not None:
                 source = "\n".join(blocks[index] for index in ids)
+                if component == "Row" and re.search(
+                    r"(?m)^\s*```mermaid\b|^\s*\|?.+\|.+\n\s*\|?\s*:?-{3,}:?", source):
+                    return False
+                if component == "Diagram" and not re.search(r"(?m)^\s*```mermaid\b", source):
+                    return False
                 if component == "Evidence" and not re.search(r"【E\d+】", source):
                     return False
                 if component == "Table" and not re.search(r"(?m)^\s*\|?.+\|.+\n\s*\|?\s*:?-{3,}:?", source):
@@ -83,7 +88,7 @@ def validate_layout(layout, count, blocks=None):
     return sorted(seen) == list(range(count))
 
 
-def generate_answer_layout(answer, call, trace=lambda message: None, *, force=False, scroll=False):
+def generate_answer_layout(answer, call, trace=lambda message: None, *, force=False):
     blocks = answer_blocks(answer)
     if not blocks and force and answer.strip():
         blocks = [answer]
@@ -105,9 +110,16 @@ def generate_answer_layout(answer, call, trace=lambda message: None, *, force=Fa
         layout = json.loads(raw)
         if validate_layout(layout, len(blocks), blocks):
             trace("排版完成 · 组件与原文覆盖校验通过")
-            return {"layout": layout, "blocks": blocks,
-                    "text_component": "ScrollText" if scroll else "Text"}
+            return {"layout": layout, "blocks": blocks}
         trace("排版回退 · 组件或原文覆盖校验失败")
     except Exception as exc:
         trace(f"排版回退 · {type(exc).__name__}")
+    groups = []
+    for index, block in enumerate(blocks):
+        component = ("Diagram" if re.search(r"(?m)^\s*```mermaid\b", block) else
+                     "Table" if re.search(r"(?m)^\s*\|?.+\|.+\n\s*\|?\s*:?-{3,}:?", block) else "Text")
+        groups.append({"component": component, "items": [{"title": "", "blocks": [index]}]})
+    layout = {"groups": groups}
+    if validate_layout(layout, len(blocks), blocks):
+        return {"layout": layout, "blocks": blocks}
     return None

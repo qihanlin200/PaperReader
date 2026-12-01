@@ -1,6 +1,7 @@
 """Built-in research skills and answer-card eligibility."""
 
 import re
+from .presentation import REPORT_COMPOSITION
 from dataclasses import dataclass
 
 
@@ -65,6 +66,7 @@ POSTPROCESS_SKILLS = {
             'List：纵向编号条目，适合并列要点或操作步骤；'
             'Tabs：多个独立主题页签，适合篇幅较长、无需同时查看的主题；'
             'Evidence：带来源标识的证据卡，适合原文含【E数字】引用的事实、实验结果或论断；'
+            'Diagram：原文包含 Mermaid 图示时使用，完整保留图示代码和解释；'
             'Table：表格卡，适合原文已有 Markdown 表格的多维比较或数据；不得把普通段落强行改成表格；'
             'Timeline：连续阶段，适合研究历程、时间顺序或方法流程，至少两项；'
             'Callout：重点提示，适合关键发现、局限、风险或结论，不要滥用；'
@@ -75,6 +77,7 @@ POSTPROCESS_SKILLS = {
             '标题应简短提炼当前子章节的中心意思，可借鉴原文短语，但不要直接复制原文一整句话；'
             '不得引入原文没有的新事实或强化原文的判断；无法准确概括时用空字符串。'
             '每个编号必须恰好出现一次。不要输出、改写或补充正文。'
+            + REPORT_COMPOSITION
         ),
     ),
 }

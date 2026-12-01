@@ -382,6 +382,7 @@ class ContinuousPDF(QScrollArea):
     action = Signal(int, str, str, list)
     pageChanged = Signal(int)
     zoomChanged = Signal(float)
+    manualZoomChanged = Signal(float)
     autoFitChanged = Signal(bool)
 
     def contextMenuEvent(self, event):
@@ -945,6 +946,8 @@ class ContinuousPDF(QScrollArea):
         ratio = new_scale/self.scale
         self.scale = new_scale
         self.zoomChanged.emit(new_scale)
+        if manual:
+            self.manualZoomChanged.emit(new_scale)
         for page_view in self.pages:
             page_view.scale = new_scale
             width, height = page_view.base_size

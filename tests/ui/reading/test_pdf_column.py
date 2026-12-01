@@ -333,7 +333,7 @@ class PdfColumnTests(WindowTestCase):
         QApplication.sendEvent(reader.viewport(), zoom)
         self.assertAlmostEqual(reader.scale, original_scale*2**(120/480))
 
-    def test_pdf_fullscreen_uses_auto_fit_and_restores_preview_width(self):
+    def test_pdf_fullscreen_defaults_to_150_and_restores_preview_width(self):
         from PySide6.QtTest import QTest
         self.window.show()
         QTest.qWait(120); self.app.processEvents()
@@ -345,13 +345,38 @@ class PdfColumnTests(WindowTestCase):
         self.assertTrue(reader.auto_fit_width)
         self.window.toggle_pdf_fullscreen()
         QTest.qWait(120); self.app.processEvents()
-        self.assertAlmostEqual(reader.scale, expected_fit(), places=2)
+        self.assertAlmostEqual(reader.scale, 1.5, places=2)
+        self.window.zoom(1.2)
+        self.assertAlmostEqual(self.window.paper["fullscreen_pdf_scale"], 1.8, places=2)
         self.window.toggle_pdf_fullscreen()
         self.app.processEvents()
         if self.window.reading_splitter.sizes()[0] == 0:
             self.window.reading_splitter.toggle(0)
         QTest.qWait(120); self.app.processEvents()
         self.assertAlmostEqual(reader.scale, expected_fit(), places=2)
+
+    def test_fullscreen_zoom_is_saved_per_paper_and_restored_on_reload(self):
+        from PySide6.QtTest import QTest
+        original_id = self.window.paper["id"]
+        self.window.toggle_pdf_fullscreen()
+        QTest.qWait(120)
+        self.window.zoom(1.2)
+        self.window.toggle_pdf_fullscreen()
+        self.window.persist()
+        self.window.reload(original_id)
+        self.window.toggle_pdf_fullscreen()
+        QTest.qWait(120)
+        self.assertAlmostEqual(self.window.view.scale, 1.8, places=2)
+        self.window.toggle_pdf_fullscreen()
+        pdf = fitz.open()
+        pdf.new_page().insert_text((72, 72), "Another article")
+        other = self.library.import_pdf(pdf.tobytes(), "Another article")
+        pdf.close()
+        self.window.reload(other["id"])
+        self.window.toggle_pdf_fullscreen()
+        QTest.qWait(120)
+        self.assertAlmostEqual(self.window.view.scale, 1.5, places=2)
+        self.window.toggle_pdf_fullscreen()
 
     def test_pdf_selection_followup_exits_fullscreen_and_restores_layout(self):
         self.window.show()

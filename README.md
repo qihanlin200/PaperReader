@@ -22,6 +22,14 @@ Quick reading uses the full text or excerpts from key pages to produce an overvi
 
 For follow-up questions, PaperReader retrieves passages from the PDF and combines them with your selection and recent conversation. You can also quote a report excerpt, ask a question, and follow the answer’s page references back to the paper.
 
+## Research Agent architecture
+
+[![Research Agent architecture with intent routing, evidence retrieval, result delivery and a bounded Agent Loop](docs/research_agent/research-mode-architecture-en.png)](docs/research_agent/research-mode-architecture-en.svg)
+
+The target architecture connects task coordination, local and external evidence retrieval, analysis, verification, and versioned results. The Agent Loop revisits evidence gaps until it can deliver findings, needs a user decision, or reaches a stopping condition. Domain skills configure analysis workflows; strategy evolution is planned for 2.0.
+
+This refactor introduces version-aware checkpoint reuse, stable evidence identifiers, isolated run events, section-aware definition retrieval, and richer report rendering. Plan approval, claim-level semantic verification, and versioned follow-up remain planned. See the [design and implementation status](docs/research_agent/架构设计说明书.md).
+
 ## Highlights
 
 ### Library and PDF reading

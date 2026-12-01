@@ -12,7 +12,7 @@ def full_map_node(graph_state, *, state, publish, emit, model_config, key, limit
         emit("trace", f"完整脑图生成未完成 · {type(exc).__name__}")
     emit("trace", "执行排版技能 · 最终结论")
     emit("answer_layout", generate_answer_layout(
-        summary, call, lambda message: emit("trace", message), force=True, scroll=theme == "naruto"))
+        summary, call, lambda message: emit("trace", message), force=True))
     publish("完成")
     status = "已完成" if all(task["status"] == "已完成" for task in state["tasks"]) else "部分完成"
     return {"result": (status, summary)}

@@ -604,7 +604,7 @@ def apply_theme(theme=DEFAULT_THEME_ID, font_key="system", size_key="standard"):
     family = current_family()
     if family:
         safe_family = family.replace('"', '')
-        stylesheet += ('\nQWidget, QLabel#BrandLabel, QFrame#ScrollTextCard QLabel'
+        stylesheet += ('\nQWidget, QLabel#BrandLabel'
                        ' { font-family: "' + safe_family + '"; }')
     stylesheet = scale_stylesheet(stylesheet)
     app.setStyleSheet(stylesheet.replace("__DROPDOWN_ARROW__", arrow)

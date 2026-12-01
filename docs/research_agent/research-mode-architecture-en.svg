@@ -1,0 +1,135 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1350" viewBox="0 0 1500 1350" role="img" aria-labelledby="title desc">
+<title id="title">PaperReader research mode architecture</title>
+<desc id="desc">Target architecture including bounded research loops, evidence services, versioned results and shared infrastructure.</desc>
+<rect x="0" y="0" width="1500" height="1350" rx="0" fill="#fafbf7" stroke="none" stroke-width="1.4" />
+<text x="36" y="46" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="23" font-weight="650" fill="#20766c">PaperReader</text>
+<text x="36" y="101" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="46" font-weight="700" fill="#233c40">Research mode architecture</text>
+<text x="1464" y="98" text-anchor="end" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="550" fill="#4d6567">Target design · v0.2</text>
+<rect x="36" y="130" width="1428" height="144" rx="11" fill="#dceeea" stroke="#a9bdb5" stroke-width="1.4" />
+<text x="55" y="165" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="23" font-weight="650" fill="#233c40">Research workspace</text>
+<rect x="54" y="180" width="342" height="74" rx="9" fill="#ffffff" stroke="#bacbc5" stroke-width="1.4" />
+<text x="70" y="209" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="650" fill="#233c40">Ask a question</text>
+<text x="70" y="234" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Quick answers · source checks</text>
+<rect x="404" y="180" width="342" height="74" rx="9" fill="#ffffff" stroke="#bacbc5" stroke-width="1.4" />
+<text x="420" y="209" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="650" fill="#233c40">Find papers</text>
+<text x="420" y="234" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">One entry · preview and attach</text>
+<rect x="754" y="180" width="342" height="74" rx="9" fill="#ffffff" stroke="#bacbc5" stroke-width="1.4" />
+<text x="770" y="209" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="650" fill="#233c40">Deep research</text>
+<text x="770" y="234" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Review plan · compare papers</text>
+<rect x="1104" y="180" width="342" height="74" rx="9" fill="#ffffff" stroke="#bacbc5" stroke-width="1.4" />
+<text x="1120" y="209" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="650" fill="#233c40">Results and history</text>
+<text x="1120" y="234" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Evidence · follow-up · export</text>
+<rect x="36" y="327" width="371" height="454" rx="11" fill="#e4edf2" stroke="#a9bdb5" stroke-width="1.4" />
+<text x="55" y="362" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="23" font-weight="650" fill="#233c40">Task coordination</text>
+<rect x="54" y="380" width="335" height="101" rx="9" fill="#ffffff" stroke="#bacbc5" stroke-width="1.4" />
+<text x="70" y="409" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="650" fill="#233c40">Intent and continuation</text>
+<text x="70" y="434" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Bind project, result or citation</text>
+<text x="70" y="456" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Answer / verify / discover / research</text>
+<rect x="54" y="500" width="335" height="101" rx="9" fill="#ffffff" stroke="#bacbc5" stroke-width="1.4" />
+<text x="70" y="529" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="650" fill="#233c40">Scope and plan</text>
+<text x="70" y="554" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Freeze sources, access and dates</text>
+<text x="70" y="576" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Review plan · load domain skills</text>
+<rect x="54" y="620" width="335" height="130" rx="9" fill="#ffffff" stroke="#bacbc5" stroke-width="1.4" />
+<text x="70" y="649" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="650" fill="#233c40">Run control</text>
+<text x="70" y="674" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Background work · budgets · trace</text>
+<text x="70" y="696" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Stop / recover checkpoints</text>
+<text x="70" y="718" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Bind follow-up to result and target</text>
+<rect x="477" y="327" width="546" height="454" rx="11" fill="#dceeea" stroke="#a9bdb5" stroke-width="1.4" />
+<text x="496" y="362" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="23" font-weight="650" fill="#233c40">Evidence and research</text>
+<rect x="495" y="379" width="510" height="70" rx="9" fill="#ffffff" stroke="#bacbc5" stroke-width="1.4" />
+<text x="511" y="408" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="650" fill="#233c40">Build queries</text>
+<text x="511" y="433" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Resolve terms using the question and selected sources</text>
+<rect x="495" y="467" width="168" height="73" rx="9" fill="#ffffff" stroke="#bacbc5" stroke-width="1.4" />
+<text x="511" y="496" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="650" fill="#233c40">Local knowledge</text>
+<text x="511" y="521" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">PDF and text sources</text>
+<rect x="666" y="467" width="168" height="73" rx="9" fill="#ffffff" stroke="#bacbc5" stroke-width="1.4" />
+<text x="682" y="496" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="650" fill="#233c40">Paper search</text>
+<text x="682" y="521" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Crossref metadata</text>
+<rect x="837" y="467" width="168" height="73" rx="9" fill="#ffffff" stroke="#bacbc5" stroke-width="1.4" />
+<text x="853" y="496" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="650" fill="#233c40">Web search</text>
+<text x="853" y="521" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Bright Data SERP</text>
+<rect x="495" y="559" width="510" height="97" rx="9" fill="#ffffff" stroke="#bacbc5" stroke-width="1.4" />
+<text x="511" y="588" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="650" fill="#233c40">Read and filter</text>
+<text x="511" y="613" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Extract text · check terms and versions · deduplicate</text>
+<text x="511" y="635" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Rank relevance and quality · prefer newer peers</text>
+<rect x="495" y="674" width="510" height="85" rx="9" fill="#ffffff" stroke="#bacbc5" stroke-width="1.4" />
+<text x="511" y="703" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="650" fill="#233c40">Analyze and verify</text>
+<text x="511" y="728" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Read each paper · compare conditions · verify claims</text>
+<text x="511" y="750" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Fill evidence gaps within the run budget</text>
+<rect x="1093" y="327" width="371" height="454" rx="11" fill="#f3ecdf" stroke="#a9bdb5" stroke-width="1.4" />
+<text x="1112" y="362" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="23" font-weight="650" fill="#233c40">Results and delivery</text>
+<rect x="1111" y="380" width="335" height="101" rx="9" fill="#ffffff" stroke="#bacbc5" stroke-width="1.4" />
+<text x="1127" y="409" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="650" fill="#233c40">Answers, papers and results</text>
+<text x="1127" y="434" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Deliver answers and paper candidates</text>
+<text x="1127" y="456" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Version research results and changes</text>
+<rect x="1111" y="500" width="335" height="101" rx="9" fill="#ffffff" stroke="#bacbc5" stroke-width="1.4" />
+<text x="1127" y="529" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="650" fill="#233c40">Mixed-format reports</text>
+<text x="1127" y="554" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Text · tables · flow / sequence diagrams</text>
+<text x="1127" y="576" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Block diagrams with data flow</text>
+<rect x="1111" y="620" width="335" height="130" rx="9" fill="#ffffff" stroke="#bacbc5" stroke-width="1.4" />
+<text x="1127" y="649" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="650" fill="#233c40">Review and follow up</text>
+<text x="1127" y="674" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Open citations in original sources</text>
+<text x="1127" y="696" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Investigate claims or open questions</text>
+<text x="1127" y="718" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Export a selected Markdown version</text>
+<path d="M222 274 L222 327 M217 318 L222 327 L227 318" fill="none" stroke="#20766c" stroke-width="2.2" stroke-linejoin="round" />
+<text x="238" y="306" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="550" fill="#20766c">Question / goal</text>
+<path d="M1278 327 L1278 274 M1273 283 L1278 274 L1283 283" fill="none" stroke="#20766c" stroke-width="2.2" stroke-linejoin="round" />
+<text x="1294" y="306" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="550" fill="#20766c">Results / evidence</text>
+<path d="M407 551 L477 551 M468 546 L477 551 L468 556" fill="none" stroke="#20766c" stroke-width="2.2" stroke-linejoin="round" />
+<text x="442" y="540" text-anchor="middle" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="550" fill="#20766c">Request</text>
+<path d="M1023 716 L1093 716 M1084 711 L1093 716 L1084 721" fill="none" stroke="#20766c" stroke-width="2.2" stroke-linejoin="round" />
+<text x="1058" y="705" text-anchor="middle" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="550" fill="#20766c">Result</text>
+<path d="M750 781 L750 816 M745 807 L750 816 L755 807" fill="none" stroke="#20766c" stroke-width="2.2" stroke-linejoin="round" />
+<text x="766" y="804" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="550" fill="#20766c">Deep research / targeted follow-up</text>
+<rect x="36" y="816" width="1428" height="341" rx="11" fill="#dceeea" stroke="#a9bdb5" stroke-width="1.4" />
+<text x="55" y="851" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="23" font-weight="650" fill="#233c40">Agent Loop</text>
+<text x="1446" y="849" text-anchor="end" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="550" fill="#20766c">Fixed scope and budget · save evidence and checkpoints each round</text>
+<rect x="54" y="867" width="318" height="94" rx="9" fill="#ffffff" stroke="#bacbc5" stroke-width="1.4" />
+<text x="70" y="896" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="650" fill="#233c40">Build a plan</text>
+<text x="70" y="921" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Define questions and acceptance criteria</text>
+<text x="70" y="943" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Review complex plans with the user</text>
+<rect x="412" y="867" width="318" height="94" rx="9" fill="#ffffff" stroke="#bacbc5" stroke-width="1.4" />
+<text x="428" y="896" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="650" fill="#233c40">Search and read</text>
+<text x="428" y="921" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Choose permitted sources for each gap</text>
+<text x="428" y="943" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Save evidence and original locations</text>
+<rect x="770" y="867" width="318" height="94" rx="9" fill="#ffffff" stroke="#bacbc5" stroke-width="1.4" />
+<text x="786" y="896" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="650" fill="#233c40">Analyze and verify</text>
+<text x="786" y="921" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Compare findings · check claim support</text>
+<text x="786" y="943" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Identify counterexamples and limits</text>
+<rect x="1128" y="867" width="318" height="94" rx="9" fill="#ffffff" stroke="#bacbc5" stroke-width="1.4" />
+<text x="1144" y="896" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="650" fill="#233c40">Assess progress</text>
+<text x="1144" y="921" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Check coverage of key questions</text>
+<text x="1144" y="943" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Review new evidence, budgets and exits</text>
+<path d="M372 914 L412 914 M403 909 L412 914 L403 919" fill="none" stroke="#20766c" stroke-width="2.2" stroke-linejoin="round" />
+<path d="M730 914 L770 914 M761 909 L770 914 L761 919" fill="none" stroke="#20766c" stroke-width="2.2" stroke-linejoin="round" />
+<path d="M1088 914 L1128 914 M1119 909 L1128 914 L1119 919" fill="none" stroke="#20766c" stroke-width="2.2" stroke-linejoin="round" />
+<path d="M1200 961 V994 H567 V961 M562 970 L567 961 L572 970" fill="none" stroke="#20766c" stroke-width="2.2" stroke-linejoin="round" />
+<text x="882" y="986" text-anchor="middle" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="550" fill="#20766c">Actionable gap remains → target the next search</text>
+<path d="M1370 961 V1029 H224" fill="none" stroke="#20766c" stroke-width="2.2" />
+<path d="M224 1029 L224 1050 M219 1041 L224 1050 L229 1041" fill="none" stroke="#20766c" stroke-width="2.2" stroke-linejoin="round" />
+<path d="M686 1029 L686 1050 M681 1041 L686 1050 L691 1041" fill="none" stroke="#20766c" stroke-width="2.2" stroke-linejoin="round" />
+<path d="M1210 1029 L1210 1050 M1205 1041 L1210 1050 L1215 1041" fill="none" stroke="#20766c" stroke-width="2.2" stroke-linejoin="round" />
+<rect x="54" y="1050" width="340" height="85" rx="9" fill="#ffffff" stroke="#bacbc5" stroke-width="1.4" />
+<text x="70" y="1079" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="650" fill="#233c40">Sufficient evidence → publish</text>
+<text x="70" y="1104" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Save findings, diagrams and citations</text>
+<rect x="434" y="1050" width="504" height="85" rx="9" fill="#ffffff" stroke="#bacbc5" stroke-width="1.4" />
+<text x="450" y="1079" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="650" fill="#233c40">User decision needed → wait</text>
+<text x="450" y="1104" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Keep checkpoint; recheck scope before resuming</text>
+<rect x="978" y="1050" width="468" height="85" rx="9" fill="#ffffff" stroke="#bacbc5" stroke-width="1.4" />
+<text x="994" y="1079" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="650" fill="#233c40">No path forward → save and exit</text>
+<text x="994" y="1104" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">No progress / limit / stop / unrecoverable error</text>
+<rect x="36" y="1177" width="1428" height="146" rx="11" fill="#e9edec" stroke="#a9bdb5" stroke-width="1.4" />
+<text x="55" y="1212" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="23" font-weight="650" fill="#233c40">Shared services and evolution</text>
+<rect x="54" y="1226" width="342" height="76" rx="9" fill="#ffffff" stroke="#bacbc5" stroke-width="1.4" />
+<text x="70" y="1255" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="650" fill="#233c40">Library and parsing</text>
+<text x="70" y="1280" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">PDF locations · text extraction</text>
+<rect x="404" y="1226" width="342" height="76" rx="9" fill="#ffffff" stroke="#bacbc5" stroke-width="1.4" />
+<text x="420" y="1255" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="650" fill="#233c40">Models and skill library</text>
+<text x="420" y="1280" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Semantic decisions · domain workflows</text>
+<rect x="754" y="1226" width="342" height="76" rx="9" fill="#ffffff" stroke="#bacbc5" stroke-width="1.4" />
+<text x="770" y="1255" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="650" fill="#233c40">Local research storage</text>
+<text x="770" y="1280" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Projects, evidence, checkpoints, versions</text>
+<rect x="1104" y="1226" width="342" height="76" rx="9" fill="#ffffff" stroke="#bacbc5" stroke-width="1.4" stroke-dasharray="6 4" />
+<text x="1120" y="1255" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="18" font-weight="650" fill="#233c40">Evolution reserved for 2.0</text>
+<text x="1120" y="1280" text-anchor="start" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="400" fill="#4d6567">Versioned feedback · later replay evaluation</text>
+</svg>

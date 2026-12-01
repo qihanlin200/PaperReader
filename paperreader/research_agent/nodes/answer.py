@@ -10,8 +10,7 @@ def answer_node(_, *, run, state, publish, sources, model_config, key, theme, li
                                      model=model, academic=academic)
     if status == "已完成":
         emit("trace", "执行排版技能 · A2UI")
-        cards = generate_answer_layout(answer, call, lambda message: emit("trace", message),
-                                       scroll=theme == "naruto")
+        cards = generate_answer_layout(answer, call, lambda message: emit("trace", message))
         emit("answer_layout", cards)
         if state:
             publish("完成")

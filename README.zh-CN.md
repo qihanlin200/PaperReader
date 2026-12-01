@@ -22,6 +22,14 @@ PaperReader 是面向 macOS 和 Windows 的 AI 论文阅读工作台。在同一
 
 追问按当前问题检索 PDF 原文，并结合选区和近期会话组织回答。你也可以引用报告摘录继续提问，再通过回答中的页码回到原文核查。
 
+## 研究 Agent 架构
+
+[![研究 Agent 架构：任务分流、证据检索、成果交付与有界 Agent Loop](docs/research_agent/research-mode-architecture.png)](docs/research_agent/research-mode-architecture.svg)
+
+目标架构串联任务协调、本地与外部取证、分析核验及版本化成果。Agent Loop 根据证据缺口继续补查，或在可以交付、需要用户决定、满足退出条件时结束当前轮次。领域技能配置分析工作流，自进化安排在 2.0。
+
+本次重构已接入按资料版本匹配的检查点复用、稳定证据标识、运行事件隔离、定义章节检索和多样式报告渲染。计划确认、逐主张语义核验及版本化补查仍待接入。详见[设计与实施进度](docs/research_agent/架构设计说明书.md)。
+
 ## 主要功能
 
 ### 论文库与 PDF 原文

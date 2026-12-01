@@ -1,6 +1,7 @@
 """Local knowledge retrieval and bounded research runs."""
 import json
 import re
+from .presentation import REPORT_COMPOSITION
 from urllib.parse import quote
 from threading import Event
 from time import monotonic
@@ -10,7 +11,7 @@ from paperreader.services.lazy import fitz, httpx
 from paperreader.services.network import complete
 from paperreader.logger import get_logger, preview, response_size
 from paperreader.services.persona import with_persona
-from paperreader.services.retrieval import PassageIndex, terms
+from paperreader.services.retrieval import query_terms, asks_for_definition, DEFINITION_CUE, PassageIndex, terms
 from paperreader.services.research_pdf import pdf_links
 
 
@@ -37,8 +38,8 @@ def find_passages(source, question, limit):
         with fitz.open(source["path"]) as document:
             index = PassageIndex(document, check=limit.check)
             return [dict(text=passage.text, page=passage.page, rects=passage.rects)
-                    for passage in index.ranked(question)[:2]]
-    query = set(terms(question))
+                    for passage in index.research_passages(question, document.get_toc())]
+    query = query_terms(question)
     scored = []
     lines = source["text"].splitlines()
     for index in range(0, len(lines), 6):
@@ -47,10 +48,12 @@ def find_passages(source, question, limit):
         for offset in range(0, len(block), 900):
             text = block[offset:offset + 900]
             score = len(query.intersection(terms(text)))
+            if score and asks_for_definition(question) and DEFINITION_CUE.search(text):
+                score *= 3
             if score:
                 scored.append((score, dict(text=text, line=index + 1 + block[:offset].count("\n"))))
     scored.sort(key=lambda entry: entry[0], reverse=True)
-    return [entry for _, entry in scored[:2]]
+    return [entry for _, entry in scored[:6]]
 
 
 def space_title(question):
@@ -178,6 +181,10 @@ def answer_question(run, sources, config, key, theme, limit, emit, *, model=comp
              + "使用时以【E数字】标注。区分来源内容和模型推断。学术元数据仅说明题名、出版信息和 DOI，不代表读过全文。"
              + ("缺少知识库依据时明确说明。" if run.get("library_only") else
                 "没有资料时正常回答。对时效性或不确定的内容说明局限。")
+             + "提供的证据是检索片段，未命中不代表整篇论文或知识库没有相关内容。"
+             + "依据不足时说明本轮未检索到足够依据，禁止据此断言原文未给出定义或知识库不存在该内容。"
+             + "按内容选择呈现形式：可比较数据用带单位和条件的 Markdown 表格，流程、调用顺序或组件关系可用 Mermaid 流程图或时序图。图后给出解释和证据引用，推断关系标明推断。简单问题直接简答。"
+             + REPORT_COMPOSITION
              + "禁止编造出处。"
              + run.get("skill_prompt", "")},
             {"role": "user", "content": f"问题：{run['question']}\n计划：{run['plan']}\n"

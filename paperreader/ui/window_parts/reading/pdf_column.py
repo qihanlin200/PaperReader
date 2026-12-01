@@ -96,6 +96,7 @@ class PdfColumnMixin:
         self.view = ContinuousPDF()
         self.view.action.connect(self.pdf_action)
         self.view.pageChanged.connect(self.reading_page_changed)
+        self.view.manualZoomChanged.connect(self.remember_fullscreen_pdf_zoom)
         self.view.zoomChanged.connect(lambda scale: self.zoom_label.setText(f"{scale:.0%}"))
         self.view.autoFitChanged.connect(self.pdf_calibrate_button.setChecked)
         self.pdf_reader_layout = rl

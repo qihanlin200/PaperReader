@@ -419,3 +419,23 @@ class ResearchSkillTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ReportPresentationTests(unittest.TestCase):
+    def test_failed_layout_model_preserves_diagram_as_typed_component(self):
+        from paperreader.research_agent.answer_layout import generate_answer_layout, validate_layout
+        answer = "### 执行流程\n\n```mermaid\nflowchart LR\n A[读取] --> B[核验]\n```\n\n流程说明【E1】。"
+        result = generate_answer_layout(answer, lambda *args: "invalid json", force=True)
+        self.assertIsNotNone(result)
+        self.assertTrue(validate_layout(result["layout"], len(result["blocks"]), result["blocks"]))
+        self.assertIn("Diagram", [item["component"] for item in result["layout"]["groups"]])
+        self.assertIn("流程说明", "\n".join(result["blocks"]))
+
+
+class ReportCompositionTests(unittest.TestCase):
+    def test_full_table_cannot_be_squeezed_into_side_by_side_cards(self):
+        from paperreader.research_agent.answer_layout import validate_layout
+        blocks = ["| 方法 | 结果 |\n| --- | --- |\n| A | 82% |", "解释"]
+        layout = {"groups": [{"component": "Row", "items": [
+            {"title": "数据", "blocks": [0]}, {"title": "说明", "blocks": [1]}]}]}
+        self.assertFalse(validate_layout(layout, len(blocks), blocks))
