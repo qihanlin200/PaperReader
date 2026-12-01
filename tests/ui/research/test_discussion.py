@@ -10,6 +10,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
+from tests.ui.base import WindowTestCase
 from paperreader.services.library import Library
 from paperreader.ui.research import DiscussionQuestion
 from paperreader.ui.window import Window
@@ -61,3 +62,50 @@ class ResearchDiscussionCopyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ResearchSizingTests(WindowTestCase):
+    def test_finished_research_shrinks_previous_streamed_answer(self):
+        self.window.show()
+        self.window.toggle_research()
+        workspace = self.window.research_workspace
+        run = dict(id="stream-height", question="如何实现长程 agent？", answer="",
+                   status="运行中", evidence=[], trace=[],
+                   workflow={"mode": "research", "goal": "研究长程 Agent", "tasks": []},
+                   stream_answer="\n\n".join(["Streaming result"] * 80))
+        workspace.render_discussion({"runs": [run]})
+        self.app.processEvents()
+        row, reply, *_ = workspace.turn_rows[run["id"]]
+        previous = reply.minimumHeight()
+        self.assertGreater(previous, 500)
+        run.pop("stream_answer")
+        run.update(status="已完成", answer="最终结论")
+        workspace.render_discussion({"runs": [run]})
+        self.app.processEvents()
+        self.assertLess(reply.minimumHeight(), 150)
+        self.assertLess(row.height(), previous)
+
+    def test_wrapped_label_shrinks_when_viewport_widens(self):
+        from paperreader.ui.research_overview import WrappedOverviewLabel
+        label = WrappedOverviewLabel()
+        label.setWordWrap(True)
+        label.resize(140, 80)
+        label.setText("研究结论和证据需要逐项核对。" * 20)
+        label.show()
+        self.app.processEvents()
+        narrow = label.minimumHeight()
+        label.resize(700, label.height())
+        self.app.processEvents()
+        self.assertLess(label.minimumHeight(), narrow)
+        label.close()
+
+    def test_view_controls_only_visible_in_reading_mode(self):
+        self.window.show()
+        self.app.processEvents()
+        self.assertTrue(self.window.reading_view_controls.isVisible())
+        self.window.toggle_research()
+        self.app.processEvents()
+        self.assertTrue(self.window.reading_view_controls.isHidden())
+        self.window.show_reader()
+        self.app.processEvents()
+        self.assertTrue(self.window.reading_view_controls.isVisible())

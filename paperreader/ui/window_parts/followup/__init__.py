@@ -31,6 +31,14 @@ class FollowupMixin:
             return messages[-1]
         return None
 
+    def update_submission_status(self, paper, text):
+        feedback = self.paper_runtime(paper).get('submission_feedback')
+        if feedback is None:
+            return
+        feedback['text'] = text
+        if self.paper is paper:
+            self.render_chat(follow_latest=True)
+
     def submit_request(self):
         if not self.paper:
             self.error("请先导入或打开一篇论文。")
@@ -78,21 +86,24 @@ class FollowupMixin:
                     if not candidates:
                         raise ValueError("没有可继续的中断任务。")
                     _, kind, mode = max(candidates)
+                    state['submission_feedback']['intent'] = '继续分析' if kind == 'analysis' else '继续追问'
+                    self.update_submission_status(paper, f"已识别为{state['submission_feedback']['intent']}，正在恢复任务…")
                     if kind == 'analysis':
                         self.analyze(mode=mode, resume_reading=True, paper=paper)
                     else:
                         self.continue_followup(followup, instruction=question, paper=paper)
                 elif intent in ('quick', 'deep'):
+                    state['submission_feedback']['intent'] = 'AI 快读分析' if intent == 'quick' else 'AI 精读分析'
+                    self.update_submission_status(paper, f"已识别为{state['submission_feedback']['intent']}，正在启动…")
                     self.analyze(mode=intent, paper=paper)
                 else:
-                    self.ask(paper=paper, question=question, quote=quote, quote_passage=quote_passage)
+                    state['submission_feedback']['intent'] = '论文追问'
+                    self.update_submission_status(paper, "已识别为论文追问，正在检索原文…")
+                    self.ask(paper=paper, question=question, quote=quote, quote_passage=quote_passage,
+                             consume_composer=False)
                 if self.paper is paper:
                     if not state.get('busy'):
                         self.reset_send_button()
-                    else:
-                        self.question.clear()
-                elif state.get('busy'):
-                    state['question'] = ''
             except Exception:
                 if self.paper is paper: self.reset_send_button()
                 raise
@@ -104,12 +115,23 @@ class FollowupMixin:
         def failed(_):
             stopped()
 
+        state['submission_feedback'] = {
+            'question': question, 'session_id': ensure_sessions(paper)['id'],
+            'text': '消息已发送，正在识别意图，等待模型响应…',
+            'intent': '', 'active': True,
+        }
         started = self.task(
             lambda emit: complete(config, key, messages, on_chunk=emit, cancel=cancel), route,
             on_chunk=lambda _text: None, on_error=failed,
             request_label='意图识别', cancel=cancel, on_stop=stopped, paper=paper,
         )
-        if not started:
+        if started:
+            self.question.clear()
+            self.clear_quote()
+            state.update(question='', quote='', quote_passage=None)
+            self.render_chat(follow_latest=True)
+        else:
+            state.pop('submission_feedback', None)
             stopped()
 
     def ask_about_analysis(self, text):
@@ -138,7 +160,8 @@ class FollowupMixin:
             self.read_button.setText("停止中…")
             self.read_button.setEnabled(False)
 
-    def ask(self, *, paper=None, question=None, quote=None, quote_passage=None):
+    def ask(self, *, paper=None, question=None, quote=None, quote_passage=None,
+            consume_composer=True):
         paper = paper if paper is not None else self.paper
         if not paper:
             self.chat.set_markdown(f"### {self.reading_assistant_name}\n\n请先导入或打开一篇论文，再使用论文追问。")
@@ -148,7 +171,8 @@ class FollowupMixin:
         question = self.question.toPlainText().strip() if question is None else question
         if not question: return
         quote = self.quote if quote is None else quote
-        quote_passage = self.quote_passage if quote_passage is None and self.paper is paper else quote_passage
+        if consume_composer and quote_passage is None and self.paper is paper:
+            quote_passage = self.quote_passage
         status = self.status_for(paper, 'chat')
         pack = get_theme(self.profile_config["theme"])
         prompt = (f"引用选区：{quote}\n\n" if quote else "") + question
@@ -210,6 +234,7 @@ class FollowupMixin:
             if session["title"] == "新会话": session["title"] = question[:60]
             self.library.save(paper)
             self.chat_drafts.pop(paper["id"], None)
+            state.pop('submission_feedback', None)
             if self.paper is paper:
                 self.refresh()
         cancel = Event()
@@ -234,9 +259,10 @@ class FollowupMixin:
         if self.ai(messages, done, progress, failed, request_status=status,
                    request_label='论文追问', theme=pack.identifier,
                    cancel=cancel, on_stop=stopped, paper=paper):
-            if self.paper is paper:
-                self.question.clear(); self.clear_quote()
-            state.update(question='', quote='', quote_passage=None)
+            if consume_composer:
+                if self.paper is paper:
+                    self.question.clear(); self.clear_quote()
+                state.update(question='', quote='', quote_passage=None)
         elif state.get('chat_cancel') is cancel:
             reset_controls()
 

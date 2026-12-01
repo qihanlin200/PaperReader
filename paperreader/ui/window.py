@@ -144,6 +144,7 @@ class Window(
             self.research_workspace.clear_pdf()
             if self.research_workspace.pdf_downloader is not None:
                 self.research_workspace.pdf_downloader.shutdown()
+        self.dock_pdf(restore_mode=False)
         self.save_notes(); self.position_timer.stop()
         self.view.clear_document()
         if self.doc: self.doc.close(); self.doc = None

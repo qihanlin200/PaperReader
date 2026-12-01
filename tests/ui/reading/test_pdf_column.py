@@ -348,7 +348,7 @@ class PdfColumnTests(WindowTestCase):
         self.assertAlmostEqual(reader.scale, 1.5, places=2)
         self.window.zoom(1.2)
         self.assertAlmostEqual(self.window.paper["fullscreen_pdf_scale"], 1.8, places=2)
-        self.window.toggle_pdf_fullscreen()
+        self.window.dock_pdf()
         self.app.processEvents()
         if self.window.reading_splitter.sizes()[0] == 0:
             self.window.reading_splitter.toggle(0)
@@ -361,13 +361,13 @@ class PdfColumnTests(WindowTestCase):
         self.window.toggle_pdf_fullscreen()
         QTest.qWait(120)
         self.window.zoom(1.2)
-        self.window.toggle_pdf_fullscreen()
+        self.window.dock_pdf()
         self.window.persist()
         self.window.reload(original_id)
         self.window.toggle_pdf_fullscreen()
         QTest.qWait(120)
         self.assertAlmostEqual(self.window.view.scale, 1.8, places=2)
-        self.window.toggle_pdf_fullscreen()
+        self.window.dock_pdf()
         pdf = fitz.open()
         pdf.new_page().insert_text((72, 72), "Another article")
         other = self.library.import_pdf(pdf.tobytes(), "Another article")
@@ -376,7 +376,7 @@ class PdfColumnTests(WindowTestCase):
         self.window.toggle_pdf_fullscreen()
         QTest.qWait(120)
         self.assertAlmostEqual(self.window.view.scale, 1.5, places=2)
-        self.window.toggle_pdf_fullscreen()
+        self.window.dock_pdf()
 
     def test_pdf_selection_followup_exits_fullscreen_and_restores_layout(self):
         self.window.show()
@@ -391,10 +391,73 @@ class PdfColumnTests(WindowTestCase):
 
         self.assertIsNone(self.window.pdf_fullscreen_state)
         self.assertFalse(self.window.isFullScreen())
-        self.assertEqual(self.window.reading_splitter.sizes(), original_sizes)
+        self.assertEqual(self.window.current_view_mode, 2)
+        self.assertIsNotNone(self.window.pdf_window)
         self.assertTrue(self.window.quote_box.isVisible())
         self.assertIn('Paper text', self.window.quote)
         self.assertTrue(self.window.question.hasFocus())
+
+    def test_pdf_popout_and_close_restore_same_reader_in_three_panes(self):
+        from PySide6.QtTest import QTest
+        self.window.show()
+        reader, document = self.window.view, self.window.doc
+        self.window.toggle_pdf_popout()
+        QTest.qWait(80)
+        floating = self.window.pdf_window
+        self.assertIsNotNone(floating)
+        self.assertIs(floating.centralWidget(), self.window.pdf_reader_panel)
+        self.assertIs(self.window.view, reader)
+        self.assertIs(reader.doc, document)
+        self.assertEqual(self.window.current_view_mode, 2)
+        self.assertEqual(self.window.reading_splitter.count(), 3)
+        self.assertEqual(self.window.pdf_popout_button.text(), '')
+        self.assertEqual(self.window.pdf_popout_button.accessibleName(), '收起原文窗口')
+        self.assertFalse(self.window.pdf_popout_button.icon().isNull())
+        self.assertTrue(all(control.isVisible() for control in self.window.pdf_layout_buttons.values()))
+        self.window.set_pdf_columns(2)
+        self.assertTrue(self.window.pdf_layout_buttons[2].isChecked())
+        self.assertEqual(reader.columns, 2)
+        self.assertIs(self.window.pdf_fullscreen_button.parentWidget(), self.window.pdf_header)
+        floating.resize(760, 560)
+        floating.move(-150, 80)
+        self.app.processEvents()
+        self.assertLess(floating.x(), 0)
+        floating.close()
+        self.app.processEvents()
+        self.assertIsNone(self.window.pdf_window)
+        self.assertIs(self.window.reading_splitter.widget(0), self.window.pdf_reader_panel)
+        self.assertEqual(self.window.current_view_mode, 3)
+        self.assertTrue(all(size > 0 for size in self.window.reading_splitter.sizes()))
+        self.assertEqual(self.window.pdf_popout_button.text(), '')
+        self.assertEqual(self.window.pdf_popout_button.accessibleName(), '弹出原文窗口')
+        self.assertTrue(all(control.isHidden() for control in self.window.pdf_layout_buttons.values()))
+        self.assertEqual(reader.columns, 1)
+
+    def test_fullscreen_is_a_maximized_independent_window(self):
+        from PySide6.QtTest import QTest
+        self.window.show()
+        self.window.toggle_pdf_fullscreen()
+        QTest.qWait(80)
+        floating = self.window.pdf_window
+        self.assertTrue(floating.isMaximized())
+        self.assertFalse(self.window.isFullScreen())
+        self.assertTrue(self.window.isVisible())
+        self.assertEqual(self.window.current_view_mode, 2)
+        self.assertAlmostEqual(self.window.view.scale, 1.5, places=2)
+        self.window.toggle_pdf_fullscreen()
+        QTest.qWait(40)
+        self.assertIs(self.window.pdf_window, floating)
+        self.assertFalse(floating.isMaximized())
+        self.window.toggle_pdf_popout()
+        self.assertIsNone(self.window.pdf_window)
+        self.assertEqual(self.window.current_view_mode, 3)
+
+    def test_selecting_three_panes_docks_floating_pdf(self):
+        self.window.toggle_pdf_popout()
+        self.window.set_view_mode(3)
+        self.app.processEvents()
+        self.assertIsNone(self.window.pdf_window)
+        self.assertEqual(self.window.reading_splitter.count(), 3)
 
     def test_pdf_auto_fit_tracks_preview_resize_until_manual_zoom(self):
         from PySide6.QtTest import QTest

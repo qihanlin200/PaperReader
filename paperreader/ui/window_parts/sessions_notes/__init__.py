@@ -196,6 +196,14 @@ class SessionsNotesMixin:
                 {"role": "assistant", "content": draft[1], "assistant_name": draft[2], "citations": draft[3]},
             ]
             questions.append(draft[0].split("\n\n")[-1])
+        feedback = self.paper_runtime().get('submission_feedback')
+        if not draft and feedback and feedback['session_id'] == session['id']:
+            entries += [
+                {"role": "user", "content": feedback['question']},
+                {"role": "assistant", "content": feedback['text'],
+                 "assistant_name": self.reading_assistant_name},
+            ]
+            questions.append(feedback['question'])
         self.question_navigation.update_questions(questions, context=(self.paper["id"], session["id"]))
         # Render messages independently so an unfinished code fence cannot swallow later messages.
         html = []
@@ -439,6 +447,9 @@ class SessionsNotesMixin:
         elif action == "针对所选内容提问":
             if self.pdf_fullscreen_state is not None:
                 self.toggle_pdf_fullscreen()
+            if self.pdf_window is not None:
+                self.raise_()
+                self.activateWindow()
             self.quote_passage = Passage(page, text, tuple(rects))
             page_label = (f"第 {page_rects[0][0]+1}–{page_rects[-1][0]+1} 页"
                           if len(page_rects) > 1 else f"第 {page+1} 页")

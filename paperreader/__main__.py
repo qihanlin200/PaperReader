@@ -11,6 +11,7 @@ from PySide6.QtCore import QLockFile, QTimer, Qt
 from PySide6.QtWidgets import QApplication, QMessageBox
 from PySide6.QtGui import QIcon
 from platformdirs import user_data_dir
+from paperreader import __version__
 from paperreader.services.instance import restart_previous
 from paperreader.logger import configure_logging, get_logger, limits
 
@@ -24,6 +25,7 @@ def main():
     app = QApplication(sys.argv)
     timings["application"] = round(time.perf_counter() - _started, 3)
     app.setApplicationName("PaperReader")
+    app.setApplicationVersion(__version__)
     resource_root = Path(sys._MEIPASS) / "paperreader" if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
     icon_path = resource_root / "assets" / "icon-1024.png"
     app.setWindowIcon(QIcon(str(icon_path)))

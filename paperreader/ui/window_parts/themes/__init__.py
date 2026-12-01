@@ -81,8 +81,7 @@ class ThemesMixin:
     def update_theme_art(self):
         for columns, control in self.pdf_layout_buttons.items():
             control.setIcon(menu_symbol_icon(f"pages-{columns}", size=20))
-        self.pdf_fullscreen_button.setIcon(menu_symbol_icon(
-            "contract" if self.pdf_fullscreen_state else "expand", size=18))
+        self.sync_pdf_window_controls()
         pack = get_theme(self.profile_config["theme"])
         self.list.refresh_paper_icons(pack.identifier)
         if self.research_workspace is not None:

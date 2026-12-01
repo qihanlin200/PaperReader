@@ -36,7 +36,7 @@ This refactor introduces version-aware checkpoint reuse, stable evidence identif
 
 Import multiple local PDFs, an arXiv abstract page, or a direct PDF link. Duplicate files are recognized automatically. New papers go into “Ungrouped”; you can then search, favorite, create groups, and drag papers between them.
 
-Read with continuous scrolling, zoom, and a fit-to-pane control. Drag across text or double-click a word to copy, ask, translate, highlight, or annotate it. Your reading position and annotations are saved with the paper.
+Read with continuous scrolling, zoom, and a fit-to-pane control. Pop the PDF out from its header into a movable, resizable window, or use the fullscreen button to open that window maximized. The main workspace then shows the workbench and chat side by side. Dock or close the PDF window to restore the three-pane layout. Drag across text or double-click a word to copy, ask, translate, highlight, or annotate it. Your reading position and annotations are saved with the paper.
 
 ### Quick and deep AI reading
 

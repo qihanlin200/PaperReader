@@ -1482,8 +1482,6 @@ class ResearchWorkspace(QWidget):
                     card.has_semantic_layout = bool(semantic)
                 reply.setVisible(not card.has_semantic_layout)
                 card.full_answer.setVisible(card.has_answer_cards)
-            if reply.width() > 0:
-                reply.setMinimumHeight(reply.heightForWidth(reply.width()))
             if expanded:
                 expanded_row = row
                 if self.turn_details.parent() is not row:

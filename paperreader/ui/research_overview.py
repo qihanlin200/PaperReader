@@ -6,11 +6,21 @@ from paperreader.ui.work_rail import menu_symbol_icon
 
 
 class WrappedOverviewLabel(QLabel):
+    def update_wrapped_height(self):
+        # A previous long answer must not constrain a shorter replacement.
+        self.setMinimumHeight(0)
+        if self.wordWrap() and self.width() > 0:
+            self.setMinimumHeight(max(0, self.heightForWidth(self.width())))
+        self.updateGeometry()
+
+    def setText(self, text):
+        super().setText(text)
+        self.update_wrapped_height()
+
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        width = event.size().width()
-        if width > 0 and width != event.oldSize().width():
-            self.setMinimumHeight(self.heightForWidth(width))
+        if event.size().width() != event.oldSize().width():
+            self.update_wrapped_height()
 
 
 def label(value, style="", *, wrap=False):

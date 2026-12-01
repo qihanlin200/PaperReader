@@ -356,8 +356,8 @@ class PapersMixin:
 
     def close_current_paper(self):
         self.save_notes(); self.timer.stop(); self.position_timer.stop(); self.persist()
-        if self.pdf_fullscreen_state is not None:
-            self.toggle_pdf_fullscreen()
+        if self.pdf_window is not None:
+            self.dock_pdf(restore_mode=False)
         self.pdf_fullscreen_button.setEnabled(False)
         self.pdf_color_button.setEnabled(False)
         self.view.clear_document()

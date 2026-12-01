@@ -90,7 +90,7 @@ class ReadingPageMixin(PaperTaskRuntimeMixin, PdfColumnMixin, WorkbenchColumnMix
         self.sync_library_rail()
         (self.analysis_progress_widget, self.analysis_progress_label,
          self.analysis_progress_bar, self.analysis_progress_state) = self.progress_for(None)
-        view_controls = QWidget()
+        view_controls = self.reading_view_controls = QWidget()
         view_row = QHBoxLayout(view_controls)
         view_row.setContentsMargins(0, 0, 4, 0)
         view_row.setSpacing(3)
@@ -106,6 +106,9 @@ class ReadingPageMixin(PaperTaskRuntimeMixin, PdfColumnMixin, WorkbenchColumnMix
         self.view_mode_buttons[4].setChecked(True)
         self.current_view_mode = 4
         self.statusBar().addPermanentWidget(view_controls)
+        self.workspace_stack.currentChanged.connect(
+            lambda _: view_controls.setVisible(self.workspace_stack.currentWidget() is self.splitter))
+
         self.timer = QTimer(self); self.timer.setSingleShot(True); self.timer.setInterval(500); self.timer.timeout.connect(self.save_notes)
         self.notes.textChanged.connect(lambda: self.timer.start())
         self.position_timer = QTimer(self); self.position_timer.setSingleShot(True)
@@ -160,6 +163,8 @@ class ReadingPageMixin(PaperTaskRuntimeMixin, PdfColumnMixin, WorkbenchColumnMix
 
     def set_view_mode(self, mode):
         """Apply a pane-width preset without changing later splitter interaction."""
+        if self.pdf_window is not None and mode != 2:
+            self.dock_pdf(restore_mode=False)
         if not self.show_reader():
             self.view_mode_buttons[self.current_view_mode].setChecked(True)
             return
@@ -221,10 +226,24 @@ class ReadingPageMixin(PaperTaskRuntimeMixin, PdfColumnMixin, WorkbenchColumnMix
             self.sync_paper_task_ui()
             self.statusBar().showMessage("正在处理，请稍候…")
         if request_status: request_status.begin(request_label, self.config['model'])
+        feedback = state.get('submission_feedback')
+        if feedback and feedback.get('active') and request_label != '意图识别':
+            label = feedback['intent'] or request_label
+            self.update_submission_status(paper, f"已识别为{label}。\n\n正在等待模型响应…")
         job = Job(fn, streaming=on_chunk is not None)
         state['job'] = job
         self.job = job
-        if on_chunk is not None: job.signals.chunk.connect(on_chunk)
+        if on_chunk is not None:
+            received = False
+
+            def progress(text):
+                nonlocal received
+                if not received and feedback and feedback.get('active') and request_label != '意图识别':
+                    received = True
+                    self.update_submission_status(paper, f"{feedback['intent'] or request_label}正在执行，已收到模型内容…")
+                on_chunk(text)
+
+            job.signals.chunk.connect(progress)
         def finish(value=None, error=None):
             state['busy'] = False
             state.pop('job', None)
@@ -241,6 +260,19 @@ class ReadingPageMixin(PaperTaskRuntimeMixin, PdfColumnMixin, WorkbenchColumnMix
                 log.error("后台任务结果处理失败：{}", type(exc).__name__, exc_info=True)
                 if request_status: request_status.finish(False)
                 error = str(exc)
+            current_feedback = state.get('submission_feedback')
+            if current_feedback and current_feedback.get('active') and not state.get('busy'):
+                label = current_feedback['intent'] or '意图识别'
+                if stopped:
+                    outcome = '已停止'
+                elif error:
+                    outcome = f'失败：{error}'
+                elif request_label == '意图识别':
+                    outcome = '已识别，任务未启动'
+                else:
+                    outcome = '已完成'
+                current_feedback['active'] = False
+                self.update_submission_status(paper, f"{label}{outcome}。")
             if error and not stopped:
                 state['error'] = error
             if self.paper is paper:

@@ -1,9 +1,9 @@
-from PySide6.QtCore import QSize
-from PySide6.QtGui import QShortcut
+from PySide6.QtCore import QSize, QTimer
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel, QSizePolicy
 from PySide6.QtCore import Qt
 
 from paperreader.ui.pdf import ContinuousPDF
+from paperreader.ui.work_rail import menu_symbol_icon
 
 
 class ElidedLabel(QLabel):
@@ -34,7 +34,11 @@ class PdfColumnMixin:
         reader = QWidget(); reader.setObjectName("ReaderPanel")
         reader.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         rl = QVBoxLayout(reader); rl.setContentsMargins(0, 0, 0, 0); rl.setSpacing(0)
-        head, reader_head = header("原文预览", "PDF")
+        self.pdf_reader_panel = reader
+        self.pdf_window = None
+        self.pdf_placeholder = None
+        head, reader_head = header("原文预览")
+        self.pdf_header = head
         self.reader_title_divider = QLabel("·"); self.reader_title_divider.setObjectName("ReaderTitleDivider")
         self.reader_title_divider.hide(); reader_head.insertWidget(1, self.reader_title_divider)
         self.reader_paper_title = ElidedLabel(); self.reader_paper_title.setObjectName("ReaderPaperTitle")
@@ -72,7 +76,14 @@ class PdfColumnMixin:
         self.pdf_fullscreen_button.setToolTip("PDF 全屏")
         self.pdf_fullscreen_button.setAccessibleName("PDF 全屏")
         self.pdf_fullscreen_button.setEnabled(False)
-        nav.insertWidget(3, self.pdf_fullscreen_button)
+        reader_head.addWidget(self.pdf_fullscreen_button)
+        self.pdf_popout_button = button("", self.toggle_pdf_popout, "NavButton")
+        self.pdf_popout_button.setIcon(menu_symbol_icon("window-popout", size=18))
+        self.pdf_popout_button.setIconSize(QSize(18, 18))
+        self.pdf_popout_button.setAccessibleName("弹出原文窗口")
+        self.pdf_popout_button.setToolTip("在独立窗口中阅读 PDF")
+        self.pdf_popout_button.setEnabled(False)
+        reader_head.addWidget(self.pdf_popout_button)
         self.pdf_color_button = button(
             "黑白色",
             lambda: self.change_pdf_follow_theme(not self.view.follow_theme),
@@ -80,7 +91,7 @@ class PdfColumnMixin:
         )
         self.pdf_color_button.setEnabled(False)
         self.pdf_color_button.setToolTip("切换 PDF 背景配色")
-        nav.insertWidget(4, self.pdf_color_button)
+        nav.insertWidget(3, self.pdf_color_button)
         self.pdf_calibrate_button = button(
             "校准", lambda checked: self.view.set_auto_fit_width(checked), "NavButton")
         self.pdf_calibrate_button.setCheckable(True)
@@ -103,12 +114,12 @@ class PdfColumnMixin:
         self.pdf_fullscreen_state = None
         rl.addWidget(self.view, 1)
         self.reading_splitter.addWidget(reader)
-        self.pdf_escape = QShortcut("Escape", self)
-        self.pdf_escape.setEnabled(False)
-        self.pdf_escape.activated.connect(self.toggle_pdf_fullscreen)
-
         return reader
 
     def set_reader_title(self, title):
         self.reader_paper_title.set_full_text(title)
         self.reader_title_divider.setVisible(bool(title))
+        if self.pdf_window is not None:
+            self.pdf_window.setWindowTitle(title or "PaperReader · PDF")
+            if title and self.pdf_fullscreen_state is not None:
+                QTimer.singleShot(0, self.set_fullscreen_pdf_zoom)

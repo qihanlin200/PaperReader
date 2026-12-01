@@ -268,6 +268,77 @@ class FollowupColumnTests(WindowTestCase):
         self.assertEqual(self.window.question.toPlainText(), '')
         self.assertEqual(self.library.all()[0]['messages'][0]['question'], '键盘提交的问题')
 
+    def test_send_clears_before_intent_response_and_preserves_next_draft(self):
+        from threading import Event
+        release = Event()
+
+        def delayed_intent(config, key, messages, on_chunk=None, *, cancel=None):
+            release.wait(3)
+            return '{"intent":"followup","target":"auto"}'
+
+        try:
+            with patch('paperreader.ui.window_parts.followup.complete', side_effect=delayed_intent), \
+                 patch('paperreader.ui.window.complete', side_effect=self.model):
+                self.window.question.setPlainText('First submitted question')
+                self.window.submit_request()
+                self.assertEqual(self.window.question.toPlainText(), '')
+                self.assertTrue(self.window.busy)
+                self.assertIn('First submitted question', self.window.chat.toPlainText())
+                self.assertIn('正在识别意图', self.window.chat.toPlainText())
+                self.window.question.setPlainText('Next question draft')
+                release.set()
+                self.wait()
+                self.assertEqual(self.window.question.toPlainText(), 'Next question draft')
+                self.assertEqual(self.window.paper['messages'][-2]['question'],
+                                 'First submitted question')
+        finally:
+            release.set()
+
+    def test_analysis_submission_displays_intent_and_waiting_status(self):
+        from threading import Event
+        from PySide6.QtTest import QTest
+        release = Event()
+        launched = Event()
+
+        def analyze(**kwargs):
+            launched.set()
+            self.window.task(lambda: release.wait(3), lambda _: None,
+                             request_label='快速概要', paper=kwargs['paper'])
+
+        try:
+            with patch('paperreader.ui.window_parts.followup.complete',
+                       return_value='{"intent":"quick","target":"analysis"}'), \
+                 patch.object(self.window, 'analyze', side_effect=analyze):
+                self.window.question.setPlainText('简要分析这篇论文')
+                self.window.submit_request()
+                for _ in range(50):
+                    QTest.qWait(10)
+                    if launched.is_set():
+                        break
+                self.assertTrue(launched.is_set())
+                rendered = self.window.chat.toPlainText()
+                self.assertIn('AI 快读分析', rendered)
+                self.assertIn('正在等待模型响应', rendered)
+                release.set()
+                self.wait()
+                self.assertIn('AI 快读分析已完成', self.window.chat.toPlainText())
+        finally:
+            release.set()
+
+    def test_read_button_analysis_does_not_create_submission_message(self):
+        before = list(self.window.paper['messages'])
+        with patch('paperreader.ui.window.complete', side_effect=self.model):
+            self.window.analyze(mode='quick')
+            self.wait()
+        self.assertNotIn('submission_feedback', self.window.paper_runtime())
+        self.assertEqual(self.window.paper['messages'], before)
+
+    def test_rejected_send_preserves_input(self):
+        self.window.question.setPlainText('Keep unsent input')
+        with patch.object(self.window, 'task', return_value=False):
+            self.window.submit_request()
+        self.assertEqual(self.window.question.toPlainText(), 'Keep unsent input')
+
     def test_intent_recognition_can_be_stopped(self):
         from paperreader.services.analysis import AnalysisStopped
         def waiting_model(config, key, messages, on_chunk=None, *, cancel=None):
@@ -284,7 +355,7 @@ class FollowupColumnTests(WindowTestCase):
         self.assertEqual(self.window.send_button.text(), '发送 ↑')
         self.assertEqual(self.window.read_button.text(), '阅读')
         self.assertTrue(self.window.read_button.isEnabled())
-        self.assertEqual(self.window.question.toPlainText(), '分析这篇文章')
+        self.assertEqual(self.window.question.toPlainText(), '')
         self.assertEqual(self.errors, [])
 
     def test_followup_stop_and_natural_language_continue(self):
@@ -321,6 +392,7 @@ class FollowupColumnTests(WindowTestCase):
             self.window.question.setPlainText('继续刚才的追问')
             self.window.submit_request(); self.wait()
         self.assertIn('前半段。', calls[1][-2]['content'])
+        self.assertIn('继续追问已完成', self.window.chat.toPlainText())
         self.assertEqual(self.window.paper['messages'][-1]['content'], '前半段。后半段。')
         self.assertNotIn('resume', self.window.paper['messages'][-1])
         self.assertEqual(len(self.window.paper['messages']), 2)

@@ -27,6 +27,20 @@ def draw_symbol(painter, symbol, color):
         left = (26 - count * width - (count - 1) * gap) / 2
         for page in range(count):
             painter.drawRoundedRect(QRectF(left + page * (width + gap), 5, width, 16), 0.8, 0.8)
+    elif symbol in ("window-popout", "window-dock"):
+        frame = QPainterPath(QPointF(13, 5))
+        frame.lineTo(3, 5)
+        frame.lineTo(3, 23)
+        frame.lineTo(21, 23)
+        frame.lineTo(21, 13)
+        painter.drawPath(frame)
+        painter.drawLine(12, 14, 23, 3)
+        if symbol == "window-popout":
+            painter.drawLine(15, 3, 23, 3)
+            painter.drawLine(23, 3, 23, 11)
+        else:
+            painter.drawLine(12, 6, 12, 14)
+            painter.drawLine(12, 14, 20, 14)
     elif symbol in ("expand", "contract"):
         corner, length = (4, 6) if symbol == "expand" else (9, -5)
         for horizontal in (-1, 1):

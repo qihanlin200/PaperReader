@@ -1,7 +1,7 @@
 """Pdf Reading behavior for the main window."""
 from paperreader.services.lazy import fitz
 from PySide6.QtCore import QTimer, QUrlQuery
-from PySide6.QtWidgets import QLineEdit
+from PySide6.QtWidgets import QLineEdit, QWidget
 from PySide6.QtCore import Qt
 from paperreader.ui.work_rail import menu_symbol_icon
 from paperreader.services.sessions import ensure_sessions
@@ -22,7 +22,10 @@ class PdfReadingMixin:
         if not self.paper or self.paper["id"] != identifier:
             self.reload(identifier)
         if page is not None and self.paper and self.paper["id"] == identifier:
-            if self.reading_splitter.sizes()[0] == 0:
+            if self.pdf_window is not None:
+                self.pdf_window.show()
+                self.pdf_window.raise_()
+            elif self.reading_splitter.sizes()[0] == 0:
                 self.reading_splitter.toggle(0)
             self.view.show_citation(page, rects)
 
@@ -41,6 +44,7 @@ class PdfReadingMixin:
         total = len(self.doc) if self.paper and self.doc is not None else 0
         self.pdf_page_input.setEnabled(bool(total))
         self.zoom_label.setEnabled(bool(total))
+        self.pdf_popout_button.setEnabled(bool(total))
         self.pdf_page_input.setText(str(self.page + 1) if total else "")
         self.page_label.setText(f"/ {total}" if total else "/ —")
 
@@ -89,64 +93,88 @@ class PdfReadingMixin:
     def zoom(self, factor):
         self.view.zoom(factor)
 
-    def toggle_pdf_fullscreen(self):
-        state = self.pdf_fullscreen_state
-        root_layout = self.centralWidget().layout()
-        if state is None:
-            if self.doc is None:
-                return
-            hidden = [root_layout.itemAt(i).widget() for i in range(root_layout.count())]
-            hidden = [widget for widget in hidden if widget and widget.isVisible()]
-            self.pdf_fullscreen_state = (
-                self.windowState(), self.view.scale, hidden, self.statusBar().isVisible(),
-                self.geometry(), self.splitter.sizes(), self.reading_splitter.sizes(),
-                self.view.auto_fit_width)
-            for widget in hidden:
-                widget.hide()
-            self.statusBar().hide()
-            root_layout.addWidget(self.pdf_nav)
-            self.pdf_nav.show()
-            for columns, control in self.pdf_layout_buttons.items():
-                control.setChecked(columns == 1)
-                control.show()
-            root_layout.addWidget(self.view, 1)
-            self.view.show()
-            self.view.set_auto_fit_width(False)
-            self.showFullScreen()
-            self.pdf_fullscreen_button.setIcon(menu_symbol_icon("contract", size=18))
-            self.pdf_fullscreen_button.setToolTip("退出 PDF 全屏（Esc）")
-            self.pdf_fullscreen_button.setAccessibleName("退出 PDF 全屏")
-            self.pdf_escape.setEnabled(True)
-            QTimer.singleShot(0, self.set_fullscreen_pdf_zoom)
+    def toggle_pdf_popout(self):
+        if self.pdf_window is None:
+            self.popout_pdf()
         else:
-            window_state, scale, hidden, status_visible, geometry, split_sizes, reading_sizes, auto_fit = state
-            self.pdf_fullscreen_state = None
-            self.pdf_reader_layout.addWidget(self.pdf_nav)
-            self.pdf_nav.show()
-            for control in self.pdf_layout_buttons.values():
-                control.hide()
-            self.view.set_columns(1, self.page)
-            self.pdf_reader_layout.addWidget(self.view, 1)
-            for widget in hidden:
-                widget.show()
-            self.statusBar().setVisible(status_visible)
-            self.setWindowState(window_state)
-            if window_state == Qt.WindowState.WindowNoState:
-                self.setGeometry(geometry)
-            self.splitter.setSizes(split_sizes)
-            self.reading_splitter.setSizes(reading_sizes)
-            self.view.set_auto_fit_width(auto_fit)
-            if auto_fit:
-                QTimer.singleShot(0, self.view.fit_width)
-            else:
-                self.view.zoom(scale / self.view.scale, manual=False)
-            self.pdf_fullscreen_button.setIcon(menu_symbol_icon("expand", size=18))
-            self.pdf_fullscreen_button.setToolTip("PDF 全屏")
-            self.pdf_fullscreen_button.setAccessibleName("PDF 全屏")
-            self.pdf_escape.setEnabled(False)
+            self.dock_pdf()
+
+    def popout_pdf(self):
+        if self.doc is None or self.pdf_window is not None:
+            return
+        from paperreader.ui.pdf_window import PDFWindow
+        self.pdf_dock_state = (self.view.scale, self.view.auto_fit_width)
+        panel = self.pdf_reader_panel
+        self.pdf_placeholder = QWidget()
+        self.reading_splitter.replaceWidget(0, self.pdf_placeholder)
+        self.pdf_placeholder.hide()
+        window = self.pdf_window = PDFWindow(self)
+        window.setWindowTitle(self.reader_paper_title.full_text or "PaperReader · PDF")
+        window.setCentralWidget(panel)
+        window.show()
+        panel.show()
+        self.set_view_mode(2)
+        self.sync_pdf_window_controls()
+        window.raise_()
+        window.activateWindow()
+
+    def dock_pdf(self, *, restore_mode=True):
+        window = self.pdf_window
+        if window is None:
+            return
+        panel = window.takeCentralWidget()
+        self.pdf_window = None
+        self.pdf_fullscreen_state = None
+        self.reading_splitter.replaceWidget(0, panel)
+        panel.show()
+        self.pdf_placeholder.deleteLater()
+        self.pdf_placeholder = None
+        window.hide()
+        window.deleteLater()
+        self.view.set_columns(1, self.page)
+        scale, auto_fit = self.pdf_dock_state
+        self.view.set_auto_fit_width(auto_fit)
+        if restore_mode:
+            self.set_view_mode(3)
+            self.raise_()
+            self.activateWindow()
+        if auto_fit:
+            QTimer.singleShot(0, self.view.fit_width)
+        else:
+            self.view.zoom(scale / self.view.scale, manual=False)
+        self.sync_pdf_window_controls()
+
+    def sync_pdf_window_controls(self):
+        floating = self.pdf_window is not None
+        maximized = floating and self.pdf_window.isMaximized()
+        self.pdf_fullscreen_state = True if maximized else None
+        self.pdf_fullscreen_button.setIcon(menu_symbol_icon(
+            "contract" if maximized else "expand", size=18))
+        self.pdf_fullscreen_button.setToolTip("还原原文窗口" if maximized else "独立窗口全屏")
+        self.pdf_fullscreen_button.setAccessibleName("还原原文窗口" if maximized else "PDF 全屏")
+        self.pdf_popout_button.setIcon(menu_symbol_icon(
+            "window-dock" if floating else "window-popout", size=18))
+        for columns, control in self.pdf_layout_buttons.items():
+            control.setChecked(columns == self.view.columns)
+            control.setVisible(floating)
+        self.pdf_popout_button.setAccessibleName("收起原文窗口" if floating else "弹出原文窗口")
+        self.pdf_popout_button.setToolTip("收起并恢复三栏布局" if floating else "在独立窗口中阅读 PDF")
+
+    def toggle_pdf_fullscreen(self):
+        if self.doc is None:
+            return
+        if self.pdf_window is not None and self.pdf_window.isMaximized():
+            self.pdf_window.showNormal()
+            self.sync_pdf_window_controls()
+            return
+        self.popout_pdf()
+        self.view.set_auto_fit_width(False)
+        self.pdf_window.showMaximized()
+        self.sync_pdf_window_controls()
+        QTimer.singleShot(0, self.set_fullscreen_pdf_zoom)
 
     def remember_fullscreen_pdf_zoom(self, scale):
-        if self.paper and self.pdf_fullscreen_state is not None:
+        if self.paper and self.pdf_window is not None:
             self.paper["fullscreen_pdf_scale"] = scale
             self.position_timer.start()
 
@@ -204,6 +232,9 @@ class PdfReadingMixin:
             return
         source = sources.get(query.queryItemValue("source"))
         if source and 0 <= source["page"] < len(self.doc):
-            if self.reading_splitter.sizes()[0] == 0:
+            if self.pdf_window is not None:
+                self.pdf_window.show()
+                self.pdf_window.raise_()
+            elif self.reading_splitter.sizes()[0] == 0:
                 self.reading_splitter.toggle(0)
             self.view.show_citation(source["page"], source["rects"])
