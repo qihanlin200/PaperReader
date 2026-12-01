@@ -26,15 +26,17 @@ VISUAL_CASES = frozenset({
 
 def discover_cases(tests_dir):
     """Read test IDs without importing Qt or executing test module top-level code."""
-    for path in sorted(tests_dir.glob('test_*.py')):
+    for path in sorted(tests_dir.rglob('test_*.py')):
         source = path.read_text(encoding='utf-8')
         tree = ast.parse(source, filename=str(path))
-        qt = 'QApplication' in source
+        relative = path.relative_to(tests_dir)
+        module = '.'.join(relative.with_suffix('').parts)
+        qt = 'QApplication' in source or relative.parts[0] == 'ui' or 'tests.ui.base' in source
         for cls in (node for node in tree.body if isinstance(node, ast.ClassDef)):
             for method in (node for node in cls.body
                            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
                            and node.name.startswith('test_')):
-                yield f'{path.stem}.{cls.name}.{method.name}', qt, method.name in VISUAL_CASES
+                yield f'{module}.{cls.name}.{method.name}', qt, method.name in VISUAL_CASES
 
 
 def stop_process_tree(process):

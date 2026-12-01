@@ -134,7 +134,7 @@ class MarkdownBrowser(QTextBrowser):
         self._status_start = self.document().characterCount() - 1
         self._status_end = 0
         self._status_reserved = False
-        self._replace_status_prefix(self._status_html)
+        self._replace_status_footer(self._status_html)
         if not self.normalize_tables:
             return
 
@@ -167,33 +167,19 @@ class MarkdownBrowser(QTextBrowser):
                 visit(child)
         visit(self.document().rootFrame())
 
-    def _replace_status_prefix(self, html):
+    def _replace_status_footer(self, html):
+        """Update activity after the body without reparsing the report."""
         document = self.document()
-        previous_length = document.characterCount()
-        if html and not self._status_reserved:
-            separator = QTextCursor(document)
-            separator.setPosition(0)
-            separator.insertBlock()
-            separator.setPosition(0)
-            separator.setBlockFormat(QTextBlockFormat())
-            self._status_reserved = True
         cursor = QTextCursor(document)
-        cursor.setPosition(0)
-        cursor.setPosition(self._status_end, QTextCursor.MoveMode.KeepAnchor)
+        cursor.setPosition(min(self._status_start, document.characterCount() - 1))
+        cursor.movePosition(QTextCursor.MoveOperation.End, QTextCursor.MoveMode.KeepAnchor)
         cursor.removeSelectedText()
         if html:
+            cursor.insertBlock()
+            cursor.setBlockFormat(QTextBlockFormat())
             cursor.insertHtml(scale_stylesheet(html))
         self._status_end = cursor.position()
-        if not html and self._status_reserved:
-            separator = QTextCursor(document)
-            separator.setPosition(0)
-            separator.setPosition(1, QTextCursor.MoveMode.KeepAnchor)
-            separator.removeSelectedText()
-            self._status_reserved = False
-        shift = document.characterCount() - previous_length
-        self._status_start = document.characterCount() - 1
-        if self._stream_stable_source is not None:
-            self._stream_live_start += shift
+        self._status_reserved = bool(html)
 
     def refresh_theme(self, old_html=None, new_html=None):
         position = self.verticalScrollBar().value()
@@ -257,7 +243,7 @@ class MarkdownBrowser(QTextBrowser):
         layout_enabled = document.isLayoutEnabled()
         document.setLayoutEnabled(False)
         try:
-            self._replace_status_prefix(html)
+            self._replace_status_footer(html)
         finally:
             document.setLayoutEnabled(layout_enabled)
         scrollbar.setValue(scrollbar.maximum() if following else position)
@@ -360,6 +346,7 @@ class MarkdownBrowser(QTextBrowser):
         layout_enabled = document.isLayoutEnabled()
         document.setLayoutEnabled(False)
         try:
+            self._replace_status_footer("")
             cursor = QTextCursor(document)
             append_only = not delta and live.startswith(self._stream_live_source)
             if append_only:
@@ -379,6 +366,7 @@ class MarkdownBrowser(QTextBrowser):
                 if delta and self.reading_style:
                     self.format_reading_text(delta_start)
             self._status_start = cursor.position()
+            self._replace_status_footer(self._status_html)
         finally:
             document.setLayoutEnabled(layout_enabled)
         self._stream_live_source = live

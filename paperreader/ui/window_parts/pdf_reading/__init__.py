@@ -73,7 +73,7 @@ class PdfReadingMixin:
     def pdf_action(self, page, action, text, rects):
         # Selection can be on a partially visible page, distinct from the top page.
         selected = self.view.cross_selection_payload()
-        if action != '快速批注' and selected and any(index == page for index, _, _ in selected):
+        if selected and any(index == page for index, _, _ in selected):
             text = '\n\n'.join(part for _, part, _ in selected if part)
             page_rects = [(index, shapes) for index, _, shapes in selected if shapes]
             if page_rects:

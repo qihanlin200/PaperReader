@@ -308,7 +308,9 @@ class PageView(QLabel):
 
     def show_context_menu(self, position, global_position):
         text, rects = self.selected()
-        menu = QMenu(self)
+        # Attach to the window so the PDF page's white surface style cannot
+        # override the application's themed menu colors.
+        menu = QMenu(self.window())
         menu.setObjectName("PdfSelectionMenu")
         hit_rects = rects
         if not hit_rects and self.page is not None:
@@ -330,11 +332,15 @@ class PageView(QLabel):
         rects = hit_rects
         chosen = menu.exec(global_position)
         if chosen:
-            if chosen is quick:
+            if chosen is quick and not text:
                 point = fitz.Point(position.x()/self.scale, position.y()/self.scale)
                 point *= self.page.derotation_matrix
-                rects = [[point.x-2, point.y-2, point.x+2, point.y+2]]
-                text = ""
+                word = next((word for word in self.words if fitz.Rect(word[:4]).contains(point)), None)
+                if word:
+                    rects = [list(word[:4])]
+                    text = word[4]
+                else:
+                    rects = [[point.x-2, point.y-2, point.x+2, point.y+2]]
             self.action.emit(chosen.text(), text, rects)
 
     def paintEvent(self, event):

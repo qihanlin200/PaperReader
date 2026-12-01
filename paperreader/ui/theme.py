@@ -433,6 +433,7 @@ QPushButton#Primary:disabled { background: #294d53; color: #7ea6ac; border-color
 QPushButton#Quiet { background: transparent; border-color: transparent; color: #a6b8ce; }
 QPushButton#Quiet:hover { background: #1c2c3d; color: #e4ebf5; }
 QToolButton#DetailsCloseButton { background: transparent; border: 1px solid #263345; border-radius: 6px; padding: 0; min-width: 0; min-height: 0; }
+QToolButton#DetailsCloseButton[noteCardAction="true"] { border-radius: 3px; padding: 0; min-width: 0; min-height: 0; }
 QToolButton#DetailsCloseButton:hover { background: #1c2c3d; border-color: #66ddda; }
 QToolButton#DetailsCloseButton:pressed { background: #172c38; }
 QPushButton#MarkActionButton { background: #1e2c3a; border-color: #567089; color: #e4ebf5; }
@@ -468,6 +469,11 @@ QTabBar::tab:selected { color: #66ddda; border-bottom-color: #66ddda; }
 QTabBar::tab:hover { background: #172536; }
 QTabWidget#AnalysisTabs > QTabBar::tab { padding: 1px 12px; min-height: 22px; max-height: 22px; margin-right: 0; border-radius: 0; }
 QWidget#AnalysisBreathingFrame { background: #101824; border: 1px solid #34475b; border-radius: 0; }
+QScrollArea#NoteCardsPreview, QWidget#NoteCardsContent { background: transparent; border: none; }
+QFrame#NoteCard { background: #101824; border: 1px solid #34475b; border-radius: 10px; }
+QTextBrowser#NoteCardBody { background: transparent; border: none; }
+QLabel#NoteCardTag { color: #66ddda; background: #17313c; border-radius: 5px; padding: 3px 7px; }
+QLabel#NoteCardTime { color: #a6b8ce; }
 QWidget#MarkdownEditor { background: #101824; border: 1px solid #34475b; border-radius: 0; }
 QWidget#AnalysisViewBar { background: transparent; }
 QPushButton#AnalysisViewButton { border: 0; border-bottom: 1px solid #344b60; border-radius: 0; background: #172736; color: #a6b8ce; padding: 0 8px; min-height: 25px; max-height: 25px; }

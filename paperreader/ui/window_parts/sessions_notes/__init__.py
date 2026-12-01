@@ -11,6 +11,8 @@ from PySide6.QtCore import Qt
 from paperreader.ui.markdown import MarkdownBrowser, MarkdownEditor, replace_citations
 from paperreader.services.themes import get_theme
 from paperreader.ui.settings import SettingsDialog
+from paperreader.ui.work_rail import menu_symbol_icon
+from paperreader.ui.note_cards import note_template
 from paperreader.services.sessions import ensure_sessions, create_session
 from paperreader.services.retrieval import Passage
 
@@ -132,8 +134,7 @@ class SessionsNotesMixin:
         if not isinstance(context, tuple) or len(context) != 2:
             return
         paper_id, mode = context
-        inflight = getattr(self, 'inflight_paper', None)
-        paper = inflight if inflight and inflight['id'] == paper_id else self.paper
+        paper = self.__dict__.get('_paper_tasks', {}).get(paper_id, {}).get('paper') or self.paper
         if not paper or paper['id'] != paper_id:
             return
         analysis = paper.get('analyses', {}).get(mode)
@@ -149,8 +150,7 @@ class SessionsNotesMixin:
         if not isinstance(context, tuple) or len(context) != 3:
             return
         paper_id, session_id, question_index = context
-        inflight = getattr(self, 'inflight_paper', None)
-        paper = inflight if inflight and inflight['id'] == paper_id else self.paper
+        paper = self.__dict__.get('_paper_tasks', {}).get(paper_id, {}).get('paper') or self.paper
         if not paper or paper['id'] != paper_id:
             return
         session = next((item for item in paper.get('sessions', []) if item['id'] == session_id), None)
@@ -323,7 +323,10 @@ class SessionsNotesMixin:
         separator = "" if not original or original.endswith("\n\n") else ("\n" if original.endswith("\n") else "\n\n")
         speaker = self.message_speaker(messages[index])
         answer = self.answer_with_page_numbers(messages[index])
-        addition = f"---\n\n## 追问记录\n\n### 问题\n\n{messages[index-1]['content']}\n\n### {speaker}的回答\n\n{answer}\n\n"
+        body = f"### 问题\n\n{messages[index-1]['content']}\n\n### {speaker}的回答\n\n{answer}\n\n"
+        citations = messages[index].get("citations", {})
+        page = next((source["page"] for source in citations.values() if isinstance(source.get("page"), int)), None)
+        addition = note_template("question", body, page=page)
         combined = original + separator + addition
         old_notes = self.paper["notes"]
         self.paper["notes"] = combined
@@ -361,6 +364,50 @@ class SessionsNotesMixin:
 
     def close_mark_details(self):
         self.mark_details.hide()
+
+    def mark_context_menu(self, position):
+        item = self.marks.itemAt(position)
+        if item is None: return
+        self.marks.setCurrentItem(item)
+        mark = self.selected_mark()
+        if mark is None: return
+        menu = QMenu(self)
+        for title, icon, handler, enabled in (
+            ("添加进笔记", "document", self.add_mark_to_notes, True),
+            ("编辑批注", "edit", self.edit_mark, True),
+            ("取消高亮", "eraser", lambda: self.remove_mark_part("取消高亮"), mark.get("highlight", True)),
+            ("删除批注", "trash", lambda: self.remove_mark_part("删除批注"), bool(mark.get("comment"))),
+            ("全部移除", "trash", self.delete_mark, True),
+        ):
+            if title == "删除批注": menu.addSeparator()
+            action = menu.addAction(menu_symbol_icon(icon), title)
+            action.setEnabled(enabled)
+            action.triggered.connect(handler)
+        menu.exec(self.marks.viewport().mapToGlobal(position))
+
+    def add_mark_to_notes(self):
+        mark = self.selected_mark()
+        if mark is None: return
+        parts = [f"## 批注摘录 · 第 {mark['page'] + 1} 页"]
+        if mark.get("kind") != "quick" and mark.get("text"):
+            parts.append(mark["text"])
+        if mark.get("comment"):
+            parts.append(mark["comment"])
+        original = self.notes.toPlainText()
+        addition = note_template("annotation", "\n\n".join(parts), page=mark["page"])
+        combined = original.rstrip() + ("\n\n" if original.strip() else "") + addition
+        old_notes = self.paper["notes"]
+        self.paper["notes"] = combined
+        try:
+            self.library.save(self.paper)
+        except Exception as exc:
+            self.paper["notes"] = old_notes
+            self.error("加入笔记失败：" + str(exc))
+            return
+        self.timer.stop()
+        with QSignalBlocker(self.notes):
+            self.notes.setPlainText(combined, reveal_append=True)
+        self.statusBar().showMessage("批注已添加进笔记")
 
     def preview_mark(self, row):
         mark = self.selected_mark(row)
@@ -414,9 +461,11 @@ class SessionsNotesMixin:
         elif action == "快速批注":
             if not self.paper or page is None: return
             timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            self.paper["marks"].append(dict(
-                id=str(uuid.uuid4()), page=page, text="快速批注点", rects=rects,
-                comment=f"快速批注点 · {timestamp}", highlight=False, kind="quick"))
+            for selected_page, selected_rects in page_rects:
+                self.paper["marks"].append(dict(
+                    id=str(uuid.uuid4()), page=selected_page,
+                    text=page_texts.get(selected_page, text) or "快速批注点", rects=selected_rects,
+                    comment=f"快速批注点 · {timestamp}", highlight=True, kind="quick"))
             self.persist(); self.refresh()
             self.analysis_tabs.setCurrentWidget(self.marks_tab)
             self.marks.setCurrentRow(0)

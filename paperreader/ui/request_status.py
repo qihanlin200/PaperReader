@@ -100,10 +100,10 @@ class RequestStatus(QWidget):
             self.context = None
 
     def render_inline(self, context=None):
-        if self.browser is None: return
         if self.owner is not None and hasattr(self, 'started'):
             self.records[self.owner] = dict(title=self.toggle.text(), log=self.log.toPlainText(),
                                             expanded=self.toggle.isChecked())
+        if self.browser is None: return
         if self.render_status is not None:
             self.render_status(context or self.owner)
         else:
@@ -157,7 +157,7 @@ class RequestStatus(QWidget):
         self.model_calls = 0
         self.running = True
         self.log.clear()
-        if self.browser is None: self.show()
+        if self.browser is None and not self.property("paperScoped"): self.show()
         self.progress.show()
         self.toggle.setChecked(True); self.expand(True)
         self.add(f'{label}任务已启动 · 模型：{model}')
@@ -192,6 +192,7 @@ class RequestStatus(QWidget):
         self.tick()
 
     def tick(self, *, force=False):
+        if not hasattr(self, 'started'): return
         if not force and self.browser is not None and self.browser.is_user_scrolling():
             return
         elapsed = int(time.monotonic() - self.started)

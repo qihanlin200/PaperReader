@@ -40,6 +40,8 @@ class FollowupMixin:
         question = self.question.toPlainText().strip()
         paper = self.paper
         quoted = bool(self.quote)
+        quote, quote_passage = self.quote, self.quote_passage
+        state = self.paper_runtime(paper)
         cancel = Event()
         self.router_cancel = cancel
         self.set_send_button_running()
@@ -57,19 +59,18 @@ class FollowupMixin:
         ]
 
         def route(response):
-            self.router_cancel = None
-            if self.paper is not paper or self.question.toPlainText().strip() != question:
-                self.reset_send_button()
-                return
+            state['router_cancel'] = None
             try:
                 intent, target = parse_intent(response)
                 if quoted and intent != 'continue':
                     intent = 'followup'
                 if intent == 'continue':
-                    analysis = self.paper.get('analyses', {})
+                    analysis = paper.get('analyses', {})
                     candidates = [(v.get('interrupted_at', ''), 'analysis', mode)
                                   for mode, v in analysis.items() if v.get('resume') and not v.get('complete')]
-                    followup = self.interrupted_followup()
+                    session = ensure_sessions(paper)
+                    last = session['messages'][-1] if session['messages'] else None
+                    followup = last if last and last.get('resume') else None
                     if followup:
                         candidates.append((followup['resume'].get('interrupted_at', ''), 'followup', None))
                     if target != 'auto':
@@ -78,24 +79,27 @@ class FollowupMixin:
                         raise ValueError("没有可继续的中断任务。")
                     _, kind, mode = max(candidates)
                     if kind == 'analysis':
-                        self.analyze(mode=mode, resume_reading=True)
+                        self.analyze(mode=mode, resume_reading=True, paper=paper)
                     else:
-                        self.continue_followup(followup, instruction=question)
+                        self.continue_followup(followup, instruction=question, paper=paper)
                 elif intent in ('quick', 'deep'):
-                    self.analyze(mode=intent)
+                    self.analyze(mode=intent, paper=paper)
                 else:
-                    self.ask()
-                if not self.busy:
-                    self.reset_send_button()
-                elif intent in ('quick', 'deep', 'continue'):
-                    self.question.clear()
-            except Exception as exc:
-                self.reset_send_button()
-                self.error(str(exc))
+                    self.ask(paper=paper, question=question, quote=quote, quote_passage=quote_passage)
+                if self.paper is paper:
+                    if not state.get('busy'):
+                        self.reset_send_button()
+                    else:
+                        self.question.clear()
+                elif state.get('busy'):
+                    state['question'] = ''
+            except Exception:
+                if self.paper is paper: self.reset_send_button()
+                raise
 
         def stopped():
-            self.router_cancel = None
-            self.reset_send_button()
+            state['router_cancel'] = None
+            if self.paper is paper: self.reset_send_button()
 
         def failed(_):
             stopped()
@@ -103,7 +107,7 @@ class FollowupMixin:
         started = self.task(
             lambda emit: complete(config, key, messages, on_chunk=emit, cancel=cancel), route,
             on_chunk=lambda _text: None, on_error=failed,
-            request_label='意图识别', cancel=cancel, on_stop=stopped,
+            request_label='意图识别', cancel=cancel, on_stop=stopped, paper=paper,
         )
         if not started:
             stopped()
@@ -134,15 +138,21 @@ class FollowupMixin:
             self.read_button.setText("停止中…")
             self.read_button.setEnabled(False)
 
-    def ask(self):
-        if not self.paper:
+    def ask(self, *, paper=None, question=None, quote=None, quote_passage=None):
+        paper = paper if paper is not None else self.paper
+        if not paper:
             self.chat.set_markdown(f"### {self.reading_assistant_name}\n\n请先导入或打开一篇论文，再使用论文追问。")
             return
-        if self.busy or not self.question.toPlainText().strip(): return
-        question = self.question.toPlainText().strip(); paper = self.paper
+        state = self.paper_runtime(paper)
+        if state.get('busy'): return
+        question = self.question.toPlainText().strip() if question is None else question
+        if not question: return
+        quote = self.quote if quote is None else quote
+        quote_passage = self.quote_passage if quote_passage is None and self.paper is paper else quote_passage
+        status = self.status_for(paper, 'chat')
         pack = get_theme(self.profile_config["theme"])
-        prompt = (f"引用选区：{self.quote}\n\n" if self.quote else "") + question
-        standalone = not self.quote and asks_about_assistant(question)
+        prompt = (f"引用选区：{quote}\n\n" if quote else "") + question
+        standalone = not quote and asks_about_assistant(question)
         instruction = FOLLOWUP_INSTRUCTION
         evidence_header = "以下是论文资料。除标注为用户手动选区的片段外，均由应用自动检索。\n\n"
         question_header = "以下是用户的问题。\n\n"
@@ -152,12 +162,17 @@ class FollowupMixin:
         context, sources = "", {}
         try:
             if not standalone:
-                if self.passage_index is None:
-                    self.passage_index = PassageIndex(self.doc)
-                if not self.passage_index.passages:
+                if self.paper is paper:
+                    if self.passage_index is None: self.passage_index = PassageIndex(self.doc)
+                    index = self.passage_index
+                else:
+                    from paperreader.services.lazy import fitz
+                    with fitz.open(self.library.pdf_path(paper)) as doc:
+                        index = PassageIndex(doc)
+                if not index.passages:
                     raise ValueError("PDF 无可提取文本，首版不支持 OCR。")
-                context, sources = self.passage_index.context(
-                    question, 30000, selection=self.quote_passage, quote=self.quote,
+                context, sources = index.context(
+                    question, 30000, selection=quote_passage, quote=quote,
                 )
         except Exception as exc: self.error(str(exc)); return
         messages = [{"role": "system", "content": instruction}]
@@ -166,9 +181,9 @@ class FollowupMixin:
         chunks = []
         session = ensure_sessions(paper)
         status_context = (paper["id"], session["id"], len(session["messages"]))
-        self.chat_status.set_context(status_context)
+        status.set_context(status_context)
         self.chat_drafts[paper["id"]] = (prompt, "正在等待模型响应…", pack.assistant_name, sources)
-        self.render_chat(follow_latest=True)
+        if self.paper is paper: self.render_chat(follow_latest=True)
         def display_draft():
             self.chat_drafts[paper["id"]] = (prompt, "".join(chunks), pack.assistant_name, sources)
             if self.paper is paper: self.render_chat()
@@ -177,7 +192,7 @@ class FollowupMixin:
             chunks.append(text)
             if not render_timer.isActive(): render_timer.start()
         def save_answer(text, success, *, partial=""):
-            status_record = self.chat_status.records.get(status_context)
+            status_record = status.records.get(status_context)
             paper["messages"] += [
                 {"role": "user", "content": prompt, "question": question},
                 {"role": "assistant", "content": text, "theme_id": pack.identifier,
@@ -201,8 +216,8 @@ class FollowupMixin:
         profile_id, model_name = self.config.get('id'), self.config['model']
         def reset_controls():
             render_timer.stop(); render_timer.deleteLater()
-            self.chat_cancel = None
-            self.reset_send_button()
+            state['chat_cancel'] = None
+            if self.paper is paper: self.reset_send_button()
         def done(text):
             reset_controls()
             save_answer(text, True)
@@ -214,20 +229,24 @@ class FollowupMixin:
             reset_controls()
             save_answer("**已停止，可输入“继续”恢复。**\n\n" + "".join(chunks), False,
                         partial="".join(chunks))
-        self.chat_cancel = cancel
-        self.set_send_button_running()
-        if self.ai(messages, done, progress, failed, request_status=self.chat_status,
+        state['chat_cancel'] = cancel
+        if self.paper is paper: self.set_send_button_running()
+        if self.ai(messages, done, progress, failed, request_status=status,
                    request_label='论文追问', theme=pack.identifier,
-                   cancel=cancel, on_stop=stopped):
-            self.question.clear(); self.clear_quote()
-        elif self.chat_cancel is cancel:
+                   cancel=cancel, on_stop=stopped, paper=paper):
+            if self.paper is paper:
+                self.question.clear(); self.clear_quote()
+            state.update(question='', quote='', quote_passage=None)
+        elif state.get('chat_cancel') is cancel:
             reset_controls()
 
-    def continue_followup(self, answer, *, instruction="继续刚才的回答"):
+    def continue_followup(self, answer, *, instruction="继续刚才的回答", paper=None):
         """Continue the last interrupted reply in its existing session entry."""
-        if not answer or self.busy:
+        paper = paper if paper is not None else self.paper
+        state = self.paper_runtime(paper)
+        if not answer or state.get('busy'):
             return
-        paper = self.paper
+        status = self.status_for(paper, 'chat')
         resume = answer['resume']
         if resume['profile'] != [self.config.get('id'), self.config['model']]:
             raise ValueError("继续追问需要使用原来的模型配置。")
@@ -240,10 +259,10 @@ class FollowupMixin:
                          "用户的续答要求：" + instruction})
         chunks = []
         session = ensure_sessions(paper)
-        self.chat_status.set_context((paper['id'], session['id'], len(session['messages']) - 2))
+        status.set_context((paper['id'], session['id'], len(session['messages']) - 2))
         cancel = Event()
-        self.chat_cancel = cancel
-        self.set_send_button_running()
+        state['chat_cancel'] = cancel
+        if self.paper is paper: self.set_send_button_running()
 
         def progress(text):
             chunks.append(text)
@@ -252,8 +271,8 @@ class FollowupMixin:
                 self.render_chat()
 
         def finish(*, stopped=False):
-            self.chat_cancel = None
-            self.reset_send_button()
+            state['chat_cancel'] = None
+            if self.paper is paper: self.reset_send_button()
             combined = partial + ''.join(chunks)
             answer['content'] = (("**已停止，以下为部分结果**\n\n" if stopped else "") + combined)
             if stopped:
@@ -271,8 +290,8 @@ class FollowupMixin:
             finish(stopped=True)
 
         if not self.ai(messages, lambda _: finish(), progress, failed,
-                       request_status=self.chat_status, request_label='论文追问',
+                       request_status=status, request_label='论文追问',
                        theme=resume['theme_id'], cancel=cancel,
-                       on_stop=lambda: finish(stopped=True)):
-            self.chat_cancel = None
-            self.reset_send_button()
+                       on_stop=lambda: finish(stopped=True), paper=paper):
+            state['chat_cancel'] = None
+            if self.paper is paper: self.reset_send_button()

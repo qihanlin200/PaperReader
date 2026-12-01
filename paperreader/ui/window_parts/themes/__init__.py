@@ -34,6 +34,7 @@ class ThemesMixin:
         self.update_chat_avatar()
         for browser in self.findChildren(MarkdownBrowser):
             browser.refresh_theme()
+        self.notes.refresh_visible_preview()
         return True
 
     def change_typography(self, font_key, size_key):
@@ -54,6 +55,7 @@ class ThemesMixin:
             resize_fixed_text_controls(root)
         for browser in self.findChildren(MarkdownBrowser):
             browser.refresh_theme()
+        self.notes.refresh_visible_preview()
         self.update_reading_home()
         self.updateGeometry()
         return True

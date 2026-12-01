@@ -14,12 +14,17 @@ from paperreader.services.persona import with_persona
 from paperreader.services.analysis import supports_keyword
 from paperreader.ui import window as window_module
 
+from .task_runtime import PaperTaskRuntimeMixin
+from paperreader.logger import get_logger
+
+log = get_logger(__name__)
+
 from .pdf_column import PdfColumnMixin
 from .workbench_column import WorkbenchColumnMixin
 from .followup_column import FollowupColumnMixin
 
 
-class ReadingPageMixin(PdfColumnMixin, WorkbenchColumnMixin, FollowupColumnMixin):
+class ReadingPageMixin(PaperTaskRuntimeMixin, PdfColumnMixin, WorkbenchColumnMixin, FollowupColumnMixin):
     def build_reading_page(self, button, header):
         split = self.splitter
         library = QWidget(); library.setObjectName("LibraryPanel")
@@ -83,30 +88,8 @@ class ReadingPageMixin(PdfColumnMixin, WorkbenchColumnMixin, FollowupColumnMixin
         split.setSizes([220, 1170])
         self.reading_splitter.setSizes([500, 335, 335])
         self.sync_library_rail()
-        self.analysis_progress_widget = QWidget()
-        self.analysis_progress_widget.setFixedSize(292, 18)
-        self.analysis_progress_paper_id = None
-        progress_row = QHBoxLayout(self.analysis_progress_widget)
-        progress_row.setContentsMargins(4, 0, 8, 0)
-        progress_row.setSpacing(6)
-        self.analysis_progress_label = QLabel("0%")
-        self.analysis_progress_label.setObjectName("AnalysisProgressLabel")
-        self.analysis_progress_label.setFixedWidth(46)
-        self.analysis_progress_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        progress_row.addWidget(self.analysis_progress_label)
-        self.analysis_progress_bar = QProgressBar()
-        self.analysis_progress_bar.setObjectName("AnalysisProgress")
-        self.analysis_progress_bar.setRange(0, 100)
-        self.analysis_progress_bar.setValue(0)
-        self.analysis_progress_bar.setTextVisible(False)
-        self.analysis_progress_bar.setFixedSize(120, 10)
-        progress_row.addWidget(self.analysis_progress_bar)
-        self.analysis_progress_state = QLabel("等待模型")
-        self.analysis_progress_state.setObjectName("AnalysisProgressState")
-        self.analysis_progress_state.setFixedWidth(100)
-        progress_row.addWidget(self.analysis_progress_state)
-        self.statusBar().insertWidget(0, self.analysis_progress_widget)
-        self.analysis_progress_widget.hide()
+        (self.analysis_progress_widget, self.analysis_progress_label,
+         self.analysis_progress_bar, self.analysis_progress_state) = self.progress_for(None)
         view_controls = QWidget()
         view_row = QHBoxLayout(view_controls)
         view_row.setContentsMargins(0, 0, 4, 0)
@@ -226,55 +209,53 @@ class ReadingPageMixin(PdfColumnMixin, WorkbenchColumnMixin, FollowupColumnMixin
         self.refresh_marks()
 
     def task(self, fn, done, on_chunk=None, on_error=None, request_status=None, request_label='模型请求',
-             *, cancel=None, on_stop=None):
-        if self.busy:
-            self.error("已有后台任务，请等待完成。"); return False
-        self.busy = True; self.model_selector.setEnabled(False); self.statusBar().showMessage("正在处理，请稍候…")
-        self.inflight_paper = self.paper
+             *, cancel=None, on_stop=None, paper=None):
+        paper = paper if paper is not None else self.paper
+        state = self.paper_runtime(paper)
+        if state.get('busy'):
+            self.error("这篇论文已有后台任务，请等待完成或停止当前任务。")
+            return False
+        state['busy'] = True
+        state.pop('error', None)
+        if self.paper is paper:
+            self.sync_paper_task_ui()
+            self.statusBar().showMessage("正在处理，请稍候…")
         if request_status: request_status.begin(request_label, self.config['model'])
-        job = Job(fn, streaming=on_chunk is not None); self.job = job
+        job = Job(fn, streaming=on_chunk is not None)
+        state['job'] = job
+        self.job = job
         if on_chunk is not None: job.signals.chunk.connect(on_chunk)
-        def stopped():
-            if cancel is None or not cancel.is_set():
-                return False
-            self.busy = False; self.model_selector.setEnabled(True)
-            self.inflight_paper = None
+        def finish(value=None, error=None):
+            state['busy'] = False
+            state.pop('job', None)
+            stopped = cancel is not None and cancel.is_set()
             try:
-                on_stop()
-            except Exception as exc:
-                self.error("保存已读内容失败：" + str(exc))
-            if request_status: request_status.finish(stopped=True)
-            self.statusBar().showMessage(
-                "已停止追问" if request_label == '论文追问' else
-                "已停止请求" if request_label == '意图识别' else "已停止阅读")
-            return True
-        def finish(value):
-            if stopped(): return
-            self.busy = False; self.model_selector.setEnabled(True)
-            self.statusBar().showMessage("任务完成，学习记录保存在本地")
-            try:
-                done(value)
-                if request_status: request_status.finish()
+                if stopped:
+                    if on_stop: on_stop()
+                elif error is not None:
+                    if on_error: on_error(error)
+                else:
+                    done(value)
+                if request_status: request_status.finish(error is None, stopped=stopped)
             except Exception as exc:
                 log.error("后台任务结果处理失败：{}", type(exc).__name__, exc_info=True)
                 if request_status: request_status.finish(False)
-                self.statusBar().showMessage("任务失败，可重试")
-                self.error(str(exc))
-            self.inflight_paper = None
-        def fail(text):
-            if stopped(): return
-            self.busy = False; self.model_selector.setEnabled(True); self.statusBar().showMessage("任务失败，可重试")
-            if request_status: request_status.finish(False)
-            if on_error:
-                try: on_error(text)
-                except Exception as exc: text += "\n部分结果保存失败：" + str(exc)
-            self.error(text)
-            self.inflight_paper = None
-        job.signals.done.connect(finish); job.signals.error.connect(fail); self.pool.start(job)
+                error = str(exc)
+            if error and not stopped:
+                state['error'] = error
+            if self.paper is paper:
+                self.sync_paper_task_ui()
+                self.statusBar().showMessage("任务失败，可重试" if error else "已停止任务" if stopped else "正在处理，请稍候…" if state.get("busy") else "任务完成，学习记录保存在本地")
+                if error and not stopped: self.error(error)
+            elif error:
+                log.warning("论文 {} 的后台任务失败：{}", paper['id'] if paper else '', error)
+        job.signals.done.connect(lambda value: finish(value=value))
+        job.signals.error.connect(lambda error: finish(error=error))
+        self.pool.start(job)
         return True
 
     def ai(self, messages, done, on_chunk, on_error=None, request_status=None, request_label='模型请求',
-           *, theme=None, cancel=None, on_stop=None):
+           *, theme=None, cancel=None, on_stop=None, paper=None):
         try: key = window_module.keyring.get_password("PaperReader", self.config.get("key_account", "api")) or ""
         except Exception as exc:
             if on_error: on_error(str(exc))
@@ -291,7 +272,7 @@ class ReadingPageMixin(PdfColumnMixin, WorkbenchColumnMixin, FollowupColumnMixin
             return window_module.complete(config, key, messages, **kwargs)
         return self.task(invoke, done, on_chunk=progress, on_error=on_error,
                          request_status=request_status, request_label=request_label,
-                         cancel=cancel, on_stop=on_stop)
+                         cancel=cancel, on_stop=on_stop, paper=paper)
 
     def stream_render_timer(self, browser, render):
         timer = QTimer(self)

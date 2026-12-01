@@ -197,7 +197,7 @@ class PapersMixin:
         self.reload(self.paper["id"] if self.paper else None, reopen=False)
 
     def delete_paper_group(self, group):
-        if self.busy:
+        if any(state.get("busy") for state in self.__dict__.get("_paper_tasks", {}).values()):
             self.error("请等待后台任务完成后删除分组。")
             return
         identifiers = self.library.paper_ids_in_group(group["id"])
@@ -296,7 +296,7 @@ class PapersMixin:
         self.reload(current, reopen=False)
 
     def clear_paper_learning(self, metadata):
-        if self.busy:
+        if self.__dict__.get("_paper_tasks", {}).get(metadata["id"], {}).get("busy"):
             self.error("请等待后台任务完成后清除学习内容。")
             return
         identifier = metadata["id"]
@@ -374,16 +374,17 @@ class PapersMixin:
         self.marks.clear(); self.mark_preview.set_markdown(""); self.question.clear(); self.clear_quote()
         self.question_navigation.update_questions([])
         self.set_reader_title(""); self.update_pdf_page_counter()
+        self.sync_paper_task_ui()
         self.update_reading_home()
 
     def clear_permanent_paper_caches(self):
         from paperreader.ui.math_render import render_formula
         render_formula.cache_clear()
-        for browser in (*self.analysis_browsers.values(), self.chat, self.quote_label, self.mark_preview, self.notes.preview):
+        for browser in (*self.analysis_browsers.values(), self.chat, self.quote_label, self.mark_preview, *self.notes.preview.browsers):
             browser.math_resources.clear(); browser.math_sources.clear()
 
     def remove_paper(self, paper):
-        if self.busy:
+        if self.__dict__.get("_paper_tasks", {}).get(paper["id"], {}).get("busy"):
             self.error("请等待后台任务完成后移除论文。"); return
         paper = self.paper if self.paper and self.paper["id"] == paper["id"] else self.library.get(paper["id"])
         dialog = QMessageBox(self)
@@ -437,7 +438,8 @@ class PapersMixin:
         if row < 0: return
         metadata = self.paper_at_row(row)
         if metadata is None: return
-        paper = self.paper if self.paper and self.paper["id"] == metadata["id"] else self.library.get(metadata["id"])
+        live = self.__dict__.get("_paper_tasks", {}).get(metadata["id"], {})
+        paper = live["paper"] if live.get("busy") else self.paper if self.paper and self.paper["id"] == metadata["id"] else self.library.get(metadata["id"])
         dialog = QInputDialog(self)
         dialog.setWindowTitle("修改论文标题")
         dialog.setInputMode(QInputDialog.InputMode.TextInput)
@@ -460,13 +462,23 @@ class PapersMixin:
         if metadata is None: return
         self.save_notes()
         self.position_timer.stop()
-        if self.paper: self.persist()
+        if self.paper:
+            self.persist()
+            self.paper_runtime().update(question=self.question.toPlainText(), quote=self.quote,
+                                        quote_passage=self.quote_passage,
+                                        mode=self.analysis_mode.currentData(), deep_view=self.deep_view)
         self.view.clear_document()
         if self.doc: self.doc.close()
-        pending = getattr(self, 'inflight_paper', None)
-        self.paper = pending if self.busy and pending and pending['id'] == metadata['id'] else self.library.get(metadata['id'])
-        if self.analysis_progress_paper_id not in (None, self.paper['id']):
-            self.analysis_progress_widget.hide()
+        state = self.__dict__.get('_paper_tasks', {}).get(metadata['id'], {})
+        self.paper = state['paper'] if state.get('busy') else self.library.get(metadata['id'])
+        self.paper_runtime()['paper'] = self.paper
+        self.sync_paper_task_ui()
+        state = self.paper_runtime()
+        with QSignalBlocker(self.analysis_mode):
+            self.analysis_mode.setCurrentIndex(1 if state.get('mode') == 'deep' else 0)
+        self.deep_view = state.get('deep_view', 'segments')
+        for name, control in self.deep_view_buttons.items():
+            control.setChecked(name == self.deep_view)
         metadata['title'] = self.paper['title']
         self.list.item(row).setText(self.paper['title']); self.list.item(row).setToolTip(self.paper['title'])
         ensure_sessions(self.paper)
@@ -491,7 +503,14 @@ class PapersMixin:
             raise
         self.pdf_fullscreen_button.setEnabled(True)
         try:
-            self.clear_quote(); self.refresh()
+            self.clear_quote()
+            self.question.setPlainText(state.get('question', ''))
+            if state.get('quote'):
+                self.quote = state['quote']
+                self.quote_passage = state.get('quote_passage')
+                self.quote_label.set_markdown(self.quote); self.quote_box.show()
+            self.refresh()
+            self.sync_paper_task_ui()
         except Exception:
             self.view.end_loading()
             raise

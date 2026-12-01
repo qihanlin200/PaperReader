@@ -3,6 +3,7 @@
 `Window` 在 `paperreader/ui/window.py` 中作为主界面入口，建立共享状态并装配各页面。页面逻辑分别由以下模块提供，保持原有信号和调用入口：
 
 - `reading/reading.py`：阅读页面入口，装配论文列表及三个分栏，管理页面布局与共享任务。
+- `reading/task_runtime.py`：按论文隔离任务锁、停止信号、请求状态与进度；同篇串行、跨篇并行。
 - `reading/pdf_column.py`：PDF 阅读分栏，原文标题、翻页、缩放、校准及全屏控件。
 - `reading/workbench_column.py`：学习工作台分栏，分析、笔记、批注界面及阅读分析与报告显示。
 - `reading/followup_column.py`：追问分栏，会话输出、引用卡片、输入框及模型选择控件。

@@ -4,12 +4,13 @@ from html import escape
 from threading import Event
 
 from PySide6.QtWidgets import QLabel, QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QListView, QListWidget, QMessageBox, QTabWidget, QStackedWidget, QComboBox, QFrame
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 
 from paperreader.ui.markdown import MarkdownBrowser, MarkdownEditor, link_analysis_pages
 from paperreader.ui.paper_figures import FIGURE_REFERENCE, FIGURE_INSERT, figure_index, figure_excerpt, insert_figure_markers
 from paperreader.ui.figure_preview import FigurePreview
 from paperreader.ui.close_button import CloseButton
+from paperreader.ui.note_cards import NoteCardsEditor
 from paperreader.ui.breathing import AnalysisBreathingFrame
 from paperreader.ui.outline import AnalysisOutline
 from paperreader.services.themes import get_theme
@@ -17,6 +18,17 @@ from paperreader.ui.request_status import RequestStatus
 from paperreader.services.analysis import split_deep_response
 from paperreader.services.evidence_index import visible_segment
 from paperreader.ui import window as window_module
+
+
+class ReportViewButton(QPushButton):
+    doubleClicked = Signal()
+
+    def mouseDoubleClickEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.doubleClicked.emit()
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
 
 
 class WorkbenchColumnMixin:
@@ -53,12 +65,14 @@ class WorkbenchColumnMixin:
         deep_view_layout.setSpacing(0)
         self.deep_view_buttons = {}
         for view, label in (("segments", "分段报告"), ("report", "精读报告")):
-            control = QPushButton(label)
+            control = ReportViewButton(label)
             control.setObjectName("AnalysisViewButton")
             control.setProperty("analysisSide", "left" if view == "segments" else "right")
             control.setCheckable(True)
             control.setFixedHeight(26)
             control.clicked.connect(lambda checked=False, selected=view: self.select_deep_view(selected))
+            control.doubleClicked.connect(lambda selected=view: self.scroll_report_to_top(selected))
+            control.setToolTip("双击返回报告顶部")
             deep_view_layout.addWidget(control, 1)
             self.deep_view_buttons[view] = control
         self.deep_view = "report"
@@ -79,7 +93,7 @@ class WorkbenchColumnMixin:
             browser.followUpRequested.connect(self.ask_about_analysis)
             browser.figurePreviewRequested.connect(self.show_figure_preview)
             browser.anchorClicked.connect(self.continue_reading)
-            browser.anchorClicked.connect(self.analysis_status.link_clicked)
+            browser.anchorClicked.connect(lambda url: self.analysis_status.link_clicked(url))
             browser.anchorClicked.connect(self.open_analysis_page)
             self.analysis_browsers[mode] = browser
             self.analysis_pages.addWidget(browser)
@@ -97,7 +111,10 @@ class WorkbenchColumnMixin:
         self.analysis_outline = AnalysisOutline(self)
         tabs.currentChanged.connect(lambda index: self.outline_button.setVisible(index == 0))
         tabs.currentChanged.connect(lambda _: self.analysis_outline.hide())
-        self.notes = MarkdownEditor("记录你的理解与思考，支持 Markdown…"); tabs.addTab(self.notes, "笔记")
+        self.notes = NoteCardsEditor("记录你的理解与思考，支持 Markdown…")
+        self.notes.paper_id = lambda: self.paper["id"] if self.paper else ""
+        self.notes.pageRequested.connect(self.open_analysis_page)
+        tabs.addTab(self.notes, "笔记")
         marks_widget = QWidget(); self.marks_tab = marks_widget
         ml = QVBoxLayout(marks_widget); ml.setContentsMargins(10, 10, 10, 10)
         self.marks = QListWidget(); self.marks.setObjectName("AnnotationList")
@@ -109,6 +126,12 @@ class WorkbenchColumnMixin:
         details_header = QHBoxLayout()
         details_title = QLabel("批注详情"); details_title.setObjectName("PanelTitle")
         details_header.addWidget(details_title); details_header.addStretch()
+        self.edit_mark_button = CloseButton("编辑批注", self.mark_details, symbol="edit")
+        self.edit_mark_button.clicked.connect(self.edit_mark)
+        details_header.addWidget(self.edit_mark_button)
+        self.delete_mark_button = CloseButton("删除批注", self.mark_details, symbol="trash")
+        self.delete_mark_button.clicked.connect(lambda: self.remove_mark_part("删除批注"))
+        details_header.addWidget(self.delete_mark_button)
         close_details = CloseButton("关闭批注详情", self.mark_details)
         close_details.clicked.connect(self.close_mark_details)
         details_header.addWidget(close_details); details.addLayout(details_header)
@@ -117,13 +140,8 @@ class WorkbenchColumnMixin:
         self.marks.currentRowChanged.connect(self.preview_mark)
         self.marks.itemClicked.connect(lambda item: self.preview_mark(self.marks.row(item)))
         self.marks.itemDoubleClicked.connect(self.goto_mark)
-        for names in [[("编辑批注", self.edit_mark), ("取消高亮", lambda: self.remove_mark_part("取消高亮"))],
-                      [("删除批注", lambda: self.remove_mark_part("删除批注")), ("全部移除", self.delete_mark)]]:
-            actions = QHBoxLayout()
-            for name, fn in names:
-                style = "Danger" if name.startswith("删除") or name == "全部移除" else "MarkActionButton"
-                actions.addWidget(button(name, fn, style))
-            details.addLayout(actions)
+        self.marks.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.marks.customContextMenuRequested.connect(self.mark_context_menu)
         tabs.addTab(marks_widget, "批注"); wl.addWidget(tabs, 1); self.reading_splitter.addWidget(workspace)
 
         return workspace
@@ -195,6 +213,10 @@ class WorkbenchColumnMixin:
         self.analysis_status.render_inline()
         self.analysis_pages.setCurrentWidget(self.summary)
 
+    def scroll_report_to_top(self, view):
+        self.select_deep_view(view)
+        self.summary.verticalScrollBar().setValue(0)
+
     def select_deep_view(self, view):
         self.deep_view = view
         for name, control in self.deep_view_buttons.items():
@@ -224,10 +246,17 @@ class WorkbenchColumnMixin:
         if url.toString() == "paperreader-analysis:continue":
             self.analyze(resume_reading=True)
 
-    def analyze(self, *, mode=None, resume_reading=False):
-        if not self.paper or self.busy: return
-        mode = mode or self.analysis_mode.currentData(); paper = self.paper
-        self.analysis_mode.setCurrentIndex(0 if mode == 'quick' else 1)
+    def analyze(self, *, mode=None, resume_reading=False, paper=None):
+        paper = paper if paper is not None else self.paper
+        if not paper or self.paper_runtime(paper).get('busy'): return
+        state = self.paper_runtime(paper)
+        state['mode'] = mode or self.analysis_mode.currentData()
+        status = self.status_for(paper, 'analysis')
+        mode = mode or self.analysis_mode.currentData()
+        status.set_context((paper['id'], mode))
+        progress_widget, progress_label, progress_bar, progress_state = self.progress_for(paper)
+        if self.paper is paper:
+            self.analysis_mode.setCurrentIndex(0 if mode == 'quick' else 1)
         record = paper.get('analyses', {}).get(mode, {})
         previous = record.get('text')
         if mode == 'quick' and not previous: previous = paper['summary']
@@ -258,7 +287,12 @@ class WorkbenchColumnMixin:
         pack = get_theme(record['theme_id'] if resume else self.profile_config["theme"])
         try: key = window_module.keyring.get_password('PaperReader', config.get('key_account','api')) or ''
         except Exception as exc: self.error(str(exc)); return
-        pages = [(i,p.get_text()) for i,p in enumerate(self.doc)]
+        if self.paper is paper:
+            pages = [(i, p.get_text()) for i, p in enumerate(self.doc)]
+        else:
+            from paperreader.services.lazy import fitz
+            with fitz.open(self.library.pdf_path(paper)) as doc:
+                pages = [(i, p.get_text()) for i, p in enumerate(doc)]
         header = f"# {'快速概要' if mode == 'quick' else '精读报告'}\n\n模型：{config['model']}\n\n---\n\n"
         draft_key = paper['id']+':'+mode
         cancel = Event()
@@ -272,12 +306,12 @@ class WorkbenchColumnMixin:
         synthesis_round = 0
         synthesis_total = 1
         progress_scale = max(1200, min(8000, sum(len(text) for _, text in pages) // 8))
-        self.analysis_progress_paper_id = paper['id']
-        self.analysis_progress_bar.setValue(0)
-        self.analysis_progress_label.setText('0%')
-        self.analysis_progress_state.setText('等待模型')
-        self.analysis_progress_state.setToolTip('')
-        self.analysis_progress_widget.show()
+        progress_bar.setValue(0)
+        progress_label.setText('0%')
+        progress_state.setText('等待模型')
+        progress_state.setToolTip('')
+        state['progress_visible'] = True
+        progress_widget.setVisible(self.paper is paper)
 
         def phase_progress():
             if progress_phase == 'final':
@@ -295,9 +329,9 @@ class WorkbenchColumnMixin:
                 value = 99 if any(part['title'] == '生成全文精读总报告' for part in completed) else round(phase_progress()[0])
             else:
                 value = round(100 * min(len(completed), progress_total) / progress_total)
-            value = min(99, max(self.analysis_progress_bar.value(), value))
-            self.analysis_progress_bar.setValue(value)
-            self.analysis_progress_label.setText(f'{value}%')
+            value = min(99, max(progress_bar.value(), value))
+            progress_bar.setValue(value)
+            progress_label.setText(f'{value}%')
 
         def update_stream_progress():
             if not partial:
@@ -308,13 +342,13 @@ class WorkbenchColumnMixin:
                 if segments_at >= 0 and report_at > segments_at:
                     count = len(partial) - report_at - len('# 精读报告')
                     value = 50 + round(45 * count / (count + progress_scale))
-                    self.analysis_progress_state.setText('精读报告')
-                    self.analysis_progress_state.setToolTip('')
+                    progress_state.setText('精读报告')
+                    progress_state.setToolTip('')
                 else:
                     count = len(partial) - segments_at if segments_at >= 0 else len(partial)
                     value = round(45 * count / (count + progress_scale))
-                    self.analysis_progress_state.setText('分段报告')
-                    self.analysis_progress_state.setToolTip('')
+                    progress_state.setText('分段报告')
+                    progress_state.setToolTip('')
             elif mode == 'deep' and active_plan in ('v6', 'v7'):
                 base, span = phase_progress()
                 count = len(partial)
@@ -324,10 +358,10 @@ class WorkbenchColumnMixin:
                 span = 100 / progress_total
                 count = len(partial)
                 value = round(base + .9 * span * count / (count + progress_scale))
-            value = max(self.analysis_progress_bar.value(), min(99, value))
-            if value != self.analysis_progress_bar.value():
-                self.analysis_progress_bar.setValue(value)
-                self.analysis_progress_label.setText(f'约 {value}%')
+            value = max(progress_bar.value(), min(99, value))
+            if value != progress_bar.value():
+                progress_bar.setValue(value)
+                progress_label.setText(f'约 {value}%')
 
         def analysis_text():
             sections = [f"## {part['title']}\n\n" + (
@@ -366,12 +400,12 @@ class WorkbenchColumnMixin:
             self.summary_drafts[draft_key] = draft
             if self.paper is paper and self.analysis_mode.currentData() == mode:
                 self.refresh_analysis()
-        if mode == 'deep':
+        if mode == 'deep' and self.paper is paper:
             self.select_deep_view('segments')
         render_timer = self.stream_render_timer(self.summary, display_draft)
         self.summary_drafts[draft_key] = (analysis_text() + '\n\n等待模型响应…'
                                           if mode == 'quick' else deep_draft())
-        self.refresh()
+        if self.paper is paper: self.refresh()
 
         def save_partial(*, stopped=False):
             status = '已停止阅读' if stopped else '阅读未完成'
@@ -406,32 +440,32 @@ class WorkbenchColumnMixin:
                 if progress_phase == 'synthesis':
                     synthesis_round = max(1, event['round'])
                     synthesis_total = max(1, event['total'])
-                    self.analysis_progress_state.setText('整理证据')
+                    progress_state.setText('整理证据')
                 else:
-                    self.analysis_progress_state.setText('生成报告')
-                self.analysis_progress_state.setToolTip('')
+                    progress_state.setText('生成报告')
+                progress_state.setToolTip('')
                 update_progress()
             elif event['kind'] == 'fallback':
                 active_plan = 'v4'
                 title = partial = ''
-                self.analysis_progress_bar.setValue(0)
-                self.analysis_progress_label.setText('0%')
-                self.analysis_progress_state.setText('切换分段')
-                self.analysis_progress_state.setToolTip('')
+                progress_bar.setValue(0)
+                progress_label.setText('0%')
+                progress_state.setText('切换分段')
+                progress_state.setToolTip('')
             elif event['kind'] == 'section':
                 title, partial = event['title'], event['prefix']
-                self.analysis_status.stage(title)
+                status.stage(title)
                 stage = title.rsplit(' · ', 1)[-1]
-                self.analysis_progress_state.setText(
-                    self.analysis_progress_state.fontMetrics().elidedText(
-                        stage, Qt.TextElideMode.ElideRight, self.analysis_progress_state.width()))
-                self.analysis_progress_state.setToolTip(stage)
+                progress_state.setText(
+                    progress_state.fontMetrics().elidedText(
+                        stage, Qt.TextElideMode.ElideRight, progress_state.width()))
+                progress_state.setToolTip(stage)
             elif event['kind'] == 'text':
-                self.analysis_status.received(event['text'])
+                status.received(event['text'])
                 partial += event['text']
                 update_stream_progress()
             elif event['kind'] == 'model_call':
-                self.analysis_status.model_call(event['title'], event['seconds'], event['usage'])
+                status.model_call(event['title'], event['seconds'], event['usage'])
             elif event['kind'] == 'checkpoint':
                 completed.append({"title": event['title'], "text": event['text']})
                 title = partial = ""
@@ -441,11 +475,13 @@ class WorkbenchColumnMixin:
 
         def cleanup(*, keep_progress=False):
             render_timer.stop(); render_timer.deleteLater()
-            self.analysis_cancel = None
-            self.analysis_frame.set_active(False)
-            self.reset_send_button()
+            state['analysis_cancel'] = None
+            if self.paper is paper:
+                self.analysis_frame.set_active(False)
+                self.reset_send_button()
             if not keep_progress:
-                self.analysis_progress_widget.hide()
+                state['progress_visible'] = False
+                progress_widget.hide()
             self.summary_drafts.pop(draft_key, None)
 
         def done(result):
@@ -465,10 +501,10 @@ class WorkbenchColumnMixin:
             finally:
                 cleanup(keep_progress=saved and self.paper is paper)
             if self.paper is paper:
-                self.analysis_progress_bar.setValue(100)
-                self.analysis_progress_label.setText('100%')
-                self.analysis_progress_state.setText('已完成')
-                self.analysis_progress_state.setToolTip('')
+                progress_bar.setValue(100)
+                progress_label.setText('100%')
+                progress_state.setText('已完成')
+                progress_state.setToolTip('')
                 self.statusBar().clearMessage()
             if self.paper is paper: self.refresh()
 
@@ -482,18 +518,20 @@ class WorkbenchColumnMixin:
             save_partial(stopped=True)
             if self.paper is paper: self.refresh()
 
-        self.analysis_cancel = cancel
-        self.analysis_frame.set_active(True)
-        self.set_send_button_running()
+        state['analysis_cancel'] = cancel
+        if self.paper is paper:
+            self.analysis_frame.set_active(True)
+            self.set_send_button_running()
         if not self.task(
             lambda emit: window_module.run_analysis(pages, config, key, mode, window_module.complete, emit, theme=pack.identifier,
                                       cancel=cancel, resume=resume),
-            done, progress, failed, request_status=self.analysis_status, request_label=label,
-            cancel=cancel, on_stop=stopped,
+            done, progress, failed, request_status=status, request_label=label,
+            cancel=cancel, on_stop=stopped, paper=paper,
         ):
-            self.analysis_cancel = None
-            self.analysis_frame.set_active(False)
-            self.reset_send_button()
-            self.analysis_progress_widget.hide()
-        else:
+            state['analysis_cancel'] = None
+            if self.paper is paper:
+                self.analysis_frame.set_active(False)
+                self.reset_send_button()
+            progress_widget.hide()
+        elif self.paper is paper:
             self.statusBar().clearMessage()
