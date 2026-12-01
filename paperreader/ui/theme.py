@@ -432,6 +432,9 @@ QPushButton#Primary:hover { background: #8ce9e6; }
 QPushButton#Primary:disabled { background: #294d53; color: #7ea6ac; border-color: #294d53; }
 QPushButton#Quiet { background: transparent; border-color: transparent; color: #a6b8ce; }
 QPushButton#Quiet:hover { background: #1c2c3d; color: #e4ebf5; }
+QToolButton#DetailsCloseButton { background: transparent; border: 1px solid #263345; border-radius: 6px; padding: 0; min-width: 0; min-height: 0; }
+QToolButton#DetailsCloseButton:hover { background: #1c2c3d; border-color: #66ddda; }
+QToolButton#DetailsCloseButton:pressed { background: #172c38; }
 QPushButton#MarkActionButton { background: #1e2c3a; border-color: #567089; color: #e4ebf5; }
 QPushButton#MarkActionButton:hover { background: #294154; border-color: #66ddda; }
 QFrame#AnalysisOutline { background: #101824; border: 1px solid #34475b; border-radius: 8px; }
@@ -450,6 +453,10 @@ QListWidget::item:hover { background: #142130; }
 QListWidget::item:selected { background: #172c38; color: #e0f4f2; border-color: #355665; }
 QListWidget#ResearchTopicList::item, QListWidget#ResearchSourceList::item { min-height: 20px; padding: 3px 6px; margin: 1px 0; }
 QListWidget#PaperList { padding: 0; }
+QListWidget#AnnotationList { padding: 0; }
+QListWidget#AnnotationList::item { min-height: 26px; padding: 7px 8px; margin: 2px 0; border: 1px solid #263345; border-radius: 6px; background: #101824; }
+QListWidget#AnnotationList::item:hover { background: #142130; border-color: #355665; }
+QListWidget#AnnotationList::item:selected { background: #172c38; color: #e0f4f2; border-color: #66ddda; }
 QListWidget#PaperList::item { min-height: 26px; padding: 5px 4px; margin: 2px 0; }
 QToolButton#PaperFavoriteButton { background: transparent; border: 1px solid transparent; border-radius: 5px; padding: 0; }
 QToolButton#PaperFavoriteButton:hover { background: #294251; }

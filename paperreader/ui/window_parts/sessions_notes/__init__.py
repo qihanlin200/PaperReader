@@ -6,7 +6,7 @@ import uuid
 from paperreader.services.lazy import fitz
 from PySide6.QtCore import Signal, QSignalBlocker, QUrl, QUrlQuery
 from PySide6.QtGui import QImage, QTextCursor
-from PySide6.QtWidgets import QVBoxLayout, QFileDialog, QDialog, QDialogButtonBox, QApplication, QMenu
+from PySide6.QtWidgets import QVBoxLayout, QFileDialog, QDialog, QDialogButtonBox, QApplication, QMenu, QListWidgetItem
 from PySide6.QtCore import Qt
 from paperreader.ui.markdown import MarkdownBrowser, MarkdownEditor, replace_citations
 from paperreader.services.themes import get_theme
@@ -337,14 +337,42 @@ class SessionsNotesMixin:
         self.render_chat()
         self.statusBar().showMessage("问题和回答已追加到当前论文笔记，Markdown 格式已保留。")
 
+    def refresh_marks(self):
+        selected = self.marks.currentItem()
+        selected_id = selected.data(Qt.ItemDataRole.UserRole) if selected else None
+        with QSignalBlocker(self.marks):
+            self.marks.clear()
+            for mark in reversed(self.paper["marks"]):
+                content = mark.get("comment") if mark.get("kind") == "quick" else mark.get("text")
+                preview = " ".join((content or mark.get("comment") or "批注").split())
+                item = QListWidgetItem(f"P{mark['page']+1} · {preview[:90]}")
+                item.setData(Qt.ItemDataRole.UserRole, mark.get("id") or id(mark))
+                item.setToolTip(preview)
+                self.marks.addItem(item)
+                if (mark.get("id") or id(mark)) == selected_id:
+                    self.marks.setCurrentItem(item)
+        if not self.mark_details.isHidden():
+            self.preview_mark(self.marks.currentRow())
+
+    def selected_mark(self, row=None):
+        item = self.marks.item(row) if row is not None else self.marks.currentItem()
+        identifier = item.data(Qt.ItemDataRole.UserRole) if item else None
+        return next((mark for mark in self.paper["marks"] if (mark.get("id") or id(mark)) == identifier), None) if self.paper and identifier else None
+
+    def close_mark_details(self):
+        self.mark_details.hide()
+
     def preview_mark(self, row):
-        if self.paper and 0 <= row < len(self.paper["marks"]):
-            mark = self.paper["marks"][row]
+        mark = self.selected_mark(row)
+        if mark:
             if mark.get("kind") == "quick":
                 self.mark_preview.set_markdown(f"### 第 {mark['page']+1} 页\n\n{mark['comment']}")
             else:
                 self.mark_preview.set_markdown(f"### 第 {mark['page']+1} 页\n\n{mark['text']}\n\n---\n\n{mark['comment']}")
-        else: self.mark_preview.set_markdown("")
+            self.mark_details.show()
+        else:
+            self.mark_preview.set_markdown("")
+            self.mark_details.hide()
 
     def edit_markdown(self, title, text=""):
         dialog = QDialog(self); dialog.setWindowTitle(title); dialog.resize(660, 460)
@@ -391,7 +419,7 @@ class SessionsNotesMixin:
                 comment=f"快速批注点 · {timestamp}", highlight=False, kind="quick"))
             self.persist(); self.refresh()
             self.analysis_tabs.setCurrentWidget(self.marks_tab)
-            self.marks.setCurrentRow(len(self.paper["marks"]) - 1)
+            self.marks.setCurrentRow(0)
         else:
             comment = ""
             if action == "添加批注":
@@ -425,7 +453,8 @@ class SessionsNotesMixin:
         if not self.busy: dialog.testing = False
 
     def goto_mark(self, item):
-        mark = self.paper["marks"][self.marks.row(item)]
+        mark = self.selected_mark(self.marks.row(item))
+        if mark is None: return
         if mark.get("kind") == "quick" and mark.get("rects"):
             self.view.show_citation(mark["page"], mark["rects"])
         else:
@@ -434,20 +463,24 @@ class SessionsNotesMixin:
     def edit_mark(self):
         row = self.marks.currentRow()
         if row < 0 or not self.paper: return
-        mark = self.paper["marks"][row]
+        mark = self.selected_mark(row)
+        if mark is None: return
         text, ok = self.edit_markdown("编辑批注", mark["comment"])
         if ok: mark["comment"] = text; self.persist(); self.refresh()
 
     def remove_mark_part(self, action):
         row = self.marks.currentRow()
         if self.paper and row >= 0:
-            mark = self.paper["marks"][row]
+            mark = self.selected_mark(row)
+            if mark is None: return
             self.selection_action(action, "", mark["rects"], page=mark["page"])
 
     def delete_mark(self):
         row = self.marks.currentRow()
         if row >= 0 and self.paper:
-            self.paper["marks"].pop(row); self.persist(); self.refresh()
+            mark = self.selected_mark(row)
+            if mark is None: return
+            self.paper["marks"].remove(mark); self.persist(); self.refresh()
 
     def export(self, identifier):
         if self.paper and self.paper["id"] == identifier:

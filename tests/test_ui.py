@@ -1361,6 +1361,25 @@ class StreamingUITests(unittest.TestCase):
         self.assertEqual(self.window.marks.currentRow(), 0)
         self.assertIn(mark['comment'], self.window.mark_preview.toPlainText())
 
+    def test_annotation_list_reversed_and_details_can_close(self):
+        self.window.paper['marks'] = [
+            dict(id='older', page=0, text='较早原文', comment='较早批注', rects=[], highlight=True),
+            dict(id='newer', page=0, text='最新原文', comment='最新批注', rects=[], highlight=True),
+        ]
+        self.window.refresh()
+        self.assertTrue(self.window.mark_details.isHidden())
+        self.assertIn('最新原文', self.window.marks.item(0).text())
+        self.window.marks.setCurrentRow(0)
+        self.assertFalse(self.window.mark_details.isHidden())
+        self.assertIn('最新批注', self.window.mark_preview.toPlainText())
+        self.window.close_mark_details()
+        self.assertTrue(self.window.mark_details.isHidden())
+        self.window.marks.itemClicked.emit(self.window.marks.item(0))
+        self.assertFalse(self.window.mark_details.isHidden())
+        self.window.delete_mark()
+        self.assertEqual([mark['id'] for mark in self.window.paper['marks']], ['older'])
+        self.assertTrue(self.window.mark_details.isHidden())
+
     def test_pdf_click_shows_caret_only_on_text(self):
         from PySide6.QtCore import QPoint, Qt
         from PySide6.QtTest import QTest

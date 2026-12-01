@@ -8,15 +8,10 @@ from paperreader.ui.markdown import MarkdownBrowser
 from paperreader.ui.work_rail import menu_symbol_icon
 from paperreader.services.themes import THEMES, get_theme
 from paperreader.ui.theme import apply_theme
-from paperreader.ui.settings import open_settings, build_model_settings
 from paperreader.ui.typography import resize_fixed_text_controls
 from paperreader.services.persona import assistant_name
-from paperreader.ui.window_parts.jobs import Job
 
 class ThemesMixin:
-    def settings(self):
-        return open_settings(self)
-
     def change_theme(self, theme):
         if not isinstance(theme, str) or theme not in THEMES:
             return False
@@ -111,6 +106,3 @@ class ThemesMixin:
         default_mark = Path(__file__).resolve().parent.parent.parent.parent / "assets" / "brand-diamond.svg"
         self.brand_icon.setPixmap(QIcon(str(pack.brand_icon or default_mark)).pixmap(QSize(24, 24)))
         self.question.setPlaceholderText("输入论文分析、原文追问，或继续中断的任务…")
-
-    def build_model_settings(self, dialog, form):
-        return build_model_settings(self, dialog, form, Job)
