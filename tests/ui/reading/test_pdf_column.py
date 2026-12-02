@@ -378,24 +378,47 @@ class PdfColumnTests(WindowTestCase):
         self.assertAlmostEqual(self.window.view.scale, 1.5, places=2)
         self.window.dock_pdf()
 
-    def test_pdf_selection_followup_exits_fullscreen_and_restores_layout(self):
+    def test_pdf_selection_followup_preserves_independent_window(self):
+        from PySide6.QtTest import QTest
+        self.window.show()
+        for maximized in (False, True):
+            with self.subTest(maximized=maximized):
+                if maximized:
+                    self.window.toggle_pdf_fullscreen()
+                else:
+                    self.window.toggle_pdf_popout()
+                QTest.qWait(80)
+                floating = self.window.pdf_window
+                geometry = floating.geometry()
+                scale = self.window.view.scale
+                sizes = self.window.reading_splitter.sizes()
+                with patch.object(self.window, 'raise_') as raised, \
+                     patch.object(self.window, 'activateWindow') as activated, \
+                     patch.object(self.window.question, 'setFocus') as focused:
+                    self.window.pdf_action(0, '针对所选内容提问', 'Paper text',
+                                           [[72, 60, 120, 80]])
+                    self.app.processEvents()
+                    raised.assert_not_called()
+                    activated.assert_not_called()
+                    focused.assert_not_called()
+                self.assertIs(self.window.pdf_window, floating)
+                self.assertEqual(floating.isMaximized(), maximized)
+                self.assertEqual(floating.geometry(), geometry)
+                self.assertAlmostEqual(self.window.view.scale, scale)
+                self.assertEqual(self.window.reading_splitter.sizes(), sizes)
+                self.assertEqual(self.window.current_view_mode, 2)
+                self.assertTrue(self.window.quote_box.isVisible())
+                self.assertIn('Paper text', self.window.quote)
+                self.assertEqual(self.window.quote_passage.page, 0)
+                self.window.dock_pdf()
+
+    def test_docked_pdf_selection_followup_focuses_composer(self):
         self.window.show()
         self.app.processEvents()
-        original_sizes = self.window.reading_splitter.sizes()
-        self.window.toggle_pdf_fullscreen()
-        self.app.processEvents()
-        self.assertIsNotNone(self.window.pdf_fullscreen_state)
-
         self.window.pdf_action(0, '针对所选内容提问', 'Paper text', [[72, 60, 120, 80]])
         self.app.processEvents()
-
-        self.assertIsNone(self.window.pdf_fullscreen_state)
-        self.assertFalse(self.window.isFullScreen())
-        self.assertEqual(self.window.current_view_mode, 2)
-        self.assertIsNotNone(self.window.pdf_window)
-        self.assertTrue(self.window.quote_box.isVisible())
-        self.assertIn('Paper text', self.window.quote)
         self.assertTrue(self.window.question.hasFocus())
+        self.assertIn('Paper text', self.window.quote)
 
     def test_pdf_popout_and_close_restore_same_reader_in_three_panes(self):
         from PySide6.QtTest import QTest

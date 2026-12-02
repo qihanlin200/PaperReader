@@ -445,15 +445,14 @@ class SessionsNotesMixin:
             from PySide6.QtWidgets import QApplication
             QApplication.clipboard().setText(text)
         elif action == "针对所选内容提问":
-            if self.pdf_fullscreen_state is not None:
-                self.toggle_pdf_fullscreen()
-            if self.pdf_window is not None:
-                self.raise_()
-                self.activateWindow()
             self.quote_passage = Passage(page, text, tuple(rects))
             page_label = (f"第 {page_rects[0][0]+1}–{page_rects[-1][0]+1} 页"
                           if len(page_rects) > 1 else f"第 {page+1} 页")
-            self.quote = f"[{page_label}] {text}"; self.quote_label.set_markdown(self.quote); self.quote_box.show(); self.question.setFocus()
+            self.quote = f"[{page_label}] {text}"
+            self.quote_label.set_markdown(self.quote)
+            self.quote_box.show()
+            if self.pdf_window is None:
+                self.question.setFocus()
         elif action in ("取消高亮", "删除批注"):
             if not self.paper: return
             for mark in self.paper["marks"]:
