@@ -24,11 +24,15 @@ PaperReader 是面向 macOS 和 Windows 的 AI 论文阅读工作台。在同一
 
 ## 研究 Agent 架构
 
-[![研究 Agent 目标工作流，外层规划课题，内层执行取证，独立审查后发布成果](docs/research_agent/research-mode-architecture.png)](docs/research_agent/research-mode-architecture.svg)
+[![PaperReader v1.1.0 研究 Agent 架构，从任务分流、能力匹配和取证到独立审查与交付](docs/research_agent/research-agent-architecture.png)](docs/research_agent/research-agent-architecture.svg)
 
-目标设计采用双层循环。外层根据证据缺口选择问题、调整计划，内层按需检索、阅读、计算和核验。独立审查可以退回具体判断，发布后的简报、报告和证据视图共享同一版本。
+主 Agent 识别问题后，可以直接回答、定点查证，或为多步研究选择已启用的技能。独立任务可以并行取证，下游任务沿用上游发现和引用。应用在调用前检查授权范围与剩余预算。
 
-当前支持按依赖分批取证、完整段落回读和逐项审查。补查获得新证据后，可以重新分析目标分支与下游任务。研究卡片分别展示执行状态和证据支持情况。参阅[本版执行架构](docs/research_agent/research-evidence-loop.svg)。运行中任意改排和版本化交付仍在设计中。详见 [Harness 执行控制与状态图](docs/research_agent/research-harness-architecture.svg) 和 [架构与实施进度](docs/research_agent/架构设计说明书.md)。
+能力库提供 12 项内置工具和 6 个 [MCP 服务](docs/research_agent/MCP.md)。开启深度搜索时，Bright Data SERP API 查找网页。另行启用 Bright Data MCP 后，每次检索最多抓取 3 个结果的正文。直接提供公开网页链接可跳过搜索。未获取正文时，搜索摘要仍标为摘要。
+
+研究流程先逐项核验证据，必要时定向补查并重做受影响的任务。草稿随后在独立上下文中审查，可以退回修订。最终交付完整报告、仅交付已核实部分，或暂不发布并说明原因。
+
+参阅[取证示例](docs/research_agent/research-evidence-loop.svg)、[长期工作流设计](docs/research_agent/research-mode-architecture.svg)、[执行控制与状态图](docs/research_agent/research-harness-architecture.svg)和[架构与实施进度](docs/research_agent/架构设计说明书.md)。
 
 [执行路径与分支追踪设计](docs/research_agent/执行路径与追踪设计.md)用模拟任务展示多路取证如何汇合、审查何时退回补查，以及续跑如何保留原运行记录。
 

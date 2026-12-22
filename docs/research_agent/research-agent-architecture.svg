@@ -1,0 +1,170 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1520" height="1640" viewBox="0 0 1520 1640" role="img" aria-labelledby="title desc">
+<title id="title">PaperReader v1.1.0 研究 Agent 架构</title>
+<desc id="desc">主 Agent 区分快速问答与多步研究，按权限匹配技能和工具，从本地或外部取证。证据不足可定向补查，草稿经独立审查后全部交付、限定交付或暂不发布。</desc>
+<rect x="0" y="0" width="1520" height="1640" rx="0" fill="#F5F9FA" stroke="none" stroke-width="2"/>
+<g id="heading">
+<rect x="0" y="0" width="1520" height="156" rx="0" fill="#103345" stroke="none" stroke-width="2"/>
+<path d="M57 47L75 29L93 47L75 65ZM68 47L75 40L82 47L75 54Z" stroke="#59E0CF" fill="none" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="110" y="56" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="28" font-weight="600" text-anchor="start" fill="#59E0CF">PaperReader</text>
+<text x="55" y="122" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="48" font-weight="700" text-anchor="start" fill="#FFFFFF">研究 Agent 架构</text>
+<text x="1462" y="59" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="32" font-weight="600" text-anchor="end" fill="#FFFFFF">v1.1.0</text>
+<text x="1462" y="114" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="25" font-weight="500" text-anchor="end" fill="#BFE4E6">主 Agent 调度  ·  LangGraph 工作流</text>
+</g>
+<g id="routing">
+<rect x="52" y="198" width="432" height="120" rx="16" fill="#FFFFFF" stroke="#B8CED6" stroke-width="2"/>
+<g transform="translate(78 218)">
+<path d="M2 6H40V32H19L9 40V32H2ZM10 15H32M10 23H24" stroke="#006F69" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="138" y="250" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="30" font-weight="600" text-anchor="start" fill="#102F40">用户提问</text>
+<text x="78" y="291" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#38596A">课题资料、对话与检索范围</text>
+<rect x="544" y="198" width="432" height="120" rx="16" fill="#103345" stroke="#103345" stroke-width="2"/>
+<g transform="translate(570 218)">
+<path d="M4 21H14Q21 21 21 14V10Q21 6 28 6H39M33 0L39 6L33 12M14 21Q21 21 21 28V32Q21 36 28 36H39M33 30L39 36L33 42" stroke="#59E0CF" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="630" y="250" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="30" font-weight="600" text-anchor="start" fill="#FFFFFF">主 Agent 识别意图</text>
+<text x="570" y="291" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#CEF4EB">范围不清时，先向用户确认</text>
+<rect x="1036" y="198" width="432" height="120" rx="16" fill="#FFFFFF" stroke="#B8CED6" stroke-width="2"/>
+<g transform="translate(1062 218)">
+<path d="M30 17A13 13 0 1 1 4 17A13 13 0 1 1 30 17M27 27L40 40" stroke="#006F69" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1122" y="250" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="30" font-weight="600" text-anchor="start" fill="#102F40">快速回答</text>
+<text x="1062" y="291" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#38596A">直接作答，或查证后附上引用</text>
+<path d="M485 258L539 258" stroke="#006F69" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M539 258l-13 6l0 -12Z" stroke="#006F69" fill="#006F69" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M977 258L1031 258" stroke="#006F69" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1031 258l-13 6l0 -12Z" stroke="#006F69" fill="#006F69" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M760 319L760 373" stroke="#006F69" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M760 373l6 -13l-12 0Z" stroke="#006F69" fill="#006F69" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="782" y="355" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="23" font-weight="600" text-anchor="start" fill="#006F69">多步研究</text>
+</g>
+<g id="planning">
+<rect x="52" y="378" width="1416" height="144" rx="16" fill="#FFFFFF" stroke="#B8CED6" stroke-width="2"/>
+<g transform="translate(82 403)">
+<path d="M2 12L21 2L40 12L21 22ZM2 21L21 31L40 21M2 30L21 40L40 30" stroke="#006F69" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="142" y="435" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="30" font-weight="600" text-anchor="start" fill="#006F69">匹配能力库中的技能</text>
+<text x="82" y="484" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#38596A">按任务选用已启用的方法与领域技能</text>
+<path d="M548 448L606 448" stroke="#006F69" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M606 448l-13 6l0 -12Z" stroke="#006F69" fill="#006F69" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="639" y="435" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="30" font-weight="600" text-anchor="start" fill="#102F40">制定计划，按依赖调度</text>
+<text x="639" y="484" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#38596A">独立任务可并行，下游任务继承发现与引用</text>
+<path d="M1215 416H1260Q1274 416 1274 430V438Q1274 450 1286 450H1342M1215 484H1260Q1274 484 1274 470V462Q1274 450 1286 450" stroke="#006F69" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1342 450l-13 6l0 -12Z" stroke="#006F69" fill="#006F69" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="1197" cy="416" r="25" fill="#E3F7F1" stroke="#006F69" stroke-width="2"/>
+<text x="1197" y="425" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="600" text-anchor="middle" fill="#006F69">A</text>
+<circle cx="1197" cy="484" r="25" fill="#E3F7F1" stroke="#006F69" stroke-width="2"/>
+<text x="1197" y="493" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="600" text-anchor="middle" fill="#006F69">B</text>
+<circle cx="1378" cy="450" r="25" fill="#006F69" stroke="#006F69" stroke-width="2"/>
+<text x="1378" y="459" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="600" text-anchor="middle" fill="#FFFFFF">C</text>
+</g>
+<path d="M760 523L760 570" stroke="#006F69" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M760 570l6 -13l-12 0Z" stroke="#006F69" fill="#006F69" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<g id="evidence">
+<rect x="52" y="575" width="1416" height="420" rx="18" fill="#FFFFFF" stroke="#8DAECD" stroke-width="2"/>
+<path d="M53 650V593Q53 576 70 576H1450Q1467 576 1467 593V650Z" stroke="#EAF2FC" fill="#EAF2FC" stroke-width="0" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="82" y="623" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="31" font-weight="600" text-anchor="start" fill="#215FA2">按授权范围取证</text>
+<text x="1435" y="622" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="25" font-weight="500" text-anchor="end" fill="#215FA2">能力库  /  12 项内置工具  ·  6 个 MCP 服务</text>
+<g transform="translate(82 676)">
+<path d="M2 6Q12 3 21 9Q30 3 40 6V35Q29 32 21 38Q11 32 2 35ZM21 9V38" stroke="#215FA2" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="140" y="708" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="29" font-weight="600" text-anchor="start" fill="#102F40">本地知识库</text>
+<text x="82" y="753" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#38596A">PDF 原文定位、表格提取</text>
+<text x="82" y="791" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#38596A">统计分析与图表</text>
+<g transform="translate(554 676)">
+<path d="M6 2H25L36 13V40H6ZM25 2V14H36M13 22H28M13 30H24" stroke="#215FA2" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="612" y="708" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="29" font-weight="600" text-anchor="start" fill="#102F40">论文与引文</text>
+<text x="554" y="753" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#38596A">Crossref 查题录</text>
+<text x="554" y="791" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#38596A">OpenAlex、arXiv 查论文</text>
+<g transform="translate(1025 676)">
+<path d="M12 10L1 21L12 32M30 10L41 21L30 32M25 4L17 38" stroke="#215FA2" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1083" y="708" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="29" font-weight="600" text-anchor="start" fill="#102F40">代码、文档与模型</text>
+<text x="1025" y="753" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#38596A">GitHub、Context7</text>
+<text x="1025" y="791" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#38596A">Hugging Face 资源详情</text>
+<path d="M515 680V795M986 680V795" stroke="#B8CED6" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="78" y="822" width="1364" height="143" rx="12" fill="#ECF8F6" stroke="none" stroke-width="2"/>
+<text x="105" y="874" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="29" font-weight="700" text-anchor="start" fill="#006F69">Bright Data</text>
+<text x="105" y="918" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#38596A">启用 MCP 后</text>
+<path d="M335 846V942" stroke="#A7CEC7" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="370" y="871" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="27" font-weight="600" text-anchor="start" fill="#006F69">SERP API 搜索网页</text>
+<text x="370" y="919" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#38596A">返回链接和摘要</text>
+<path d="M652 891L726 891" stroke="#006F69" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M726 891l-13 6l0 -12Z" stroke="#006F69" fill="#006F69" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="755" y="871" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="27" font-weight="600" text-anchor="start" fill="#006F69">MCP 抓取正文</text>
+<text x="755" y="919" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#38596A">每次检索最多读 3 页</text>
+<path d="M1040 891L1100 891" stroke="#006F69" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1100 891l-13 6l0 -12Z" stroke="#006F69" fill="#006F69" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="1127" y="871" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="27" font-weight="600" text-anchor="start" fill="#006F69">提取相关段落</text>
+<text x="1127" y="919" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#38596A">保留原始网页链接</text>
+</g>
+<g id="verification">
+<path d="M760 996L760 1050" stroke="#006F69" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M760 1050l6 -13l-12 0Z" stroke="#006F69" fill="#006F69" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="782" y="1034" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="23" font-weight="500" text-anchor="start" fill="#006F69">区分搜索摘要与原文</text>
+<rect x="52" y="1055" width="810" height="118" rx="16" fill="#FFFFFF" stroke="#B8CED6" stroke-width="2"/>
+<g transform="translate(81 1072)">
+<path d="M30 17A13 13 0 1 1 4 17A13 13 0 1 1 30 17M27 27L40 40" stroke="#215FA2" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="142" y="1106" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="30" font-weight="600" text-anchor="start" fill="#102F40">逐项核验证据</text>
+<text x="82" y="1146" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#38596A">回读引用段落，标出直接支持、间接支持、冲突与缺口</text>
+<rect x="992" y="1055" width="476" height="118" rx="16" fill="#FFF4DE" stroke="#E9C68B" stroke-width="2"/>
+<text x="1021" y="1104" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="29" font-weight="600" text-anchor="start" fill="#965109">定向补查</text>
+<text x="1021" y="1146" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#38596A">有新证据时重做受影响的任务</text>
+<path d="M863 1087L987 1087" stroke="#965109" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M987 1087l-13 6l0 -12Z" stroke="#965109" fill="#965109" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M991 1143L867 1143" stroke="#965109" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="8 7"/>
+<path d="M867 1143l13 -6l0 12Z" stroke="#965109" fill="#965109" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M444 1174L444 1224" stroke="#006F69" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M444 1224l6 -13l-12 0Z" stroke="#006F69" fill="#006F69" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="52" y="1229" width="565" height="120" rx="16" fill="#FFFFFF" stroke="#B8CED6" stroke-width="2"/>
+<g transform="translate(82 1246)">
+<path d="M6 29L31 4L39 12L14 37L3 40ZM25 10L33 18M21 39H40" stroke="#006F69" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="142" y="1278" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="30" font-weight="600" text-anchor="start" fill="#102F40">综合发现，形成草稿</text>
+<text x="82" y="1322" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#38596A">将结论与证据编号关联，说明局限</text>
+<path d="M618 1261L772 1261" stroke="#006F69" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M772 1261l-13 6l0 -12Z" stroke="#006F69" fill="#006F69" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M776 1324L622 1324" stroke="#965109" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="8 7"/>
+<path d="M622 1324l13 -6l0 12Z" stroke="#965109" fill="#965109" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="697" y="1301" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="23" font-weight="600" text-anchor="middle" fill="#965109">退回修订</text>
+<rect x="777" y="1229" width="691" height="120" rx="16" fill="#E3F7F1" stroke="#8FCABB" stroke-width="2"/>
+<g transform="translate(808 1246)">
+<path d="M21 2L38 9V19Q38 31 21 40Q4 31 4 19V9ZM13 20L19 26L30 14" stroke="#006F69" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="868" y="1278" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="30" font-weight="600" text-anchor="start" fill="#006F69">独立审查</text>
+<text x="808" y="1322" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#38596A">在独立上下文中核对目标、草稿段落和原文</text>
+<path d="M1122 1350V1379M278 1402V1391Q278 1379 290 1379H1230Q1242 1379 1242 1391V1402M760 1379V1402" stroke="#006F69" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M278 1402l6 -13l-12 0Z" stroke="#006F69" fill="#006F69" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M760 1402l6 -13l-12 0Z" stroke="#006F69" fill="#006F69" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M1242 1402l6 -13l-12 0Z" stroke="#006F69" fill="#006F69" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<g id="delivery">
+<rect x="52" y="1407" width="452" height="115" rx="16" fill="#FFFFFF" stroke="#B8CED6" stroke-width="2"/>
+<g transform="translate(82 1421)">
+<path d="M6 21L16 31L36 10" stroke="#006F69" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="141" y="1456" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="29" font-weight="600" text-anchor="start" fill="#006F69">完整交付</text>
+<text x="82" y="1498" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#38596A">报告、引用与提纲</text>
+<rect x="534" y="1407" width="452" height="115" rx="16" fill="#FFFFFF" stroke="#B8CED6" stroke-width="2"/>
+<g transform="translate(564 1421)">
+<path d="M5 12H37M5 21H37M5 30H22" stroke="#215FA2" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="623" y="1456" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="29" font-weight="600" text-anchor="start" fill="#215FA2">限定交付</text>
+<text x="564" y="1498" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#38596A">只展示已核实的部分</text>
+<rect x="1016" y="1407" width="452" height="115" rx="16" fill="#FFFFFF" stroke="#B8CED6" stroke-width="2"/>
+<g transform="translate(1046 1421)">
+<path d="M9 9L33 33M33 9L9 33" stroke="#965109" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="1105" y="1456" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="29" font-weight="600" text-anchor="start" fill="#965109">暂不发布</text>
+<text x="1046" y="1498" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#38596A">保留待核验问题和原因</text>
+</g>
+<g id="controls">
+<rect x="0" y="1562" width="1520" height="78" rx="0" fill="#103345" stroke="none" stroke-width="2"/>
+<g transform="translate(57 1579)">
+<path d="M21 2L38 9V19Q38 31 21 40Q4 31 4 19V9ZM13 20L19 26L30 14" stroke="#59E0CF" fill="none" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="117" y="1610" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="27" font-weight="600" text-anchor="start" fill="#59E0CF">全程控制</text>
+<text x="1460" y="1610" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="500" text-anchor="end" fill="#FFFFFF">权限逐层收紧（全局、课题、本轮）      /      检索与模型调用预算      /      执行追踪与检查点续跑</text>
+</g>
+</svg>

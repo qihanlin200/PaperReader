@@ -2,6 +2,7 @@
 
 - `需求分析.md`：macOS + Windows 的需求范围与 Python 交付要求。
 - [研究结果内容排版规范](research_agent/内容排版规范.md)约定表格、图示、正文和模型布局的呈现规则。
+- 研究 Agent v1.1.0 · [执行架构图](research_agent/research-agent-architecture.svg) · [英文版](research_agent/research-agent-architecture-en.svg) · [MCP 服务与授权](research_agent/MCP.md)
 - 研究 Agent 目标设计 v0.4 · [双层工作流](research_agent/research-mode-architecture.svg) · [Harness 执行控制与状态](research_agent/research-harness-architecture.svg) · [需求与验收](research_agent/需求设计说明书.md) · [架构与实施进度](research_agent/架构设计说明书.md) · [模块与接口](research_agent/模块设计说明书.md)。
 - [研究 Agent 执行路径与分支追踪](research_agent/执行路径与追踪设计.md) · [交互样例](research_agent/research-execution-path.html) · [并行取证](research_agent/research-execution-path.png) · [审查退回](research_agent/research-execution-review.png)。
 - [Research Agent 重构构想（讨论稿）](research_agent/Research%20Agent%20重构构想.md)记录意图识别、技能与工具调用、动态任务编排、结果验收和数字实验室设计。

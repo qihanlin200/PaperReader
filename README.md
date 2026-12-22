@@ -24,11 +24,15 @@ For follow-up questions, PaperReader retrieves passages from the PDF and combine
 
 ## Research Agent architecture
 
-[![Proposed research workflow with nested research and execution loops, independent review and versioned results](docs/research_agent/research-mode-architecture-en.png)](docs/research_agent/research-mode-architecture-en.svg)
+[![PaperReader v1.1.0 research agent architecture from routing and skill selection to evidence review and delivery](docs/research_agent/research-agent-architecture-en.png)](docs/research_agent/research-agent-architecture-en.svg)
 
-The proposed research loop chooses questions and revises the plan as evidence changes. The execution loop selects the next search, reading, calculation, or verification step. An independent review can reopen a specific claim. Briefs, reports, and evidence views share one published revision.
+The main agent can answer directly, look up a fact, or select enabled skills for a multi-step investigation. Independent tasks can run in parallel. Downstream tasks inherit findings and citations. The app checks permissions and remaining budgets before each call.
 
-The app schedules research tasks by dependency. A separate review call checks claims against whole passages. A targeted search can reopen one finding and its dependents. The UI separates run progress from evidence support. See the [current workflow](docs/research_agent/research-evidence-loop.svg) in Chinese. Live plan editing and versioned publication remain design goals. See the [runtime diagram](docs/research_agent/research-harness-architecture.svg) and [design and implementation status](docs/research_agent/架构设计说明书.md) in Chinese.
+The library includes 12 built-in tools and six [MCP services](docs/research_agent/MCP.md). With deep search enabled, the Bright Data SERP API finds web pages. The optional Bright Data MCP service reads up to three results per search. A public URL in the question can skip search. If retrieval fails, snippets remain labeled as snippets.
+
+The agent checks individual claims and can look for missing evidence, then revisit affected tasks. A separate review of the draft can request revisions, approve the full report, release only verified passages, or withhold the report and explain why.
+
+See the [evidence example](docs/research_agent/research-evidence-loop.svg), [proposed workflow](docs/research_agent/research-mode-architecture-en.svg), [runtime design](docs/research_agent/research-harness-architecture.svg) and [implementation status](docs/research_agent/架构设计说明书.md).
 
 The proposed [execution graph and branch trace](docs/research_agent/执行路径与追踪设计.md) use a simulated task to show how parallel work converges, how review reopens one question, and how a resumed run links to its history.
 
