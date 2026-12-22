@@ -10,7 +10,3 @@ class SkillsPageMixin:
         elif not (self.skill_library.editing or self.skill_library.creating):
             self.skill_library.reload(preferred=self.skill_library.current_key)
         self.workspace_stack.setCurrentWidget(self.skill_library)
-        self.skills_rail_button.set_active(True)
-        self.research_rail_button.set_active(False)
-        self.library_rail_button.set_active(False)
-        self.library_rail_button.setToolTip("返回论文阅读")

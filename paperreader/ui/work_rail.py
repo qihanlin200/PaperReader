@@ -1,14 +1,27 @@
 """Fixed, theme-aware icon rail beside the resizable reading panes."""
+from functools import lru_cache
+from pathlib import Path
 from math import cos, pi, sin
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import QToolButton
 
 from paperreader.ui.theme import current_theme, theme_color
 
 
-def draw_symbol(painter, symbol, color):
+@lru_cache(maxsize=4)
+def _capability_icon(naruto, active):
+    variants = ("scroll", "ninja") if naruto else ("stack", "crystal")
+    path = Path(__file__).resolve().parents[1] / "assets" / f"capability-{variants[active]}.svg"
+    return QSvgRenderer(str(path))
+
+
+def draw_symbol(painter, symbol, color, *, active=False):
+    if symbol == "skills":
+        _capability_icon(current_theme() == "naruto", active).render(painter, QRectF(0, 0, 26, 26))
+        return
     painter.setPen(QPen(color, 1.9, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
                         Qt.PenJoinStyle.RoundJoin))
     painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -17,7 +30,7 @@ def draw_symbol(painter, symbol, color):
             draw_naruto_topic(painter)
             return
         symbol = "folder"
-    if current_theme() == "naruto" and symbol in ("paper", "library", "research", "skills", "settings"):
+    if current_theme() == "naruto" and symbol in ("paper", "library", "research", "settings"):
         draw_naruto_symbol(painter, symbol)
         return
     if symbol in ("pages-1", "pages-2", "pages-3"):
@@ -41,6 +54,12 @@ def draw_symbol(painter, symbol, color):
         else:
             painter.drawLine(12, 6, 12, 14)
             painter.drawLine(12, 14, 20, 14)
+    elif symbol in ("sidebar-hide", "sidebar-show"):
+        painter.drawRoundedRect(QRectF(2, 4, 22, 18), 3, 3)
+        painter.drawLine(17, 4, 17, 22)
+        edge, tip = (8, 12) if symbol == "sidebar-hide" else (12, 8)
+        painter.drawLine(edge, 9, tip, 13)
+        painter.drawLine(tip, 13, edge, 17)
     elif symbol in ("expand", "contract"):
         corner, length = (4, 6) if symbol == "expand" else (9, -5)
         for horizontal in (-1, 1):
@@ -71,7 +90,7 @@ def draw_symbol(painter, symbol, color):
         painter.drawPath(folder)
         painter.drawLine(13, 13, 13, 19)
         painter.drawLine(10, 16, 16, 16)
-    elif symbol == 'library':
+    elif symbol in ('library', 'book'):
         book = QPainterPath(QPointF(13, 6))
         book.cubicTo(9, 3, 5, 3, 2, 5)
         book.lineTo(2, 20); book.cubicTo(6, 18, 10, 19, 13, 22)
@@ -80,15 +99,39 @@ def draw_symbol(painter, symbol, color):
         book.closeSubpath()
         painter.drawPath(book)
         painter.drawLine(13, 6, 13, 22)
-    elif symbol == 'skills':
-        page = QPainterPath(QPointF(7, 2))
-        page.lineTo(18, 2); page.lineTo(22, 6); page.lineTo(22, 24)
-        page.lineTo(7, 24); page.closeSubpath()
-        page.moveTo(18, 2); page.lineTo(18, 6); page.lineTo(22, 6)
-        painter.drawPath(page)
-        painter.drawLine(11, 10, 18, 10)
-        painter.drawLine(12, 14, 10, 17); painter.drawLine(10, 17, 12, 20)
-        painter.drawLine(17, 14, 19, 17); painter.drawLine(19, 17, 17, 20)
+    elif symbol == 'building':
+        painter.drawLine(2, 23, 24, 23)
+        painter.drawRoundedRect(QRectF(5, 3, 11, 20), 1, 1)
+        painter.drawRect(QRectF(16, 10, 6, 13))
+        for y in (7, 11, 15):
+            for x in (9, 12):
+                painter.drawPoint(x, y)
+        painter.drawLine(10, 19, 10, 23)
+    elif symbol == 'code-monitor':
+        painter.drawRoundedRect(QRectF(2, 4, 22, 15), 2, 2)
+        for x, dx in ((10, -3), (16, 3)):
+            painter.drawLine(x, 8, x + dx, 11)
+            painter.drawLine(x + dx, 11, x, 14)
+        painter.drawLine(13, 19, 13, 23)
+        painter.drawLine(8, 23, 18, 23)
+    elif symbol == 'gamepad':
+        pad = QPainterPath(QPointF(8, 6))
+        pad.lineTo(18, 6)
+        pad.cubicTo(22, 6, 23, 12, 24, 18)
+        pad.cubicTo(24, 23, 20, 22, 17, 17)
+        pad.lineTo(9, 17)
+        pad.cubicTo(6, 22, 2, 23, 2, 18)
+        pad.cubicTo(3, 12, 4, 6, 8, 6)
+        painter.drawPath(pad)
+        painter.drawLine(6, 12, 10, 12)
+        painter.drawLine(8, 10, 8, 14)
+        painter.drawPoint(16, 13)
+        painter.drawPoint(19, 10)
+    elif symbol == 'medical':
+        painter.drawRoundedRect(QRectF(3, 7, 20, 16), 3, 3)
+        painter.drawRoundedRect(QRectF(9, 3, 8, 4), 1, 1)
+        painter.drawLine(9, 15, 17, 15)
+        painter.drawLine(13, 11, 13, 19)
     elif symbol == 'folder':
         folder = QPainterPath(QPointF(2, 7))
         folder.lineTo(10, 7); folder.lineTo(13, 10); folder.lineTo(24, 10)
@@ -115,6 +158,17 @@ def draw_symbol(painter, symbol, color):
         painter.drawLine(3, 10, 23, 10)
         painter.drawLine(3, 16, 23, 16)
         painter.drawLine(11, 3, 11, 23)
+    elif symbol == 'branch':
+        branch = QPainterPath(QPointF(7, 8))
+        branch.lineTo(7, 18)
+        branch.cubicTo(7, 11, 19, 16, 19, 9)
+        painter.drawPath(branch)
+        for x, y in ((7, 5), (7, 21), (19, 6)):
+            painter.drawEllipse(QPointF(x, y), 3, 3)
+    elif symbol == 'clock':
+        painter.drawEllipse(QRectF(3, 3, 20, 20))
+        painter.drawLine(13, 7, 13, 13)
+        painter.drawLine(13, 13, 18, 16)
     elif symbol == 'flow':
         painter.drawLine(13, 8, 13, 13)
         painter.drawLine(5, 13, 21, 13)
@@ -199,6 +253,9 @@ def draw_symbol(painter, symbol, color):
         painter.drawLine(10, 3, 16, 3)
         painter.drawRoundedRect(QRectF(7, 6, 12, 17), 2, 2)
         painter.drawLine(11, 10, 11, 19); painter.drawLine(15, 10, 15, 19)
+    elif symbol == 'search':
+        painter.drawEllipse(QRectF(4, 4, 14, 14))
+        painter.drawLine(16, 16, 22, 22)
     elif symbol == 'research':
         painter.drawEllipse(QRectF(7, 3, 16, 16))
         painter.drawLine(9, 17, 3, 23)
@@ -250,18 +307,6 @@ def draw_naruto_symbol(painter, symbol):
         painter.drawEllipse(QRectF(11, 11, 4, 4))
         for x, y in ((13, 9), (9, 16), (18, 16)):
             painter.drawEllipse(QRectF(x - 0.8, y - 0.8, 1.6, 1.6))
-    elif symbol == "skills":
-        # Skill creation: paired fingers forming a hand seal.
-        seal = QPainterPath(QPointF(7, 23))
-        seal.lineTo(7, 10); seal.quadTo(7, 8, 9, 8)
-        seal.quadTo(11, 8, 11, 10); seal.lineTo(11, 3)
-        seal.quadTo(11, 1, 13, 1); seal.quadTo(15, 1, 15, 3)
-        seal.lineTo(15, 10); seal.quadTo(15, 8, 17, 8)
-        seal.quadTo(19, 8, 19, 10); seal.lineTo(19, 23)
-        painter.drawPath(seal)
-        painter.drawLine(7, 17, 19, 17)
-        painter.drawLine(7, 21, 19, 21)
-        painter.drawLine(4, 12, 7, 15); painter.drawLine(22, 12, 19, 15)
     elif symbol == "settings":
         # Restore the original four-point shuriken for system settings.
         blade = QPainterPath(QPointF(13, 2))
@@ -342,5 +387,6 @@ class WorkRailButton(QToolButton):
                           (self.height() - self.ICON_SIZE) / 2)
         painter.scale(self.ICON_SIZE / 26, self.ICON_SIZE / 26)
         draw_symbol(painter, self.symbol,
-                    QColor(theme_color('#66ddda' if self.property('active') else '#a6b8ce')))
+                    QColor(theme_color('#66ddda' if self.property('active') else '#a6b8ce')),
+                    active=self.property('active'))
         painter.end()

@@ -9,55 +9,100 @@ from pathlib import Path
 import shutil
 from uuid import uuid4
 
-from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QRunnable, Qt, QTimer, QUrl, Signal, Slot
-from PySide6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPen
+from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QRunnable, QSignalBlocker, QSize, Qt, QTimer, QUrl, Signal, Slot
+from PySide6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListView, QMenu, QMessageBox, QTabBar,
+    QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QMenu, QMessageBox, QTabBar,
     QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplitter, QStackedWidget, QTabWidget, QTreeWidget, QTreeWidgetItem, QStyle, QStyleOptionButton, QVBoxLayout, QWidget,
 )
 
 from paperreader.services.themes import get_theme
 from paperreader.logger import get_logger
 from paperreader.services.lazy import fitz, keyring
+from paperreader.research_agent.catalog import is_catalog_question
+from paperreader.research_agent import capabilities
+from paperreader.research_agent.interactions import accept_reply, quick_reply, receive, snapshot_question
+from paperreader.research_agent.evidence_context import citations, quality_text
+from paperreader.research_agent.execution_path import execution_path, trace_payload
+from paperreader.research_agent.outcome import outcome_sections
+from paperreader.ui.research_path import ExecutionPathView
 from paperreader.research_agent.service import execute_run, prepare_run
-from paperreader.research_agent.storage import ResearchStore, identify_evidence
+from paperreader.research_agent.storage import (ResearchStore, identify_evidence, in_session,
+                                                current_session, name_session, retry_index, atomic_write)
+from paperreader.research_agent.policy import Allowance, read_policy, resolve, permitted_sources, policy_guard
 from paperreader.research_agent import CITATION, RunLimit, expand_mindmap, space_title
 from paperreader.services.research_pdf import PDFDownloadBlocked, download_citation_pdf
-from paperreader.ui.research_report import ResearchReportBrowser
+from paperreader.ui.research_report import ReportPage, ResearchReportBrowser, report_note
+from paperreader.ui.dropdown import Dropdown
 from paperreader.ui.composer import QuestionEdit
 from paperreader.ui.pdf import ContinuousPDF
 from paperreader.ui.math_render import markdown_html
 from paperreader.research_agent.skills import answer_cards
-from paperreader.research_agent.answer_layout import split_closing_summary, validate_layout
+from paperreader.research_agent.answer_layout import layout_blocks, split_closing_summary, validate_layout
 from paperreader.ui.research_cards import card as research_card
 from paperreader.ui.research_cards import ResearchCards, ResearchConclusions, conclusion_markdown, draw_mindmap, link, plain, position
 from paperreader.ui.research_evidence import EvidenceMatrix
-from paperreader.ui.research_overview import EvidenceOverview, SubtaskOverview, WrappedOverviewLabel
+from paperreader.ui.research_overview import ClarificationList, EvidenceOverview, SubtaskOverview, WrappedOverviewLabel
 from paperreader.ui.research_history import ResearchHistory
 from paperreader.ui.research_mindmap import MindmapCanvas
 from paperreader.ui.research_progress import ResearchProgress
 from paperreader.ui.research_trace import ResearchTrace
 from paperreader.ui.theme import current_theme, theme_color
 from paperreader.ui.row_hover import RowHoverDelegate
-from paperreader.ui.work_rail import menu_symbol_icon
+from paperreader.ui.work_rail import WorkRailButton, menu_symbol_icon
 
 
 log = get_logger(__name__)
 
 
-class ResearchModelPicker(QComboBox):
-    def showPopup(self):
-        if not self.count():
-            return
-        view = self.view()
-        view.ensurePolished()
-        visible_rows = min(self.count(), self.maxVisibleItems())
-        height = sum(view.sizeHintForRow(row) for row in range(visible_rows))
-        view.setMinimumHeight(height + 2 * view.frameWidth())
-        super().showPopup()
-
-
 class DiscussionScroll(QScrollArea):
+    def __init__(self):
+        super().__init__()
+        self.anchor = None
+        self.reveal = QTimer(self)
+        self.reveal.setSingleShot(True)
+        self.reveal.timeout.connect(self.reveal_message)
+        bar = self.verticalScrollBar()
+        bar.rangeChanged.connect(self.schedule_reveal)
+        bar.actionTriggered.connect(self.stop_following)
+        bar.sliderPressed.connect(self.stop_following)
+
+    def follow_message(self, widget, *, bottom=False):
+        self.anchor = (widget, bottom, None)
+        self.schedule_reveal()
+
+    def follow_report_section(self):
+        # Keep the same place in the visible card as earlier tables reflow.
+        self.stop_following()
+        offset = self.verticalScrollBar().value()
+        if not offset:
+            return
+        for section in self.widget().findChildren(QWidget, options=Qt.FindChildOption.FindDirectChildrenOnly):
+            if section.isVisible() and section.y() <= offset + 24 and section.geometry().bottom() >= offset + 12:
+                fraction = max(0, offset + 12 - section.y()) / section.height()
+                self.anchor = (section, False, fraction)
+                self.schedule_reveal()
+                break
+
+    def stop_following(self):
+        self.anchor = None
+        self.reveal.stop()
+
+    def schedule_reveal(self):
+        if self.anchor:
+            self.reveal.start(0)
+
+    def reveal_message(self):
+        if not self.anchor or not self.isVisible():
+            return
+        target, bottom, fraction = self.anchor
+        top = target.mapTo(self.widget(), target.rect().topLeft()).y()
+        # Keep the question and the start of a long reply visible as the layout grows.
+        offset = top + target.height() - self.viewport().height() + 16 if bottom else top - 12
+        if fraction is not None:
+            offset += round(target.height() * fraction)
+        self.verticalScrollBar().setValue(max(0, offset))
+
     def eventFilter(self, watched, event):
         if event.type() == QEvent.Type.Wheel:
             self.wheelEvent(event)
@@ -71,6 +116,7 @@ class DiscussionScroll(QScrollArea):
             angle = event.angleDelta().y()
             pixels = round(angle * QApplication.wheelScrollLines() * bar.singleStep() / 120)
         if pixels:
+            self.stop_following()
             bar.setValue(bar.value() - pixels)
         # QScrollArea's default wheel handler redispatches to a scrollbar.
         # Handle the event here so propagation cannot re-enter a card's filter.
@@ -78,6 +124,11 @@ class DiscussionScroll(QScrollArea):
 
 
 class DiscussionQuestion(WrappedOverviewLabel):
+    def minimumSizeHint(self):
+        hint = super().minimumSizeHint()
+        hint.setWidth(0)
+        return hint
+
     def sizeHint(self):
         hint = super().sizeHint()
         metrics = self.fontMetrics()
@@ -91,14 +142,43 @@ class DiscussionQuestion(WrappedOverviewLabel):
 
 
 class DiscussionAvatar(QLabel):
+    def __init__(self, *, user=False):
+        super().__init__()
+        self.user = user
+        self.setObjectName("ResearchUserAvatar" if user else "ResearchAgentAvatar")
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setFixedSize(34, 34)
+        if user:
+            self.setAccessibleName("我的头像")
+        self.refresh_avatar()
+
     def refresh_avatar(self):
-        avatar = get_theme(current_theme()).avatar
-        icon = QIcon(str(avatar)) if avatar else menu_symbol_icon("research", color="#66ddda")
-        self.setPixmap(icon.pixmap(30, 30))
+        theme = get_theme(current_theme())
+        avatar = theme.user_avatar if self.user else theme.avatar
+        size = QSize(30, 30)
+        if self.user:
+            pixmap = QIcon(str(avatar)).pixmap(size, self.devicePixelRatioF()) if avatar else QPixmap()
+            if pixmap.isNull():
+                self.setText("我")
+                return
+            rounded = QPixmap(pixmap.size())
+            rounded.setDevicePixelRatio(pixmap.devicePixelRatio())
+            rounded.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(rounded)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            clip = QPainterPath()
+            clip.addRoundedRect(QRectF(QPointF(), rounded.deviceIndependentSize()), 8, 8)
+            painter.setClipPath(clip)
+            painter.drawPixmap(0, 0, pixmap)
+            painter.end()
+            self.setPixmap(rounded)
+        else:
+            icon = QIcon(str(avatar)) if avatar else menu_symbol_icon("research", color="#66ddda")
+            self.setPixmap(icon.pixmap(size, self.devicePixelRatioF()))
 
     def changeEvent(self, event):
         super().changeEvent(event)
-        if event.type() == QEvent.Type.StyleChange:
+        if event.type() in (QEvent.Type.StyleChange, QEvent.Type.DevicePixelRatioChange):
             self.refresh_avatar()
 
 
@@ -168,6 +248,19 @@ class ResearchEvents(QObject):
     update = Signal(str, object)
 
 
+class CheckpointJob(QRunnable):
+    def __init__(self, write):
+        super().__init__()
+        self.write = write
+        self.events = ResearchEvents()
+
+    def run(self):
+        try:
+            self.write()
+        except OSError:
+            self.events.update.emit("error", "研究进度保存失败，请检查存储空间。")
+
+
 class ResearchJob(QRunnable):
     def __init__(self, args):
         super().__init__()
@@ -175,7 +268,20 @@ class ResearchJob(QRunnable):
         self.events = ResearchEvents()
 
     def run(self):
-        execute_run(*self.args, self.events.update.emit)
+        execute_run(*self.args, self.events.update.emit, include_model_details=True)
+
+
+class SideQuestionJob(QRunnable):
+    def __init__(self, run, message, config, key, limit):
+        super().__init__()
+        self.events = ResearchEvents()
+        self.owner = run["id"], message["id"], run["epoch"], len(run["trace"]) - 1
+        self.args = snapshot_question(run, message), config, key, limit
+
+    def run(self):
+        details = {}
+        answer = quick_reply(*self.args, emit=details.__setitem__)
+        self.events.update.emit("side_reply", (*self.owner, answer, details))
 
 
 class MindmapJob(QRunnable):
@@ -235,6 +341,30 @@ def heading(label):
     return widget
 
 
+class ResearchTopicTree(QTreeWidget):
+    """Only top-level rows index the project array, even when a session is selected."""
+    def __init__(self):
+        super().__init__()
+        self.setObjectName("ResearchTopicList")
+        self.setAccessibleName("课题与会话")
+        self.setHeaderHidden(True)
+        self.setColumnCount(2)
+        self.header().setStretchLastSection(False)
+        self.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        self.header().setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
+        self.setColumnWidth(1, 32)
+        self.setIndentation(18)
+        self.setExpandsOnDoubleClick(False)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+
+    def currentRow(self):
+        item = self.currentItem()
+        return self.indexOfTopLevelItem(item.parent() or item) if item else -1
+
+    def setCurrentRow(self, row):
+        self.setCurrentItem(self.topLevelItem(row))
+
+
 class ResearchWorkspace(QWidget):
     def __init__(self, window):
         super().__init__(window)
@@ -246,9 +376,10 @@ class ResearchWorkspace(QWidget):
         self.detail_run = None
         self.previewed_source_id = None
         self.expanded_trace = set()
-        self.conclusion_cache = {}
         self.drafts = {}
         self.visible_space = None
+        self.visible_session = None
+        self.preference_path = self.path.with_name("research-preferences.txt")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 8, 0)
         self.split = QSplitter()
@@ -259,19 +390,26 @@ class ResearchWorkspace(QWidget):
         left_layout.setContentsMargins(8, 10, 12, 10)
         row = QHBoxLayout()
         row.addWidget(heading("研究空间"), 1)
+        self.memory = QPushButton("记忆")
+        self.memory.setObjectName("Quiet")
+        menu = QMenu(self.memory)
+        for scope in ("会话记忆", "课题记忆", "个人偏好"):
+            menu.addAction(scope, lambda checked=False, name=scope: self.edit_memory(name))
+        self.memory.setMenu(menu)
+        row.addWidget(self.memory)
         add = button("＋", self.create_space)
         add.setAccessibleName("新建课题")
+        add.setToolTip("新建课题")
         row.addWidget(add)
         left_layout.addLayout(row)
         self.topic_search = QLineEdit()
         self.topic_search.setPlaceholderText("搜索课题…")
         left_layout.addWidget(self.topic_search)
-        self.space_list = QListWidget()
-        self.space_list.setObjectName("ResearchTopicList")
+        self.space_list = ResearchTopicTree()
         self.space_list.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.space_list.customContextMenuRequested.connect(self.topic_menu)
+        self.space_list.itemDoubleClicked.connect(self.rename_session)
         self.topic_search.textChanged.connect(self.filter_spaces)
-        self.space_list.setMaximumHeight(220)
         left_layout.addWidget(self.space_list, 1)
         for space in self.spaces:
             self.add_space_item(space["name"])
@@ -308,9 +446,16 @@ class ResearchWorkspace(QWidget):
         self.work_tabs.setExpanding(False)
         self.work_tabs.setUsesScrollButtons(True)
         for symbol, label in (("discussion", "研究讨论"), ("matrix", "引用矩阵"),
-                              ("flow", "思维脑图"), ("target", "最终结论"), ("trace", "执行记录")):
+                              ("flow", "思维脑图"), ("document", "研究报告"), ("trace", "执行记录")):
             self.work_tabs.addTab(menu_symbol_icon(symbol), label)
-        work.addWidget(self.work_tabs)
+        tab_row = QHBoxLayout()
+        tab_row.addWidget(self.work_tabs, 1)
+        self.sidebar_toggle = WorkRailButton("sidebar-hide", "收起右侧栏")
+        self.sidebar_toggle.setFixedSize(36, 36)
+        self.sidebar_toggle.setCheckable(True)
+        self.sidebar_toggle.toggled.connect(self.set_sidebar_collapsed)
+        tab_row.addWidget(self.sidebar_toggle)
+        work.addLayout(tab_row)
         self.discussion_space = DiscussionScroll()
         self.discussion_space.setObjectName("ResearchDiscussionScroll")
         self.discussion_space.setWidgetResizable(True)
@@ -322,13 +467,18 @@ class ResearchWorkspace(QWidget):
         self.turn_layout.addStretch()
         self.turn_rows = {}
         self.discussion_limit = 2
+        self.path_scroll = QTimer(self)
+        self.path_scroll.setSingleShot(True)
+        self.path_scroll.timeout.connect(self.reveal_task)
         self.discussion_loader = QTimer(self)
         self.discussion_loader.setSingleShot(True)
         self.discussion_loader.setInterval(16)
         self.discussion_loader.timeout.connect(self.load_next_discussion_turn)
         self.expanded_turn = None
+        self.open_paths = set()
+        self.open_claims = set()
         self.map_turn = None
-        self.conclusion_turn = None
+        self.report_turn = None
         self.discussion_space.setWidget(conversation)
         discussion_panel = self.turn_details = QWidget()
         discussion_panel.setParent(conversation)
@@ -377,8 +527,27 @@ class ResearchWorkspace(QWidget):
         self.task_subtitle.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse |
                                                    Qt.TextInteractionFlag.TextSelectableByKeyboard)
         task_layout.addWidget(self.task_subtitle)
+        self.review_info = WrappedOverviewLabel()
+        self.review_info.setWordWrap(True)
+        self.review_info.setTextFormat(Qt.TextFormat.RichText)
+        self.review_info.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction |
+                                                 Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.review_info.linkActivated.connect(lambda target: self.open_detail(QUrl(target)))
+        self.review_info.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum)
+        task_layout.addWidget(self.review_info)
         self.task_steps = ResearchProgress()
         task_layout.addWidget(self.task_steps)
+        self.path_view = ExecutionPathView()
+        self.path_view.vertical_wheel.connect(self.discussion_space.wheelEvent)
+        self.graph = self.path_view.graph
+        self.graph.selected.connect(self.select_graph_node)
+        task_layout.addWidget(self.path_view)
+        self.path_detail = WrappedOverviewLabel()
+        self.path_detail.setObjectName("ResearchTaskSubtitle")
+        self.path_detail.setTextFormat(Qt.TextFormat.PlainText)
+        self.path_detail.setWordWrap(True)
+        self.path_detail.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum)
+        task_layout.addWidget(self.path_detail)
         self.task_actions = QLabel()
         self.task_actions.setTextFormat(Qt.TextFormat.RichText)
         self.task_actions.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
@@ -403,7 +572,8 @@ class ResearchWorkspace(QWidget):
         self.discussion_summary_card = self.discussion_card("target", "任务总结", self.discussion_summary)
         discussion.addWidget(self.discussion_summary_card, 3, 0, 1, 2)
         for child in discussion_panel.findChildren(QWidget):
-            child.installEventFilter(self.discussion_space)
+            if child is not self.path_view and not self.path_view.isAncestorOf(child):
+                child.installEventFilter(self.discussion_space)
         self.chat = ResearchHistory()
         self.chat.anchorClicked.connect(self.open_detail)
         self.work_tabs.currentChanged.connect(lambda _: self.render_chat())
@@ -412,28 +582,24 @@ class ResearchWorkspace(QWidget):
         self.evidence_matrix = EvidenceMatrix()
         self.evidence_matrix.anchorClicked.connect(self.open_detail)
         work.addWidget(self.evidence_matrix, 1)
-        self.conclusions = ResearchConclusions(line_height=170)
-        self.conclusions.setObjectName("ResearchConversation")
-        self.conclusions.anchorClicked.connect(self.open_detail)
-        self.conclusion_panel = QWidget()
-        conclusion_layout = QVBoxLayout(self.conclusion_panel)
-        conclusion_layout.setContentsMargins(0, 0, 0, 0)
-        conclusion_layout.addWidget(button("‹ 返回", lambda: self.reset_turn_tab(3)),
-                                    0, Qt.AlignmentFlag.AlignLeft)
-        conclusion_layout.addWidget(self.conclusions, 1)
-        self.conclusion_cards = DiscussionScroll()
-        self.conclusion_cards.setWidgetResizable(True)
-        conclusion_body = QWidget()
-        self.conclusion_cards.semantic_layout = QVBoxLayout(conclusion_body)
-        self.conclusion_cards.semantic_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
-        self.conclusion_cards.setWidget(conclusion_body)
-        conclusion_layout.addWidget(self.conclusion_cards, 1)
-        self.conclusion_cards.hide()
-        self.conclusion_layout_snapshot = None
-        work.addWidget(self.conclusion_panel, 1)
+        self.report_panel = QWidget()
+        report_layout = QVBoxLayout(self.report_panel)
+        report_layout.setContentsMargins(0, 0, 0, 0)
+        toolbar = QHBoxLayout()
+        toolbar.addWidget(button("‹ 返回", lambda: self.reset_turn_tab(3)))
+        toolbar.addStretch()
+        toolbar.addWidget(button("查看 Trace", lambda: self.report_action("research-trace")))
+        toolbar.addWidget(button("导出报告", lambda: self.report_action("research-export")))
+        report_layout.addLayout(toolbar)
+        self.report_scroll = DiscussionScroll()
+        self.report_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.report_scroll.setWidgetResizable(True)
+        report_layout.addWidget(self.report_scroll, 1)
+        self.report_snapshot = None
+        work.addWidget(self.report_panel, 1)
         self.map_history = ResearchHistory("查看脑图 ›", "research-map", "暂无思维脑图。")
-        self.conclusion_history = ResearchHistory("查看结论 ›", "research-conclusion", "暂无最终结论。")
-        for history in (self.map_history, self.conclusion_history):
+        self.report_history = ResearchHistory("查看报告 ›", "research-report", "暂无研究报告。")
+        for history in (self.map_history, self.report_history):
             history.anchorClicked.connect(self.open_detail)
             work.addWidget(history, 1)
         self.full_map_run = None
@@ -464,29 +630,25 @@ class ResearchWorkspace(QWidget):
         self.composer.setMaximumHeight(150)
         self.composer.submitRequested.connect(self.start)
         self.send = button("发送 ↑", self.send_or_stop, "Primary")
-        self.models = ResearchModelPicker()
+        self.models = Dropdown()
         self.models.setObjectName("ResearchModelPicker")
-        model_view = QListView(self.models)
-        model_view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.models.setView(model_view)
         self.models.setAccessibleName("研究使用的模型")
         self.models.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.models.setMinimumContentsLength(8)
         self.models.setMaximumWidth(220)
         self.refresh_models()
         self.composer.footer_layout.addWidget(self.models)
-        self.academic = QPushButton("论文检索")
-        self.academic.setObjectName("ResearchSearchToggle")
-        self.academic.setCheckable(True)
-        self.academic.setToolTip("检索 Crossref 论文资料。")
-        self.composer.footer_layout.addWidget(self.academic)
-        self.web_search = QPushButton("网页搜索")
-        self.web_search.setObjectName("ResearchSearchToggle")
-        self.web_search.setCheckable(True)
-        self.web_search.setToolTip("使用 Bright Data 搜索网页，先读取前 5 页；有效原文不足 3 条时扩展到前 10 页。")
-        self.composer.footer_layout.addWidget(self.web_search)
+        self.deep_search = QPushButton("深度搜索")
+        self.deep_search.setToolTip("允许按需检索论文和网页，仍遵守课题权限和本轮资料范围")
+        self.research_mode = QPushButton("研究模式")
+        self.research_mode.toggled.connect(self.update_composer_hint)
+        self.research_mode.setToolTip("直接启动研究工作流。关闭深度搜索时只使用本地资料")
+        for toggle in (self.deep_search, self.research_mode):
+            toggle.setObjectName("ResearchSearchToggle")
+            toggle.setCheckable(True)
+            self.composer.footer_layout.addWidget(toggle)
         self.composer.footer_layout.addStretch()
-        for control in (self.models, self.academic, self.web_search, self.send):
+        for control in (self.models, self.deep_search, self.research_mode, self.send):
             control.setFixedHeight(28)
         self.composer.footer_layout.addWidget(self.send)
         work.addWidget(self.composer)
@@ -511,13 +673,19 @@ class ResearchWorkspace(QWidget):
         self.content.anchorClicked.connect(self.open_pdf)
         self.trace = ResearchTrace()
         self.trace_refresh = QTimer(self)
+        self.progress_refresh = QTimer(self)
+        self.progress_refresh.setSingleShot(True)
+        self.progress_refresh.timeout.connect(self.refresh_progress)
         self.trace_refresh.setSingleShot(True)
         self.trace_refresh.setInterval(16)
         self.trace_refresh.timeout.connect(self.refresh_pending_trace)
         self.trace_save = QTimer(self)
         self.trace_save.setSingleShot(True)
         self.trace_save.setInterval(400)
-        self.trace_save.timeout.connect(self.save)
+        self.trace_save.timeout.connect(self.save_checkpoint)
+        self.trace.pulse.connect(self.graph.animate)
+        self.trace.node_requested.connect(self.select_trace_node)
+        self.trace.mode_changed.connect(self.switch_trace_mode)
         self.trace.toggle_requested.connect(self.toggle_trace)
         self.trace.model_requested.connect(self.open_model_call)
         self.trace.export_requested.connect(self.export_trace)
@@ -549,8 +717,8 @@ class ResearchWorkspace(QWidget):
         self.split.setStretchFactor(1, 1)
         self.split.setSizes([260, 680, 340])
         self.close_detail()
-        self.space_list.currentRowChanged.connect(self.switch_space)
-        if self.space_list.count():
+        self.space_list.currentItemChanged.connect(self.select_topic_item)
+        if self.space_list.topLevelItemCount():
             self.space_list.setCurrentRow(0)
         else:
             self.switch_space()
@@ -586,6 +754,16 @@ class ResearchWorkspace(QWidget):
             self.tabs.setTabVisible(index, False)
         if not any(self.tabs.isTabVisible(i) for i in range(self.tabs.count())):
             self.close_detail()
+
+    def set_sidebar_collapsed(self, collapsed):
+        if self.report_scroll.isVisible() and self.report_scroll.widget():
+            self.report_scroll.follow_report_section()
+        self.detail_slot.setVisible(not collapsed)
+        label = "展开右侧栏" if collapsed else "收起右侧栏"
+        self.sidebar_toggle.setAccessibleName(label)
+        self.sidebar_toggle.setToolTip(label)
+        self.sidebar_toggle.symbol = "sidebar-show" if collapsed else "sidebar-hide"
+        self.sidebar_toggle.update()
 
     def select_detail_tab(self, pane):
         index = self.tabs.indexOf(pane)
@@ -628,18 +806,55 @@ class ResearchWorkspace(QWidget):
         return panel, layout
 
     def add_space_item(self, name):
-        QListWidgetItem(menu_symbol_icon("research-topic"), name, self.space_list)
+        tree = self.space_list
+        space = self.spaces[tree.topLevelItemCount()]
+        current_session(space)
+        topic = QTreeWidgetItem(tree, [name])
+        topic.setIcon(0, menu_symbol_icon("research-topic"))
+        topic.setToolTip(0, name)
+        add = button("＋", lambda: self.create_session(space), "ResearchAddSession")
+        add.setAccessibleName("新建会话")
+        add.setToolTip(f"在「{name}」下新建会话")
+        tree.setItemWidget(topic, 1, add)
+        for session in space["sessions"]:
+            self.add_session_item(topic, session)
+        topic.setExpanded(False)
+
+    def add_session_item(self, topic, session):
+        child = QTreeWidgetItem(topic, [session["name"]])
+        child.setFirstColumnSpanned(True)
+        child.setIcon(0, menu_symbol_icon("discussion"))
+        child.setToolTip(0, session["name"] + " · 双击重命名")
 
     def refresh_space_icons(self):
         icon = menu_symbol_icon("research-topic")
-        for row in range(self.space_list.count()):
-            self.space_list.item(row).setIcon(icon)
+        discussion = menu_symbol_icon("discussion")
+        for row in range(self.space_list.topLevelItemCount()):
+            item = self.space_list.topLevelItem(row)
+            item.setIcon(0, icon)
+            for index in range(item.childCount()):
+                item.child(index).setIcon(0, discussion)
 
     def filter_spaces(self, text):
         words = text.casefold().split()
-        for row in range(self.space_list.count()):
-            item = self.space_list.item(row)
-            item.setHidden(not all(word in item.text().casefold() for word in words))
+        for row in range(self.space_list.topLevelItemCount()):
+            item = self.space_list.topLevelItem(row)
+            item.setHidden(not all(word in item.text(0).casefold() for word in words))
+
+    def save_checkpoint(self):
+        if not self.active:
+            return
+        write = self.store.checkpoint(self.active[1])
+        if write is None:
+            self.save()
+            return
+        job = CheckpointJob(write)
+        job.events.update.connect(self.checkpoint_error, Qt.ConnectionType.QueuedConnection)
+        self.window.pool.start(job)
+
+    @Slot(str, object)
+    def checkpoint_error(self, kind, message):
+        self.window.statusBar().showMessage(message)
 
     def save(self):
         if hasattr(self, "trace_save"):
@@ -661,7 +876,7 @@ class ResearchWorkspace(QWidget):
         dialog.setMinimumWidth(380)
         dialog.resize(440, dialog.sizeHint().height())
         layout = QVBoxLayout(dialog)
-        layout.addWidget(QLabel("课题名称"))
+        layout.addWidget(QLabel("会话名称" if "会话" in title else "课题名称"))
         name = QLineEdit(initial)
         name.setPlaceholderText("例如：比较论文中的研究方法")
         layout.addWidget(name)
@@ -690,8 +905,13 @@ class ResearchWorkspace(QWidget):
         item = self.space_list.itemAt(point)
         if item is None:
             return
-        space = self.spaces[self.space_list.row(item)]
         menu = QMenu(self.space_list)
+        if item.parent():
+            menu.addAction(menu_symbol_icon("edit"), "修改会话名称", lambda: self.rename_session(item))
+            menu.exec(self.space_list.viewport().mapToGlobal(point))
+            return
+        space = self.spaces[self.space_list.indexOfTopLevelItem(item)]
+        menu.addAction("新建会话", lambda: self.create_session(space))
         menu.addAction(menu_symbol_icon("edit"), "修改课题名称", lambda: self.rename_space(item, space))
         clear = menu.addAction(menu_symbol_icon("eraser"), "清空分析内容", lambda: self.clear_analysis(space))
         clear.setEnabled(bool(space["runs"]) and (not self.active or self.active[0] is not space))
@@ -707,7 +927,9 @@ class ResearchWorkspace(QWidget):
             if not self.save():
                 space["name"] = previous
                 return
-            item.setText(title)
+            item.setText(0, title)
+            item.setToolTip(0, title)
+            self.space_list.itemWidget(item, 1).setToolTip(f"在「{title}」下新建会话")
             self.filter_spaces(self.topic_search.text())
 
     def clear_analysis(self, space):
@@ -726,24 +948,29 @@ class ResearchWorkspace(QWidget):
             return
         runs = space["runs"]
         space["runs"] = []
+        sessions = space["sessions"]
+        space["sessions"] = deepcopy(sessions)
+        for session in space["sessions"]:
+            if session.get("title_source") == "question":
+                session.pop("title_source")
+                session["name"] = "新会话"
         if not self.save():
             space["runs"] = runs
+            space["sessions"] = sessions
             return
+        self.refresh_sessions()
         if self.visible_space is space:
             self.composer.clear()
             self.evidence_matrix.set_groups([])
             self.full_map_canvas.set_mindmap(None)
             self.switch_space()
-        self.drafts.pop(space["id"], None)
+        self.drafts = {k: v for k, v in self.drafts.items() if k[0] != space["id"]}
         ids = {run["id"] for run in runs}
         for identifier in ids:
             limit = self.full_map_pending.get(identifier)
             if limit:
                 limit.stop.set()
             self.full_map_error.pop(identifier, None)
-        for key in list(self.conclusion_cache):
-            if key[0] in ids:
-                del self.conclusion_cache[key]
         self.remove_download_cache(dict(space, runs=runs))
         self.window.statusBar().showMessage("已清空分析内容，知识库已保留。", 4000)
 
@@ -772,9 +999,11 @@ class ResearchWorkspace(QWidget):
             if limit:
                 limit.stop.set()
         self.remove_download_cache(space)
-        self.space_list.takeItem(row)
-        self.conclusion_cache.clear()
-        self.drafts.pop(space["id"], None)
+        with QSignalBlocker(self.space_list):
+            self.space_list.takeTopLevelItem(row)
+            if self.visible_space is space and self.spaces:
+                self.space_list.setCurrentRow(min(row, len(self.spaces)-1))
+        self.drafts = {k: v for k, v in self.drafts.items() if k[0] != space["id"]}
         self.switch_space()
 
     def download_directory(self, space):
@@ -803,24 +1032,152 @@ class ResearchWorkspace(QWidget):
         except OSError:
             self.window.statusBar().showMessage("部分论文缓存未能删除。")
 
+    def edit_memory(self, scope):
+        space = self.selected()
+        if not space:
+            return
+        personal = scope == "个人偏好"
+        owner = current_session(space) if scope == "会话记忆" else space
+        try:
+            previous = self.preferences() if personal else owner.get("memory", "")
+        except (OSError, UnicodeError):
+            self.window.error("无法读取个人偏好。")
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle(scope)
+        dialog.resize(420, 230)
+        layout = QVBoxLayout(dialog)
+        help_text = {"会话记忆": "只用于当前会话", "课题记忆": "同一课题的会话共享",
+                     "个人偏好": "跨课题使用，仅影响讲解方式"}[scope]
+        limit = 600 if personal else 1200
+        note = QLabel(f"{help_text}。保存后从下一轮起随提问发送给模型，请勿填写密钥。清空并保存可移除。最多 {limit} 字。")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        editor = QPlainTextEdit()
+        editor.setPlainText(previous)
+        layout.addWidget(editor)
+        actions = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        actions.accepted.connect(dialog.accept)
+        actions.rejected.connect(dialog.reject)
+        editor.textChanged.connect(lambda: actions.button(QDialogButtonBox.StandardButton.Save).setEnabled(
+            len(editor.toPlainText()) <= limit))
+        layout.addWidget(actions)
+        if dialog.exec():
+            value = editor.toPlainText().strip()
+            if personal:
+                try:
+                    atomic_write(self.preference_path, value)
+                except OSError:
+                    self.window.error("个人偏好保存失败。")
+            else:
+                owner["memory"] = value
+                if not self.save():
+                    owner["memory"] = previous
+
+    def preferences(self):
+        return self.preference_path.read_text(encoding="utf-8")[:600] if self.preference_path.exists() else ""
+
+    def create_session(self, space):
+        previous = space["session_id"]
+        session = dict(id=uuid4().hex, name="新会话")
+        space["session_id"] = session["id"]
+        space["sessions"].append(session)
+        if not self.save():
+            space["sessions"].pop()
+            space["session_id"] = previous
+            return
+        topic = self.space_list.topLevelItem(self.spaces.index(space))
+        self.add_session_item(topic, session)
+        with QSignalBlocker(self.space_list):
+            self.space_list.setCurrentItem(topic.child(topic.childCount()-1))
+        self.switch_space()
+        self.work_tabs.setCurrentIndex(0)
+        self.composer.setFocus()
+
+    def rename_session(self, item):
+        topic = item.parent()
+        if topic is None:
+            return
+        space = self.spaces[self.space_list.indexOfTopLevelItem(topic)]
+        session = space["sessions"][topic.indexOfChild(item)]
+        previous = dict(session)
+        title = self.ask_topic_name("修改会话名称", session["name"])
+        if title:
+            session.update(name=title, title_source="manual")
+            if not self.save():
+                session.clear()
+                session.update(previous)
+            self.refresh_sessions()
+
+    def select_topic_item(self, item):
+        if item is None:
+            return
+        space = self.selected()
+        if item.parent():
+            session = space["sessions"][item.parent().indexOfChild(item)]
+            previous = space["session_id"]
+            if previous != session["id"]:
+                space["session_id"] = session["id"]
+                if not self.save():
+                    space["session_id"] = previous
+                    with QSignalBlocker(self.space_list):
+                        self.space_list.setCurrentRow(self.spaces.index(self.visible_space))
+                    self.refresh_sessions(reveal=True)
+                    return
+        self.switch_space()
+
+    def refresh_sessions(self, *, reveal=False):
+        tree = self.space_list
+        self.memory.setEnabled(tree.currentRow() >= 0)
+        with QSignalBlocker(tree):
+            for row, space in enumerate(self.spaces):
+                topic = tree.topLevelItem(row)
+                for index, session in enumerate(space["sessions"]):
+                    child = topic.child(index)
+                    running = self.active and self.active[0] is space and self.active[1].get("session_id") == session["id"]
+                    child.setText(0, ("◉ " if running else "") + session["name"])
+                    child.setToolTip(0, session["name"] + " · 双击重命名")
+                    if reveal and row == tree.currentRow() and session["id"] == space["session_id"]:
+                        topic.setExpanded(True)
+                        tree.setCurrentItem(child)
+                        tree.scrollToItem(child)
+
     def switch_space(self):
+        self.discussion_space.stop_following()
+        self.path_scroll.stop()
         self.discussion_loader.stop()
         self.discussion_limit = 2
-        self.expanded_turn = self.map_turn = self.conclusion_turn = None
+        self.expanded_turn = self.map_turn = self.report_turn = None
+        self.report_snapshot = None
         self.full_map_run = None
         self.subtask_timer.stop()
         self.subtask_cache = None
-        if self.visible_space:
-            self.drafts[self.visible_space["id"]] = self.composer.toPlainText()
+        if self.visible_space and self.visible_space in self.spaces:
+            self.drafts[(self.visible_space["id"], self.visible_session)] = (
+                self.composer.toPlainText(), self.deep_search.isChecked(), self.research_mode.isChecked())
+            for identifier, (*_, card) in self.turn_rows.items():
+                choices = card.clarification
+                if choices:
+                    self.drafts[(self.visible_space["id"], self.visible_session, identifier)] = (
+                        choices.selected, choices.entry.text())
         self.visible_space = self.selected()
-        self.composer.setPlainText(self.drafts.get(self.visible_space["id"], "") if self.visible_space else "")
+        self.refresh_sessions(reveal=True)
+        self.visible_session = self.visible_space["session_id"] if self.visible_space else None
+        key = (self.visible_space["id"], self.visible_session) if self.visible_space else None
+        text, deep, research = self.drafts.get(key, ("", False, False))
+        self.composer.setPlainText(text)
+        self.deep_search.setChecked(deep)
+        self.research_mode.setChecked(research)
         self.detail_run = None
         self.discussion_space.verticalScrollBar().setValue(0)
         self.close_detail()
         self.refresh_sources()
         self.render()
-        if self.visible_space and self.visible_space["runs"]:
-            self.show_detail((self.visible_space["runs"][-1], None, None), self.trace)
+        if self.visible_space:
+            latest = next((run for run in reversed(self.visible_space["runs"])
+                           if in_session(self.visible_space, run)), None)
+            if latest:
+                self.show_detail((latest, None, None), self.trace, reveal=False)
 
     def refresh_sources(self):
         space = self.selected()
@@ -925,7 +1282,7 @@ class ResearchWorkspace(QWidget):
             return
         paths, _ = QFileDialog.getOpenFileNames(
             self, "从本地导入", "",
-            "知识库文件 (*.docx *.xlsx *.xls *.txt *.pdf *.md *.markdown *.json *.rst *.csv *.tsv *.log)")
+            "知识库文件 (*.docx *.xlsx *.xls *.txt *.pdf *.md *.markdown *.json *.rst *.csv *.tsv *.log *.html *.htm *.bib *.mmd *.mermaid)")
         failures = []
         sources = list(space["sources"])
         for name in paths:
@@ -964,33 +1321,82 @@ class ResearchWorkspace(QWidget):
             self.window.open_research_paper(source["id"])
         else:
             self.previewed_source_id = source["id"]
+            self.sidebar_toggle.setChecked(False)
             self.trace.show_events("", "", [])
             self.content.show_text(source["title"], source["text"], "文本")
             self.select_detail_tab(self.content)
             self.detail_slot.setCurrentWidget(self.detail)
 
-    def start(self, *, resume=None):
+    def intervene(self):
+        space, run, limit = self.active
+        text = self.composer.toPlainText().strip()
+        if (not text or self.selected() is not space or not self.is_research(run)
+                or space.get("session_id", "default") != run.get("session_id", "default")
+                or limit.stop.is_set()):
+            return
+        message = receive(run, text, limit)
+        self.composer.clear()
+        self.append_trace(run, "研究中消息 · " + message.get("reply", "已接收追问"),
+                          run["workflow"].get("path_step"))
+        if "reply" not in message:
+            job = SideQuestionJob(run, message, *self._active_model, limit)
+            job.events.update.connect(self.on_event, Qt.ConnectionType.QueuedConnection)
+            self.window.pool.start(job)
+        self.save()
+        self.show_sent_message(run, side=True)
+
+    def show_sent_message(self, run, *, side=False):
+        self.path_scroll.stop()
+        self.work_tabs.setCurrentIndex(0)
+        self.render()
+        row, reply, *_ = self.turn_rows[run["id"]]
+        self.discussion_space.follow_message(reply if side else row, bottom=side)
+
+    def submit_clarification(self, identifier, text):
         space = self.selected()
+        if self.active or not space or not text.strip():
+            return
+        latest = next((r for r in reversed(space["runs"]) if in_session(space, r)), None)
+        if latest and latest["id"] == identifier and latest["status"] == "等待补充":
+            self.start(clarification=text)
+
+    def start(self, *, resume=None, clarification=None):
+        space = self.selected()
+        if self.active and resume is None:
+            if not self.active_here():
+                self.window.statusBar().showMessage("其他会话正在研究，当前草稿已保留。", 4000)
+                return
+            self.intervene()
+            return
         if self.active or (resume is not None and not space):
             return
+        typed_retry = (resume is None and clarification is None
+                       and self.composer.toPlainText().strip() in ("重试", "重新尝试"))
+        if typed_retry or (resume is not None and space["runs"][resume]["question"] in ("重试", "重新尝试")):
+            resume = retry_index(space, resume) if space else None
+            if resume is None:
+                self.window.statusBar().showMessage("本会话没有可重试的上一轮任务。", 4000)
+                return
         old = space["runs"][resume] if resume is not None else None
         if old and old["status"] in ("已完成", "运行中", "等待补充"):
             return
-        question = old["question"] if old else self.composer.toPlainText().strip()
+        question = old["question"] if old else clarification or self.composer.toPlainText().strip()
         if not question:
             return
         profile_id = self.models.currentData()
         profile = next((item for item in self.window.profile_config["profiles"] if item["id"] == profile_id),
                        self.window.config)
         config = dict(profile)
-        if not config.get("model", "").strip():
+        force_research = old.get("force_research", False) if old else self.research_mode.isChecked()
+        catalog = not force_research and is_catalog_question(question)
+        if not catalog and not config.get("model", "").strip():
             self.window.error("请在系统设置中配置研究使用的模型。")
             return
         paper_search = (old.get("paper_search", old.get("academic", False))
-                        if old else self.academic.isChecked())
-        web_search = old.get("web_search", False) if old else self.web_search.isChecked()
+                        if old else self.deep_search.isChecked())
+        web_search = old.get("web_search", False) if old else self.deep_search.isChecked()
         try:
-            key = keyring.get_password("PaperReader", config.get("key_account", "api")) or ""
+            key = "" if catalog else keyring.get_password("PaperReader", config.get("key_account", "api")) or ""
         except Exception:
             self.window.error("无法读取模型密钥。")
             return
@@ -1003,41 +1409,87 @@ class ResearchWorkspace(QWidget):
             self.spaces.append(space)
             self.add_space_item(space["name"])
             self.space_list.setCurrentRow(len(self.spaces) - 1)
-        sources = deepcopy(space["sources"])
-        for source in sources:
-            if source["kind"] == "paper":
-                source["path"] = str(self.window.library.pdf_path(source))
-        previous = space["runs"][:resume] if old else space["runs"]
-        history = "\n".join(f"问：{run['question'][:400]}\n答：{run['answer'][-650:]}" for run in previous[-3:])
-        run = prepare_run(
-            space, sources, question, config, old=old, history=history,
-            paper_search=paper_search, web_search=web_search,
-            engine=old.get("search_engine", "bing") if old else
-            self.window.profile_config.get("brightdata_engine", "bing"))
-        self.append_trace(run, "开始处理提问")
+            self.deep_search.setChecked(web_search or paper_search)
+            self.research_mode.setChecked(force_research)
+            self.composer.setPlainText(question)
+        try:
+            policy = resolve(read_policy(self.window.library.root, space["id"]),
+                             space.get("research_policy", {}), old.get("policy", {}) if old else {})
+            target = (space["id"], space.get("session_id", "default"))
+            pending = getattr(getattr(self.window, "skill_library", None), "turns", {})
+            turn = deepcopy(pending.get(target, {}))
+            settings = capabilities.runtime_settings(
+                capabilities.load_profiles(self.window.library.root), space["id"], turn)
+
+            def confirm(item):
+                return QMessageBox.question(
+                    self, "本轮工具授权", f"允许本轮研究使用「{item.name}」？\n{item.description}\n"
+                    "拒绝后本轮将跳过此工具。",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                    QMessageBox.StandardButton.No) == QMessageBox.StandardButton.Yes
+
+            policy = capabilities.authorize_run(settings, policy, permitted_sources(space["sources"], policy),
+                                                paper_search, web_search, confirm, catalog=catalog)
+            permitted = permitted_sources(space["sources"], policy)
+            if catalog:
+                sources = [dict(id=item["id"], title=item["title"]) for item in permitted]
+            else:
+                sources = deepcopy(permitted)
+                for source in sources:
+                    if source["kind"] == "paper":
+                        source["path"] = str(self.window.library.pdf_path(source))
+            run = prepare_run(
+                space, sources, question, config, old=old, policy=policy, defer_versions=True,
+                capability_version=capabilities.version(settings),
+                preferences="" if catalog else self.preferences(),
+                paper_search=paper_search, web_search=web_search, force_research=force_research,
+                engine=old.get("search_engine", "bing") if old else
+                self.window.profile_config.get("brightdata_engine", "bing"))
+        except (OSError, ValueError) as exc:
+            self.window.error(f"无法启动研究。{exc}")
+            return
+        self.append_trace(run, "开始处理提问", "plan")
+        session = current_session(space)
+        previous_title = dict(session)
+        name_session(session, run["question"])
         space["runs"].append(run)
         if not self.save():
             space["runs"].pop()
+            session.clear()
+            session.update(previous_title)
             return
+        self.expanded_turn = run["id"] if self.is_research(run) else None
+        self.discussion_limit = max(self.discussion_limit, len(space["runs"]))
         limit = RunLimit()
+        pending.pop(target, None)
+        limit.capabilities = settings
+        limit.authorized = capabilities.live_guard(
+            self.window.library.root, space["id"], turn, settings,
+            policy_guard(self.window.library.root, space["id"], run["policy"]))
         self.active = (space, run, limit)
+        self._active_model = config, key
+        self.refresh_sessions()
         job = ResearchJob((deepcopy(run), sources, config, key, self.window.profile_config["theme"], limit))
         job.events.update.connect(self.on_event, Qt.ConnectionType.QueuedConnection)
-        if resume is None:
+        if clarification is None and (resume is None or typed_retry):
             self.composer.clear()
         self.detail_run = (run, None, None)
         self.select_detail_tab(self.trace)
         self.detail_slot.setCurrentWidget(self.detail)
+        self.show_sent_message(run)
         self.window.pool.start(job)
-        self.render()
-
 
     @staticmethod
-    def append_trace(run, message):
+    def append_trace(run, message, node_id=None):
+        if node_id:
+            run.setdefault("trace_nodes", {})[str(len(run["trace"]))] = node_id
         run["trace"].append([datetime.now().isoformat(timespec="seconds"), message])
 
+    def active_here(self):
+        return bool(self.active and self.selected() is self.active[0] and in_session(*self.active[:2]))
+
     def send_or_stop(self):
-        if self.active:
+        if self.active_here():
             self.stop_run()
         else:
             self.start()
@@ -1052,12 +1504,27 @@ class ResearchWorkspace(QWidget):
         if self.active is None:
             return
         space, run, limit = self.active
+        node_id = anchor = None
         if kind == "run_event":
+            node_id = value.get("node_id")
+            anchor = value.get("trace_sequence")
             if (value["project_id"] != space["id"] or value["run_id"] != run["id"]
+                    or any(value.get(k, run.get(k)) != run.get(k) for k in ("session_id", "task_id", "epoch"))
                     or value["sequence"] <= run.get("event_sequence", 0)):
                 return
             run["event_sequence"] = value["sequence"]
             kind, value = value["kind"], value["value"]
+        if limit and limit.stop.is_set() and kind != "done":
+            return
+        if kind == "side_reply":
+            owner, message, epoch, index, answer, details = value
+            if owner == run["id"] and accept_reply(run, message, epoch, answer):
+                for key, field in (("trace_model", "trace_models"), ("trace_usage", "trace_usage")):
+                    if key in details:
+                        run.setdefault(field, {})[str(index)] = details[key]
+                self.save()
+                self.render()
+            return
         if kind == "chunk":
             run["stream_answer"] = run.get("stream_answer", "") + value
             run["stream_dirty"] = True
@@ -1066,10 +1533,14 @@ class ResearchWorkspace(QWidget):
             if not self.trace_save.isActive():
                 self.trace_save.start()
             return
+        if kind == "source_versions":
+            run["scope"] = value
+            return
         if kind == "workflow":
             was_research = self.is_research(run)
+            old_goal = (run.get("workflow") or {}).get("goal")
             run["workflow"], run["evidence"] = value
-            if (not was_research and self.is_research(run) and self.selected() is space
+            if (not was_research and self.is_research(run) and self.active_here()
                     and self.expanded_turn is None):
                 self.expanded_turn = run["id"]
         elif kind == "checkpoint":
@@ -1079,11 +1550,18 @@ class ResearchWorkspace(QWidget):
             run["evidence"] = value
             run["academic_done"] = True
         elif kind == "trace":
-            self.append_trace(run, value)
-        elif kind == "trace_model":
-            run.setdefault("trace_models", {})[str(len(run["trace"]) - 1)] = value
-        elif kind == "trace_usage":
-            run.setdefault("trace_usage", {})[str(len(run["trace"]) - 1)] = value
+            if anchor is not None:
+                run.setdefault("trace_anchors", {})[str(anchor)] = len(run["trace"])
+            self.append_trace(run, value, node_id)
+        elif kind in ("trace_model", "trace_usage"):
+            index = run.get("trace_anchors", {}).get(str(anchor))
+            if anchor is None:
+                owner = run.get("trace_nodes", {})
+                index = next((i for i in reversed(range(len(run["trace"])))
+                              if not node_id or owner.get(str(i)) == node_id), None)
+            if index is not None:
+                field = "trace_models" if kind == "trace_model" else "trace_usage"
+                run.setdefault(field, {})[str(index)] = value
         elif kind == "answer_layout":
             run["answer_layout"] = value
         elif kind == "answer_cards":
@@ -1091,10 +1569,22 @@ class ResearchWorkspace(QWidget):
         elif kind == "full_mindmap":
             run["full_mindmap"] = value
         elif kind == "done":
+            self.progress_refresh.stop()
             status, answer = value
             if limit.stop.is_set():
                 status, answer = "已停止", ""
+                if limit.revoked:
+                    self.append_trace(run, "研究权限已收窄或设置不可读 · 已停止后续调用", node_id)
+                for field in ("answer_layout", "answer_cards", "full_mindmap", "stream_answer"):
+                    run.pop(field, None)
+                state = run.get("workflow") or {}
+                for field in ("approval", "publication", "mindmap"):
+                    state.pop(field, None)
+                state["phase"] = status
+            if hasattr(limit, "allowance"):
+                run.setdefault("workflow", {})["usage"] = limit.allowance.snapshot()
             run["status"] = status
+            run.pop("trace_anchors", None)
             if status in ("已停止", "失败", "达到时间上限") and run.get("workflow"):
                 for task in run["workflow"]["tasks"]:
                     if task["status"] == "执行中":
@@ -1102,10 +1592,33 @@ class ResearchWorkspace(QWidget):
             run["answer"] = answer or run["answer"] or run.get("stream_answer", "")
             run.pop("stream_answer", None)
             run.pop("stream_dirty", None)
-            self.append_trace(run, status)
+            self.append_trace(run, status, node_id)
+            for message in run.get("interactions", []):
+                message.setdefault("reply", "本轮研究已结束，追问未完成。")
+            self._active_model = None
             self.active = None
+            self.refresh_sessions()
         if kind in ("workflow", "checkpoint", "academic"):
             identify_evidence(run)
+            # Batch intermediate snapshots with the trace. End-of-run and user
+            # actions still flush immediately through save().
+            if not self.trace_save.isActive():
+                self.trace_save.start()
+            if self.active_here():
+                # Keep the graph synchronous with the agent. File checkpoints
+                # arrive in bursts; defer the neighbouring panels to one frame.
+                if (kind == "workflow" and was_research and self.is_research(run)
+                        and self.work_tabs.currentIndex() == 0 and self.expanded_turn == run["id"]
+                        and self.path_view.run_id == run["id"] and old_goal == run["workflow"].get("goal")
+                        and run["workflow"].get("path_step")):
+                    self.update_graph(run, execution_path(run))
+                    if not self.progress_refresh.isActive():
+                        self.progress_refresh.start(0)
+                    if not self.trace_refresh.isActive():
+                        self.trace_refresh.start()
+                else:
+                    self.render()
+            return
         if kind in ("trace", "trace_usage", "trace_model"):
             if not self.trace_save.isActive():
                 self.trace_save.start()
@@ -1113,16 +1626,30 @@ class ResearchWorkspace(QWidget):
                 self.trace_refresh.start()
         else:
             self.save()
-            if self.selected() is space or kind == "done":
+            if self.active_here() or kind == "done":
                 self.render()
+
+    def refresh_progress(self):
+        if not self.active_here():
+            return
+        space, run, _ = self.active
+        if self.expanded_turn == run["id"] and self.work_tabs.currentIndex() == 0:
+            index = space["runs"].index(run)
+            self.update_task_header(run, index, graph_current=True)
+            self.render_turn_details(run, index)
+        if (self.detail_run and self.detail_run[0] is run
+                and self.detail_slot.currentWidget() is self.detail and self.tabs.currentWidget() is not self.trace):
+            self.render_detail()
 
     def refresh_pending_trace(self):
         if self.active:
             space, run, _ = self.active
-            if run.pop("stream_dirty", False) and self.selected() is space:
+            if run.pop("stream_dirty", False) and self.active_here():
                 self.render()
-            if self.expanded_turn == run["id"] and self.selected() is space:
-                self.update_subtasks(run, len(space["runs"]) - 1)
+                return
+            if (not self.progress_refresh.isActive() and self.expanded_turn == run["id"]
+                    and self.active_here() and self.work_tabs.currentIndex() == 0):
+                self.update_subtasks(run, space["runs"].index(run))
         if (self.detail_run and self.detail_slot.currentWidget() is self.detail
                 and self.tabs.currentWidget() is self.trace):
             self.render_trace(self.detail_run[0])
@@ -1131,27 +1658,80 @@ class ResearchWorkspace(QWidget):
         if index == 2:
             self.map_turn = None
         elif index == 3:
-            self.conclusion_turn = None
+            self.report_turn = self.report_snapshot = None
         else:
             return
         if self.work_tabs.currentIndex() == index:
             self.render_chat()
 
+    def update_composer_hint(self):
+        if self.active_here() and self.is_research(self.active[1]):
+            hint = "回车追问，或输入「查看进度」「暂停研究」「继续研究」「结束并总结」"
+        elif self.research_mode.isChecked():
+            hint = "输入研究问题，发送后直接开始研究…"
+        else:
+            hint = "向研究 Agent 提问，或让它继续研究…"
+        self.composer.setPlaceholderText(hint)
+
     def render(self):
-        stopping = bool(self.active and self.active[2].stop.is_set())
-        self.send.setText("正在停止…" if stopping else "停止 ■" if self.active else "发送 ↑")
-        self.send.setEnabled(not stopping)
+        here = self.active_here()
+        busy = self.active and not here
+        stopping = here and self.active[2].stop.is_set()
+        self.send.setText("正在停止…" if stopping else "停止 ■" if here else "发送 ↑")
+        self.send.setEnabled(not stopping and not busy)
+        self.deep_search.setEnabled(not here)
+        self.research_mode.setEnabled(not here)
+        self.update_composer_hint()
+        self.send.setToolTip("其他会话正在研究，完成后可发送。" if busy else
+                             f"停止运行 {self.active[1]['id'][:8]}" if here else "")
         self.render_chat()
         if self.detail_run and self.detail_slot.currentWidget() is self.detail:
             self.render_detail()
 
-    def update_task_header(self, run, index):
+    def compact_path(self, run):
+        return (run["status"] in ("已完成", "部分完成") and run["id"] not in self.open_paths
+                and bool((run.get("workflow") or {}).get("path_step")))
+
+    def review_markup(self, run, index):
+        state = run["workflow"]
+        quality = quality_text(state)
+        if not quality:
+            return ""
+        claims = state.get("claims", [])
+        lines = [f"<b>{escape(quality)}</b>　·　{len(run['evidence'])} 段证据"]
+        goals = state.get("requirements", [])
+        if claims or goals:
+            opened = run["id"] in self.open_claims
+            lines[0] += "　" + link("收起核验 ▴" if opened else "逐项核验 ▾", f"research-claims:{index}")
+            if opened:
+                for goal in goals:
+                    links = " ".join(self.citation_html(index, n, f"【E{n}】") for n in goal["refs"])
+                    lines.append(f"<b>目标 {goal['id']} · {escape(goal['status'])}</b>　"
+                                 f"{escape(goal['text'])} {links}")
+                for claim in claims:
+                    if claim.get("resolved_conflict") and state.get("publication"):
+                        continue
+                    refs = " ".join(self.citation_html(index, n, f"【E{n}】") for n in claim["refs"])
+                    lines.append(f"<b>{chr(64+claim['task'])} · {claim['support']}</b>　"
+                                 f"{escape(claim['claim'])} {refs}")
+        if state.get("gap"):
+            lines.append("待核验　" + escape(state["gap"]))
+        return "<br>".join(lines)
+
+    def update_graph(self, run, layers):
+        focus = self.trace.path_focus if self.trace.path_run == run["id"] else None
+        limit = self.active[2] if self.active and self.active[1] is run else None
+        suspended = bool(limit and (limit.paused.is_set() or limit.stop.is_set()))
+        self.path_view.set_path(run["id"], layers, focus, suspended=suspended)
+
+    def update_task_header(self, run, index, *, graph_current=False):
         state = run.get("workflow") if run else None
         discussion = self.work_tabs.currentIndex() == 0
         show_task = run is not None
         self.task_header.setVisible(discussion and show_task)
-        self.subtask_overview.setVisible(bool(discussion and state and state.get("tasks")))
-        self.evidence_overview.setVisible(bool(discussion and run and (run["evidence"] or (state and state.get("tasks")))))
+        compact = bool(run and self.compact_path(run))
+        self.subtask_overview.setVisible(bool(discussion and not compact and state and state.get("tasks")))
+        self.evidence_overview.setVisible(bool(discussion and not compact and run and (run["evidence"] or (state and state.get("tasks")))))
         if not show_task:
             return
         state = state or {}
@@ -1166,31 +1746,87 @@ class ResearchWorkspace(QWidget):
                                "完成": (5, 100)}.get(phase, (-1, 0))
         goal = state.get("goal") or run["question"]
         mindmap = self.mindmap_for(run)
-        title = mindmap["title"] if mindmap else space_title(goal)
+        title = mindmap["title"] if mindmap else (goal if len(goal) < 60 else space_title(goal))
         self.task_title.setText(title)
         subtitle = goal if goal != title else ""
         self.task_subtitle.setText(subtitle[:160] + ("…" if len(subtitle) > 160 else ""))
         self.task_subtitle.setToolTip(escape(goal))
         self.task_subtitle.setVisible(bool(subtitle))
+        layers = execution_path(run)
+        self.task_steps.setVisible(not layers)
+        markup = self.review_markup(run, index) if layers else ""
+        self.review_info.setText(markup)
+        self.review_info.setVisible(bool(markup))
+        self.path_view.setVisible(bool(layers) and not compact)
+        self.path_detail.setVisible(bool(layers) and not compact)
+        focus = self.trace.path_focus if self.trace.path_run == run["id"] else None
+        node = next((n for layer in layers for n in layer if n["id"] == focus), None)
+        if layers:
+            if not graph_current:
+                self.update_graph(run, layers)
+            active = [n["label"] for layer in layers for n in layer if n["status"] == "执行中"]
+            if node:
+                info = " · ".join((node["agent"], node["title"], node["status"]))
+                if node.get("detail"):
+                    info += " · " + node["detail"]
+                if node.get("reused_from"):
+                    info += " · 来自 " + node["reused_from"][:8]
+            elif active:
+                info = "、".join(active) + " 执行中"
+                outstanding = {n["id"] for layer in layers for n in layer
+                               if "task" in n and n["status"] in ("待执行", "执行中")}
+                blocked = [n["label"] for layer in layers for n in layer
+                           if "task" in n and n["status"] == "待执行"
+                           and outstanding.intersection(n["depends_on"])]
+                if blocked:
+                    info += "　·　" + "、".join(blocked) + " 等待上游发现"
+            else:
+                info = f"本次运行 · {run['status']}"
+            self.path_detail.setText(info)
         self.task_steps.set_step(stage)
         self.task_percentage.setText(f"{progress}%" if stage >= 0 else "")
         self.status.setText(run["status"])
         if run["status"] == "运行中":
             self.status.setText("进行中 · " + (ResearchProgress.STAGES[stage] if 0 <= stage < 5 else phase))
+        if layers:
+            self.task_percentage.setText(f"{finished}/{len(tasks)} 项" if tasks else "")
+            if self.active and self.active[1] is run and self.active[2].paused.is_set():
+                self.status.setText("已暂停")
+            else:
+                self.status.setText(run["status"])
         self.task_trace.setText(link("查看 Trace", f"research-trace:{index}"))
         actions = []
+        if layers:
+            if run["status"] in ("已完成", "部分完成"):
+                actions.append(link("展开执行路径 ▾" if compact else "收起执行路径 ▴", f"research-fold:{index}"))
+            actions.append(f"Run {escape(run['id'][:8])}")
+            if focus and not compact:
+                actions.append(link("查看全部", f"research-path:{index}"))
+        for i, other in enumerate(self.selected()["runs"] if self.selected() else []):
+            if not in_session(self.selected(), other):
+                continue
+            if run.get("parent") == other["id"]:
+                actions.append(link("回看原运行 " + other["id"][:8], f"research-trace:{i}"))
+            elif other["status"] == "运行中" and other is not run:
+                actions.append(link("回到正在执行", f"research-trace:{i}"))
         if not self.active and run["status"] not in ("已完成", "运行中", "等待补充"):
             actions.append(link("续跑", f"research-resume:{index}"))
         if run["answer"]:
             if not tasks:
                 actions.append(link("查看回答", f"research-answer:{index}"))
 
-        self.task_actions.setText("　".join(actions))
+        self.task_actions.setWordWrap(True)
+        self.task_actions.setText(" &nbsp; ".join(actions))
         self.task_actions.setVisible(bool(actions))
         if discussion:
             self.update_subtasks(run, index)
             awaiting_evidence = run["status"] == "运行中" and phase in ("规划", "执行")
-            self.evidence_overview.set_evidence(index, run["evidence"], awaiting_evidence=awaiting_evidence)
+            task = node.get("task") if node else None
+            refs = node.get("refs") if node else None
+            if refs is None and task is not None:
+                refs = tasks[task].get("refs", [])
+            self.evidence_overview.set_evidence(index, run["evidence"], awaiting_evidence=awaiting_evidence,
+                                                refs=refs, branch=node["label"] if refs is not None else "")
 
     def update_subtasks(self, run, index):
         tasks = run.get("workflow", {}).get("tasks", [])
@@ -1198,11 +1834,17 @@ class ResearchWorkspace(QWidget):
         activity = latest if latest and latest not in ("任务规划", "执行子任务") else "正在执行子任务"
         if not any(task["status"] == "执行中" for task in tasks):
             activity = ""
+        if run.get("workflow", {}).get("path_step"):
+            activity = {key: message.partition(" · ")[0]
+                        for i, (_, message) in enumerate(run["trace"])
+                        if (key := run.get("trace_nodes", {}).get(str(i)))}
         self.subtask_overview.set_tasks(index, tasks, activity)
 
     @staticmethod
     def mindmap_for(run):
         state = run.get("workflow", {})
+        if state.get("requirements") and not state.get("publication"):
+            return None
         if state.get("mindmap"):
             return state["mindmap"]
         if state.get("diagram"):
@@ -1238,7 +1880,7 @@ class ResearchWorkspace(QWidget):
 
     def ensure_full_mindmap(self, run, *, retry=False):
         identifier = run["id"]
-        if (run.get("full_mindmap") or identifier in self.full_map_pending
+        if (not self.has_result(run) or run.get("full_mindmap") or identifier in self.full_map_pending
                 or (identifier in self.full_map_error and not retry)):
             self.render_full_mindmap()
             return
@@ -1254,6 +1896,15 @@ class ResearchWorkspace(QWidget):
             return
         self.full_map_error.pop(identifier, None)
         limit = RunLimit()
+        if run.get("policy"):
+            limit.authorized = policy_guard(self.window.library.root, run["project_id"], run["policy"])
+            budget = Allowance(run["policy"], run["workflow"].get("usage", {}))
+            if not limit.authorized() or budget.snapshot()["model_calls"] >= run["policy"]["max_model_calls"]:
+                self.full_map_error[identifier] = "权限已变化或调用额度已用完，无法追加脑图。"
+                self.render_full_mindmap()
+                return
+            limit.allowance = budget
+            limit.reserve_review = False
         self.full_map_pending[identifier] = limit
         job = MindmapJob(run, dict(config), key, limit)
         job.events.update.connect(self.finish_full_mindmap, Qt.ConnectionType.QueuedConnection)
@@ -1264,9 +1915,15 @@ class ResearchWorkspace(QWidget):
     def finish_full_mindmap(self, _kind, value):
         run, result, error = value
         identifier = run["id"]
-        self.full_map_pending.pop(identifier, None)
+        limit = self.full_map_pending.pop(identifier, None)
         if not any(run is item for space in self.spaces for item in space["runs"]):
             return
+        if hasattr(limit, "allowance"):
+            run["workflow"]["usage"] = limit.allowance.snapshot()
+            if not limit.authorized():
+                result, error = None, "研究权限已变化，已取消追加脑图。"
+            if not result:
+                self.save()
         if result:
             run["full_mindmap"] = result
             if not self.save():
@@ -1291,9 +1948,21 @@ class ResearchWorkspace(QWidget):
     @staticmethod
     def is_research(run):
         state = run.get("workflow") or {}
+        if run.get("force_research") and run.get("status") in ("失败", "已停止", "已中断", "达到时间上限", "达到调用上限"):
+            return True
         if "presentation_skill" in state:
             return state["presentation_skill"] == "research_card"
         return state.get("mode") == "research" or bool(state.get("tasks"))
+
+    @staticmethod
+    def has_report(run):
+        return ResearchWorkspace.is_research(run) and run["status"] not in ("运行中", "等待补充")
+
+    @staticmethod
+    def has_result(run):
+        state = run.get("workflow") or {}
+        return not state.get("requirements") or (
+            bool(state.get("publication")) and run["status"] in ("已完成", "部分完成"))
 
     @staticmethod
     def evidence_groups(space):
@@ -1311,9 +1980,12 @@ class ResearchWorkspace(QWidget):
                 return (0, index, index)
 
         for run_index, run in sorted(enumerate(runs), key=run_order, reverse=True):
+            if not in_session(space, run):
+                continue
             evidence = run.get("evidence") or []
             tasks = (run.get("workflow") or {}).get("tasks") or []
             claimed = set()
+            cited = {n for n in citations(run.get("answer", "")) if n <= len(evidence)}
             question = " ".join(run.get("question", "").split())
             trace = run.get("trace") or []
             started = trace[0][0] if trace and isinstance(trace[0], (list, tuple)) and trace[0] else ""
@@ -1322,7 +1994,8 @@ class ResearchWorkspace(QWidget):
             def entry(number):
                 source = evidence[number - 1]
                 kind = source.get("kind", "text")
-                title = f"E{number} · {source.get('title') or '未命名来源'}"
+                label = "已引用 · " if number in cited else ""
+                title = f"E{number} · {label}{source.get('title') or '未命名来源'}"
                 return (title, source.get("text", "")[:180], position(source),
                         f"research-content:{run_index}-{number}", kind)
 
@@ -1350,10 +2023,11 @@ class ResearchWorkspace(QWidget):
                                  "status": "", "subtask_number": None,
                                  "entries": [entry(number) for number in remaining]})
             groups.append({"key": run.get("id") or ("run", run_index),
+                           "run_index": run_index,
                            "title": f"任务 {run_index + 1} · {question[:72] or '未命名任务'}",
                            "subtitle": " · ".join(part for part in
                                                   (timestamp, f"{len(tasks)} 个子任务",
-                                                   f"{len(evidence)} 条引用") if part),
+                                                   f"{len(evidence)} 段证据", f"回答引用 {len(cited)} 段") if part),
                            "status": run.get("status", ""),
                            "task_number": run_index + 1,
                            "subtasks": subtasks})
@@ -1361,7 +2035,17 @@ class ResearchWorkspace(QWidget):
 
     def toggle_turn(self, identifier):
         self.expanded_turn = None if self.expanded_turn == identifier else identifier
+        if self.expanded_turn:
+            run = next(r for r in self.selected()["runs"] if r["id"] == identifier)
+            self.show_detail((run, None, None), self.trace, reveal=False)
         self.render_discussion(self.selected())
+        if self.expanded_turn:
+            self.path_scroll.start(0)
+
+    def reveal_task(self):
+        self.discussion_space.stop_following()
+        if self.task_header.isVisible():
+            self.discussion_space.ensureWidgetVisible(self.task_header, 0, 12)
 
     def load_next_discussion_turn(self):
         if self.work_tabs.currentIndex() == 0:
@@ -1373,8 +2057,10 @@ class ResearchWorkspace(QWidget):
         position_before_render = scroll.value()
         runs = space["runs"] if space else []
         expanded_row = None
-        identifiers = {run["id"] for run in runs}
+        visible = [(i, run) for i, run in enumerate(runs) if in_session(space, run)]
+        identifiers = {run["id"] for _, run in visible}
         for identifier in self.turn_rows.keys() - identifiers:
+            self.discussion_space.stop_following()
             row, *_ = self.turn_rows.pop(identifier)
             if self.turn_details.parent() is row:
                 row.layout().removeWidget(self.turn_details)
@@ -1382,9 +2068,9 @@ class ResearchWorkspace(QWidget):
             self.turn_layout.removeWidget(row)
             row.hide()
             row.deleteLater()
-        if len(runs) > self.discussion_limit and not self.discussion_loader.isActive():
+        if len(visible) > self.discussion_limit and not self.discussion_loader.isActive():
             self.discussion_loader.start()
-        for index, run in enumerate(runs[:self.discussion_limit]):
+        for order, (index, run) in enumerate(visible[:self.discussion_limit]):
             identifier = run["id"]
             if identifier not in self.turn_rows:
                 row = QWidget()
@@ -1398,14 +2084,16 @@ class ResearchWorkspace(QWidget):
                 question.setIndent(0)
                 question.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse |
                                                  Qt.TextInteractionFlag.TextSelectableByKeyboard)
-                layout.addWidget(question, 0, Qt.AlignmentFlag.AlignRight)
+                question_line = QHBoxLayout()
+                question_line.setSpacing(12)
+                question_line.addStretch()
+                question_line.addWidget(question)
+                user_avatar = DiscussionAvatar(user=True)
+                question_line.addWidget(user_avatar, 0, Qt.AlignmentFlag.AlignTop)
+                layout.addLayout(question_line)
                 agent = QHBoxLayout()
                 agent.setSpacing(12)
                 avatar = DiscussionAvatar()
-                avatar.setObjectName("ResearchAgentAvatar")
-                avatar.refresh_avatar()
-                avatar.setAlignment(Qt.AlignmentFlag.AlignCenter)
-                avatar.setFixedSize(34, 34)
                 agent.addWidget(avatar, 0, Qt.AlignmentFlag.AlignTop)
                 card = QFrame()
                 content = QVBoxLayout(card)
@@ -1418,8 +2106,11 @@ class ResearchWorkspace(QWidget):
                 reply.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
                 reply.linkActivated.connect(lambda target: self.open_detail(QUrl(target)))
                 content.addWidget(reply)
+                card.clarification = None
                 card.semantic_layout = QVBoxLayout()
                 content.addLayout(card.semantic_layout)
+                card.figure_layout = QVBoxLayout()
+                content.addLayout(card.figure_layout)
                 full_answer = button("查看完整回答", lambda checked=False, i=index:
                                      self.open_detail(QUrl(f"research-answer:{i}")))
                 content.addWidget(full_answer, 0, Qt.AlignmentFlag.AlignLeft)
@@ -1432,8 +2123,8 @@ class ResearchWorkspace(QWidget):
                 actions.addWidget(trace)
                 actions.addStretch()
                 content.addLayout(actions)
-                self.turn_layout.insertWidget(index, row)
-                for widget in (row, question, reply, toggle, trace, card, avatar):
+                self.turn_layout.insertWidget(order, row)
+                for widget in (row, question, reply, toggle, trace, card, avatar, user_avatar):
                     widget.installEventFilter(self.discussion_space)
                 self.turn_rows[identifier] = row, reply, toggle, trace, card
             row, reply, toggle, trace, card = self.turn_rows[identifier]
@@ -1448,6 +2139,12 @@ class ResearchWorkspace(QWidget):
             trace.setVisible(research)
             reply.show()
             card.full_answer.hide()
+            ask = (run.get("workflow") or {}).get("ask_user")
+            pending = ask and not research and run["status"] == "等待补充" and index == visible[-1][0]
+            if card.clarification and not pending:
+                card.clarification.hide()
+                card.clarification.deleteLater()
+                card.clarification = None
             if research:
                 reply.answer_snapshot = None
                 toggle.setText("收起研究卡片 ▴" if expanded else "展开研究卡片 ▾")
@@ -1460,11 +2157,50 @@ class ResearchWorkspace(QWidget):
                 summary = "、".join(topic[:18] for topic in topics[:3])
                 preview = f"研究要点：{plain(summary)}。 " if summary else ""
                 status = run["status"]
+                if status in ("失败", "未发布", "达到调用上限") and run.get("answer"):
+                    preview = plain(run["answer"][:240]) + " "
                 status_suffix = f" · {escape(status)}" if status != "已完成" else ""
+                if not expanded and state.get("quality"):
+                    status_suffix += " · " + escape(quality_text(state))
                 streamed = run.get("stream_answer", "")
-                reply.setText(f"<b>{plain(title)}</b>{status_suffix}"
+                side = "".join(
+                    f"<p><b>{plain(m['question'])}</b>　·　计划 v{m['version']} "
+                    + ("· 临时答复" if m["action"] == "question" else "")
+                    + f"<br>{plain(m.get('reply', '已收到，正在核对…'))}</p>"
+                    for m in run.get("interactions", []))
+                report = link("查看研究报告 ›", f"research-report:{index}") if self.has_report(run) else ""
+                reply.setText(f"<b>{plain(title)}</b>{status_suffix}" + ("　" + report if report else "")
                               + (f"<p>{preview}展开卡片查看详细内容。</p>" if not expanded else "")
-                              + (markdown_html(streamed, {}, {}, renderer=None) if streamed else ""))
+                              + (markdown_html(streamed, {}, {}, renderer=None) if streamed else "") + side)
+            elif run["status"] == "失败":
+                connection = any("ConnectError" in event for _, event in run.get("trace", []))
+                reason = run.get("answer") or ("连接模型服务失败，请检查网络、DNS、代理和 API 地址。"
+                                               if connection else "本轮请求失败，请查看执行追踪。")
+                actions = link("查看 Trace", f"research-trace:{index}")
+                if not self.active:
+                    actions += "　" + link("重试", f"research-resume:{index}")
+                reply.setText(plain(reason) + f"<p>{actions}</p>")
+            elif ask:
+                options = ask.get("options", [])
+                message = plain(ask["question"])
+                if pending:
+                    if card.clarification is None:
+                        choices = ClarificationList(options)
+                        key = (space.get("id"), space.get("session_id", "default"), identifier)
+                        selected, text = self.drafts.pop(key, (None, ""))
+                        if selected is not None and selected < len(options):
+                            choices.select(selected, True, focus=False)
+                        choices.entry.setText(text)
+                        choices.submitted.connect(lambda text, ident=identifier: self.submit_clarification(ident, text))
+                        card.layout().insertWidget(1, choices)
+                        card.clarification = choices
+                    card.clarification.setEnabled(not self.active)
+                elif options:
+                    message += "<br>" + "<br>".join(f"{i}. {plain(option)}" for i, option in enumerate(options, 1))
+                reply.setText(message)
+            elif (run.get("workflow") or {}).get("mode") == "catalog":
+                # File titles are literal text, even when they contain Markdown or citation syntax.
+                reply.setText(plain(run["answer"] or "正在读取目录…"))
             else:
                 answer = run.get("stream_answer") or run["answer"] or ("正在处理…" if run["status"] == "运行中" else run["status"])
                 completed = run["status"] == "已完成"
@@ -1478,10 +2214,14 @@ class ResearchWorkspace(QWidget):
                         lambda match: self.citation_html(index, int(match[1]), match[0]), markup)
                     reply.setText(markup)
                     reply.answer_snapshot = snapshot
-                    card.has_answer_cards = bool(sections or semantic)
+                    # Markdown and section cards render the whole answer. A saved
+                    # layout may cover only a preview of the original response.
+                    card.answer_is_partial = semantic and self.layout_omits_text(answer, run["answer_layout"]["blocks"])
                     card.has_semantic_layout = bool(semantic)
                 reply.setVisible(not card.has_semantic_layout)
-                card.full_answer.setVisible(card.has_answer_cards)
+                card.full_answer.setVisible(card.answer_is_partial)
+            from .tool_output import show_figures
+            show_figures(card, run.get("evidence", ()) if run["status"] == "已完成" else ())
             if expanded:
                 expanded_row = row
                 if self.turn_details.parent() is not row:
@@ -1492,7 +2232,19 @@ class ResearchWorkspace(QWidget):
         if expanded_row is None:
             self.turn_details.hide()
         self.turn_layout.activate()
-        scroll.setValue(position_before_render)
+        if self.discussion_space.anchor:
+            self.discussion_space.schedule_reveal()
+        else:
+            scroll.setValue(position_before_render)
+
+    @staticmethod
+    def layout_omits_text(answer, blocks):
+        # Layout generation normalizes headings and can regroup paragraphs.
+        expected = layout_blocks(answer, force=True)
+        if blocks == expected:
+            return False
+        shown = "".join("".join(blocks).split())
+        return shown not in ("".join(answer.split()), "".join("".join(expected).split()))
 
     def render_answer_layout(self, card, payload, index, *, scroll_area=None):
         scroll_area = scroll_area or self.discussion_space
@@ -1514,6 +2266,7 @@ class ResearchWorkspace(QWidget):
         def render_text(markdown, *, rich_component=False):
             if rich_component or "```mermaid" in markdown:
                 browser = ResearchReportBrowser()
+                browser.viewport().installEventFilter(scroll_area)
                 browser.setOpenLinks(False)
                 browser.anchorClicked.connect(self.open_detail)
                 browser.set_markdown(CITATION.sub(
@@ -1635,16 +2388,14 @@ class ResearchWorkspace(QWidget):
 
     def render_turn_details(self, run, index):
         mindmap = self.mindmap_for(run) if run else None
-        self.discussion_mindmap_card.setVisible(bool(mindmap))
+        self.discussion_mindmap_card.setVisible(bool(mindmap) and not self.compact_path(run))
         self.discussion_mindmap.set_mindmap(mindmap)
-        self.full_map_button.setEnabled(bool(run and run.get("answer")))
+        self.full_map_button.setEnabled(bool(run and self.has_result(run) and run.get("answer")))
         show_summary = bool(run and run["status"] not in ("运行中", "等待补充"))
         self.discussion_summary_card.setVisible(show_summary)
         if show_summary:
             status = run["status"]
             answer = run["answer"]
-            actions = ""
-            state = run.get("workflow", {})
             if status in ("已完成", "部分完成") and answer:
                 sentences = []
                 for line in answer.splitlines():
@@ -1655,8 +2406,8 @@ class ResearchWorkspace(QWidget):
                         break
                 summary = " ".join(sentences) or answer
                 summary = re.sub(r"[*_`]+", "", summary)
-                if state.get("phase") == "完成":
-                    actions = link("查看最终结论 ›", f"research-conclusion:{index}")
+            elif status in ("未发布", "达到调用上限", "失败") and answer:
+                summary = answer
             else:
                 fallback = {"已停止": "研究运行已手动停止。", "达到时间上限": "研究未能在运行时间上限内完成。",
                             "已中断": "应用退出时研究尚未完成。"}
@@ -1664,83 +2415,143 @@ class ResearchWorkspace(QWidget):
                                 if message != status and any(word in message for word in ("失败", "超时", "未完成"))),
                                fallback.get(status, "研究未生成可用结论，可查看执行追踪了解失败阶段。"))
             excerpt = summary[:180].strip() + ("…" if len(summary) > 180 else "")
-            self.discussion_summary_card.findChild(QLabel, "PanelTitle").setText("最终结论" if actions else "任务总结")
+            report = self.has_report(run)
+            self.discussion_summary_card.findChild(QLabel, "PanelTitle").setText("研究报告" if report else "任务总结")
+            actions = link("查看研究报告 ›", f"research-report:{index}") if report else ""
             self.discussion_summary.setText(
                 f"<p><b>{escape(status)}</b></p><p>{plain(excerpt)}</p>" +
                 (f"<p>{actions}</p>" if actions else ""))
 
     def render_chat(self, *, retry_map=False):
         space = self.selected()
-        blocks = []
         tab = self.work_tabs.currentIndex()
         full_map = tab == 2
+        if tab != 0:
+            self.discussion_space.stop_following()
         if full_map:
             self.full_map_run = next((run for run in reversed(space["runs"])
-                                      if self.is_research(run) and (run.get("answer") or run.get("full_mindmap"))
+                                      if in_session(space, run) and self.is_research(run) and self.has_result(run) and (run.get("answer") or run.get("full_mindmap"))
                                       and run["id"] == self.map_turn), None) if space else None
         self.full_map_panel.setVisible(full_map and self.full_map_run is not None)
         self.map_history.setVisible(full_map and self.full_map_run is None)
-        self.conclusion_history.setVisible(tab == 3 and self.conclusion_turn is None)
+        self.report_history.setVisible(tab == 3 and self.report_turn is None)
         self.chat.setVisible(tab == 4)
         self.evidence_matrix.setVisible(tab == 1)
-        self.conclusion_panel.setVisible(tab == 3 and self.conclusion_turn is not None)
+        self.report_panel.setVisible(tab == 3 and self.report_turn is not None)
         self.discussion_space.setVisible(tab == 0)
         if full_map:
             if self.full_map_run is not None:
                 self.ensure_full_mindmap(self.full_map_run, retry=retry_map)
             else:
                 self.map_history.set_runs(space["runs"] if space else [],
-                                          lambda run: self.is_research(run) and bool(
+                                          lambda run: in_session(space, run) and self.is_research(run) and self.has_result(run) and bool(
                                               run.get("full_mindmap") or run.get("answer")))
             return
         if tab == 0:
             self.render_discussion(space)
             return
         if tab == 1:
-            self.evidence_matrix.set_groups(self.evidence_groups(space))
+            self.render_evidence_matrix(space)
             return
         if tab == 4:
-            self.chat.set_runs(space["runs"] if space else [])
+            self.chat.set_runs(space["runs"] if space else [], lambda run: in_session(space, run))
             return
-        if self.conclusion_turn is None:
-            self.conclusion_history.set_runs(space["runs"] if space else [],
-                                              lambda run: self.is_research(run) and bool(run["answer"])
-                                              and run.get("workflow", {}).get("phase") == "完成")
+        if self.report_turn is None:
+            self.report_history.set_runs(space["runs"] if space else [],
+                                              lambda run: in_session(space, run) and self.has_report(run))
             return
         for index, run in enumerate(space["runs"] if space else []):
-            state = run.get("workflow", {})
-            if tab == 3:
-                if (self.is_research(run) and state.get("phase") == "完成" and run["answer"]
-                        and (self.conclusion_turn is None or run["id"] == self.conclusion_turn)):
-                    snapshot = (run["id"], index, current_theme(), run.get("answer_layout"))
-                    if snapshot != self.conclusion_layout_snapshot:
-                        self.conclusion_layout_snapshot = snapshot
-                        self.has_conclusion_layout = self.render_answer_layout(
-                            self.conclusion_cards, run.get("answer_layout"), index,
-                            scroll_area=self.conclusion_cards)
-                        if self.has_conclusion_layout:
-                            original = button("查看完整结论", lambda checked=False, i=index:
-                                              self.open_detail(QUrl(f"research-answer:{i}")))
-                            self.conclusion_cards.semantic_layout.addWidget(original, 0, Qt.AlignmentFlag.AlignLeft)
-                    self.conclusion_cards.setVisible(self.has_conclusion_layout)
-                    self.conclusions.setVisible(not self.has_conclusion_layout)
-                    if self.has_conclusion_layout:
-                        return
-                    key = (run["id"], index)
-                    cached = self.conclusion_cache.get(key)
-                    if not cached or cached[0] != run["answer"]:
-                        answer = CITATION.sub(
-                            lambda match: self.citation_markdown(index, int(match[1]), match[0]), run["answer"])
-                        answer = conclusion_markdown(answer)
-                        self.conclusion_cache[key] = (run["answer"], answer)
-                    else:
-                        answer = cached[1]
-                    actions = link("查看引用", f"research-content:{index}")
-                    blocks.append(("最终结论", answer, True, run["status"], actions, True))
+            if run["id"] == self.report_turn and in_session(space, run) and self.has_report(run):
+                self.render_outcome(run, index)
+                return
+        self.reset_turn_tab(3)
+
+    def report_action(self, scheme):
+        space = self.selected()
+        for index, run in enumerate(space["runs"] if space else []):
+            if run["id"] == self.report_turn:
+                self.open_detail(QUrl(f"{scheme}:{index}"))
+                return
+
+    def note_html(self, index, text):
+        return CITATION.sub(lambda m: self.citation_html(index, int(m[1]), m[0]), plain(text))
+
+    def render_evidence_matrix(self, space):
+        groups = self.evidence_groups(space)
+        for group in groups:
+            index = group["run_index"]
+            run = space["runs"][index]
+            if not self.has_report(run):
                 continue
-        self.conclusion_cards.hide()
-        self.conclusions.show()
-        self.conclusions.show_cards(blocks, "暂无最终结论。研究总结完成后将在这里显示。")
+            state = run.get("workflow") or {}
+            goals = state.get("requirements", [])
+            group["review"] = [(s["title"], self.note_html(index, s["text"]))
+                               for s in outcome_sections(run) if s["area"] == "evidence"]
+            if goals:
+                met = sum(g.get("status") == "已满足" for g in goals)
+                group["review_summary"] = f"{met}/{len(goals)} 项验收目标已满足"
+        self.evidence_matrix.set_groups(groups)
+
+    def reveal_questions(self):
+        page = self.report_scroll.widget()
+        if not page or not page.questions.toggle.isChecked():
+            return
+        # Reveal the first open question without skipping the heading on long lists.
+        bar = self.report_scroll.verticalScrollBar()
+        top = page.questions.y()
+        bottom = top + page.questions.height() + 10
+        offset = min(top - 10, bottom - self.report_scroll.viewport().height())
+        if offset > bar.value():
+            bar.setValue(offset)
+
+    def render_outcome(self, run, index):
+        state = run.get("workflow") or {}
+        snapshot = (run["id"], index, current_theme(), run["status"], run.get("answer"),
+                    run.get("answer_layout"), state.get("publication"))
+        if self.report_snapshot == snapshot:
+            return
+        sections = outcome_sections(run)
+        question_count = sum(s["area"] == "questions" for s in sections)
+        status = run["status"]
+        if state.get("publication"):
+            status = quality_text(state) or status
+        elif status in ("已完成", "部分完成") and not state.get("requirements"):
+            status += " · 历史回答，未记录独立审查"
+        page = ReportPage(run["question"], status, question_count, self.open_detail)
+        self.report_scroll.stop_following()
+        self.report_scroll.setWidget(page)
+        page.questions.toggle.toggled.connect(self.report_scroll.stop_following)
+        page.questions.toggle.toggled.connect(
+            lambda opened: opened and QTimer.singleShot(0, page, self.reveal_questions))
+        for n, section in enumerate(sections):
+            area, text = section["area"], section["text"]
+            if area in ("header", "evidence"):
+                continue
+            if area == "answer":
+                layout = run.get("answer_layout")
+                # A cached layout from an earlier draft may contain withheld blocks.
+                if (isinstance(layout, dict) and run["status"] == "部分完成"
+                        and layout.get("blocks") != layout_blocks(text, force=True)):
+                    layout = None
+                if not self.render_answer_layout(page, layout, index, scroll_area=self.report_scroll):
+                    page.add_markdown(CITATION.sub(
+                        lambda m: self.citation_markdown(index, int(m[1]), m[0]), text), self.report_scroll)
+                continue
+            markup = self.note_html(index, text)
+            if area == "questions":
+                target = page.questions.items
+                markup += "<p>" + link("继续追问 ›", f"research-followup:{index}-{n}") + "</p>"
+            else:
+                target = page.semantic_layout
+                if area == "status":
+                    reason = sections[0]["summary"]
+                    if reason:
+                        markup += "<p>" + plain(reason) + "</p>"
+            target.addWidget(report_note(section["title"], markup, self.open_detail))
+        if not question_count:
+            page.questions.items.addWidget(report_note("", "本轮没有记录待核查的问题。", self.open_detail))
+        self.report_scroll.verticalScrollBar().setValue(0)
+        self.report_snapshot = snapshot
 
     def citation_href(self, index, number):
         return f"research-content:{index}-{number}"
@@ -1767,9 +2578,9 @@ class ResearchWorkspace(QWidget):
 
     def open_detail(self, url):
         scheme = url.scheme()
-        if scheme not in ("research-content", "research-trace", "research-export",
+        if scheme not in ("research-fold", "research-claims", "research-path", "research-content", "research-trace", "research-export",
                           "research-resume", "research-subtask", "research-conclusion", "research-answer", "research-map",
-                          "research-web"):
+                          "research-web", "research-report", "research-followup"):
             return
         index, _, reference = url.path().partition("-")
         space = self.selected()
@@ -1777,6 +2588,34 @@ class ResearchWorkspace(QWidget):
             return
         index = int(index)
         run = space["runs"][index]
+        if not in_session(space, run):
+            return
+        if scheme in ("research-report", "research-conclusion", "research-followup"):
+            if not self.has_report(run):
+                return
+            if scheme != "research-followup":
+                self.report_turn = run["id"]
+                self.report_snapshot = None
+                self.work_tabs.setCurrentIndex(3)
+                self.render_chat()
+            elif reference.isdigit():
+                sections = outcome_sections(run)
+                if int(reference) < len(sections) and sections[int(reference)]["question"]:
+                    question = sections[int(reference)]["question"]
+                    self.work_tabs.setCurrentIndex(0)
+                    cursor = self.composer.textCursor()
+                    cursor.movePosition(cursor.MoveOperation.End)
+                    cursor.insertText(("\n" if self.composer.toPlainText() else "") +
+                                      f"关于「{run['question']}」的研究报告，{question}")
+                    self.composer.setTextCursor(cursor)
+                    self.composer.setFocus()
+            return
+        if scheme in ("research-fold", "research-claims"):
+            opened = self.open_paths if scheme == "research-fold" else self.open_claims
+            opened.symmetric_difference_update([run["id"]])
+            self.render_discussion(space)
+            self.path_scroll.start(0)
+            return
         if scheme == "research-web":
             evidence = run.get("evidence", [])
             number = int(reference) if reference.isdigit() else 0
@@ -1785,13 +2624,28 @@ class ResearchWorkspace(QWidget):
                 if target.scheme() in ("http", "https") and target.host():
                     QDesktopServices.openUrl(target)
             return
+        if scheme in ("research-trace", "research-path"):
+            if self.is_research(run):
+                self.expanded_turn = run["id"]
+                self.discussion_limit = max(self.discussion_limit, index+1)
+                self.work_tabs.setCurrentIndex(0)
+            self.open_paths.add(run["id"])
+            if scheme == "research-path":
+                self.trace.manual = False
+                self.trace.path_focus = None
+            previous_key = self.trace.path_focus
+            previous_id = self.detail_run[0].get("parent") if self.detail_run else None
+            self.show_detail((run, None, None), self.trace)
+            if previous_id == run["id"] and any(n["id"] == previous_key for layer in execution_path(run) for n in layer):
+                self.trace.select_node(previous_key)
+                self.render_trace(run)
+            if self.is_research(run):
+                self.render_discussion(space)
+                self.path_scroll.start(0)
+            return
         if scheme == "research-map":
             self.map_turn = run["id"]
             self.work_tabs.setCurrentIndex(2)
-            self.render_chat()
-        elif scheme == "research-conclusion":
-            self.conclusion_turn = run["id"]
-            self.work_tabs.setCurrentIndex(3)
             self.render_chat()
         elif scheme == "research-export":
             self.export_report(run)
@@ -1804,10 +2658,11 @@ class ResearchWorkspace(QWidget):
         elif scheme == "research-answer":
             self.show_detail((run, None, "answer"), self.content)
         else:
-            pane = self.trace if scheme == "research-trace" else self.content
-            self.show_detail((run, int(reference) if reference.isdigit() else None, None), pane)
+            self.show_detail((run, int(reference) if reference.isdigit() else None, None), self.content)
 
-    def show_detail(self, selection, pane):
+    def show_detail(self, selection, pane, *, reveal=True):
+        if reveal:
+            self.sidebar_toggle.setChecked(False)
         self.previewed_source_id = None
         if self.detail_run != selection:
             self.subtask_cache = None
@@ -1823,6 +2678,39 @@ class ResearchWorkspace(QWidget):
         if self.detail_run and self.detail_slot.currentWidget() is self.detail:
             self.render_detail()
 
+    def switch_trace_mode(self):
+        if self.detail_run:
+            self.render_trace(self.detail_run[0])
+            if self.trace.path_focus:
+                self.trace.jump.start(0)
+
+    def select_graph_node(self, key):
+        run = next((r for r in self.selected()["runs"] if r["id"] == self.expanded_turn), None)
+        if run:
+            self.show_detail((run, None, None), self.trace)
+            self.select_trace_node(key, toggle=False)
+
+    def select_trace_node(self, key, *, toggle=True):
+        if not self.detail_run:
+            return
+        run = self.detail_run[0]
+        self.open_paths.add(run["id"])
+        self.trace.select_node(key, toggle=toggle)
+        self.render_trace(run)
+        self.expanded_turn = run["id"]
+        self.discussion_limit = max(self.discussion_limit, self.selected()["runs"].index(run)+1)
+        self.work_tabs.setCurrentIndex(0)
+        self.render_discussion(self.selected())
+        if toggle:
+            self.reveal_graph_node(key)
+
+    def reveal_graph_node(self, key):
+        self.discussion_space.stop_following()
+        node = self.graph.buttons.get(self.graph.aliases.get(key, key))
+        if node:
+            self.path_view.ensureWidgetVisible(node, 12, 0)
+            self.discussion_space.ensureWidgetVisible(self.path_view, 0, 12)
+
     def toggle_trace(self, index):
         if not self.detail_run:
             return
@@ -1832,11 +2720,23 @@ class ResearchWorkspace(QWidget):
             self.expanded_trace.remove(key)
         else:
             self.expanded_trace.add(key)
-        self.trace.pause_following()
-        self.render_trace(run)
+        if index < len(self.trace.rows):
+            self.trace.pin(self.trace.rows[index], index)
+        else:
+            self.trace.pause_following()
+        node = run.get("trace_nodes", {}).get(str(index))
+        if node and execution_path(run):
+            self.select_trace_node(node, toggle=False)
+            self.trace.jump.stop()
+        else:
+            self.render_trace(run)
 
     def render_trace(self, run):
         events = []
+        layers = execution_path(run)
+        owners = run.get("trace_nodes", {})
+        nodes = {node["id"]: node for layer in layers for node in layer}
+        latest = {key: i for i in range(len(run["trace"])) if (key := owners.get(str(i)))}
         last = len(run["trace"]) - 1
         usage_by_event = run.get("trace_usage", {})
         totals = {}
@@ -1846,6 +2746,9 @@ class ResearchWorkspace(QWidget):
         for index, (timestamp, message) in enumerate(run["trace"]):
             stage, _, details = message.partition(" · ")
             active = run["status"] == "运行中" and index == last
+            node = nodes.get(owners.get(str(index)))
+            if node:
+                active = node["status"] == "执行中" and latest[node["id"]] == index
             terminal = index == last and not active and run["status"] != "已完成"
             pieces = details.split(" · ") if details else []
             elapsed = ""
@@ -1867,11 +2770,14 @@ class ResearchWorkspace(QWidget):
             details = " · ".join(pieces)
             expanded = (run["id"], index) in self.expanded_trace
             usage = usage_by_event.get(str(index), {})
-            if index == last and stage in ("已完成", "部分完成"):
+            if index == last and stage in ("已完成", "部分完成", "失败", "未发布", "达到调用上限", "已停止", "达到时间上限"):
                 usage = totals
+            if node and self.trace.by_time.isChecked():
+                stage = node["label"] + " · " + stage
             events.append((stage, timestamp[11:], elapsed, details, expanded, symbol, usage, str(index) in run.get("trace_models", {}), active, terminal))
         self.trace.show_events(f"Run {run['id'][:8]}", run["status"], events,
-                               run["trace"][0][0] if events else "", run["trace"][-1][0] if events else "")
+                               run["trace"][0][0] if events else "", run["trace"][-1][0] if events else "",
+                               layers=layers, owners=owners, run_id=run["id"], totals=totals)
 
     def open_model_call(self, index):
         if not self.detail_run:
@@ -1891,9 +2797,12 @@ class ResearchWorkspace(QWidget):
         pane = QPlainTextEdit()
         pane.setReadOnly(True)
         pane.setProperty("traceModel", identifier)
+        output = call.get("response") or "未收到模型输出"
+        error = "\n\n调用异常\n" + call["error"] if call.get("error") else ""
         pane.setPlainText(
-            f"输入 Token：{usage.get('prompt_tokens', '—')}    输出 Token：{usage.get('completion_tokens', '—')}"
-            f"\n\n请求 Prompt\n{prompt}\n\n模型返回\n{call['response']}")
+            f"模型 {call.get('model', '')}\n"
+            f"输入 Token：{usage.get('prompt_tokens', '未返回')}    输出 Token：{usage.get('completion_tokens', '未返回')}"
+            f"\n\n请求 Prompt\n{prompt}\n\n模型返回\n{output}{error}")
         self.tabs.addTab(pane, menu_symbol_icon("document"), f"模型调用 {index + 1}")
         self.select_detail_tab(pane)
 
@@ -1905,8 +2814,7 @@ class ResearchWorkspace(QWidget):
             self, "导出 Trace", f"trace-{run['id'][:8]}.json", "JSON (*.json)")
         if not path:
             return
-        payload = {"run_id": run["id"], "status": run["status"], "question": run["question"],
-                   "events": [{"timestamp": stamp, "message": message} for stamp, message in run["trace"]]}
+        payload = trace_payload(run)
         try:
             Path(path).write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         except OSError as exc:
@@ -1936,7 +2844,9 @@ class ResearchWorkspace(QWidget):
             if reference is not None and index != reference:
                 continue
             action = ""
-            if source["kind"] == "academic":
+            if source.get("mcp") and not source.get("pdf_urls"):
+                action = link("打开来源", f"research-browser:{index}")
+            elif source["kind"] == "academic":
                 actions = [link("在浏览器中打开", f"research-browser:{index}")]
                 if self.download_path(source, existing=True).is_file():
                     actions.extend((link("预览", f"research-preview:{index}"),
@@ -1949,7 +2859,10 @@ class ResearchWorkspace(QWidget):
             elif source["kind"] == "paper":
                 action = "　　".join((link("预览", f"research-pdf:{index}"),
                                      link("在阅读列表打开", f"research-paper-reader:{index}")))
-            entries.append((f"E{index} · {source['title']}", f"<p>{plain(source['text'])}</p>",
+            excerpt = f"<p>{plain(source['text'])}</p>"
+            if source.get("calculated"):
+                excerpt += "<p><b>本地工具结果（非原文）</b></p><p>" + plain(source["calculated"]) + "</p>"
+            entries.append((f"E{index} · {source['title']}", excerpt,
                             False, position(source), action, reference is not None))
         self.content.show_cards(entries, "暂无可定位证据。")
 
@@ -2037,6 +2950,7 @@ class ResearchWorkspace(QWidget):
         self.window.pool.start(job)
 
     def open_inline_pdf(self, source, *, local=False):
+        self.sidebar_toggle.setChecked(False)
         self.clear_pdf()
         self.pdf_download_only = False
         self.pdf_status.setText("正在加载 PDF…")
@@ -2132,7 +3046,7 @@ class ResearchWorkspace(QWidget):
 
     def export_report(self, run):
         space = self.selected()
-        if not space:
+        if not space or not in_session(space, run) or not self.has_report(run):
             return
         path, _ = QFileDialog.getSaveFileName(self, "导出研究报告", "research.md", "Markdown (*.md)")
         if not path:
@@ -2140,8 +3054,30 @@ class ResearchWorkspace(QWidget):
         sections = [f"# {space['name']}"]
         sections.append(f"## {run['question']}\n\n{run['status']}")
         state = run.get("workflow", {})
-        for task in state.get("tasks", []):
-            sections.append(f"### {task['title']}\n\n{task['question']}\n\n{task['answer']}")
+        publication = state.get("publication")
+        if publication:
+            checks = ["### 目标核验", "全部通过" if publication["verdict"] == "PASS" else "限定交付"]
+            for goal in state["requirements"]:
+                refs = "".join(f"【E{n}】" for n in goal["refs"])
+                checks.append(f"- {goal['text']} · {goal['status']} {refs}")
+            sections.append("\n".join(checks))
+        elif state.get("quality") and not state.get("requirements"):
+            checks = ["### 主张核验", quality_text(state)]
+            for claim in state.get("claims", []):
+                refs = "".join(f"【E{n}】" for n in claim["refs"])
+                checks.append(f"- {chr(64+claim['task'])} · {claim['support']} · {claim['claim']} {refs}")
+            if state.get("gap"):
+                checks.append("待核验　" + state["gap"])
+            sections.append("\n".join(checks))
+        if state.get("requirements") or run["status"] not in ("已完成", "部分完成"):
+            for section in outcome_sections(run)[1:]:
+                if publication and section["title"] == "验收条件":
+                    continue
+                sections.append(f"### {section['title']}\n\n{section['text']}")
+                if section["question"]:
+                    sections.append("建议追问 · " + section["question"])
+        elif run.get("answer"):
+            sections.append(f"### 回答\n\n{run['answer']}")
         mindmap = self.mindmap_for(run)
         if mindmap:
             outline = ["### 研究思维脑图", mindmap["title"]]
@@ -2149,18 +3085,21 @@ class ResearchWorkspace(QWidget):
                 outline.append(f"- {branch['label']}")
                 outline.extend(f"  - {point}" for point in branch["points"])
             sections.append("\n".join(outline))
-        sections.append(f"### 回答\n\n{run['answer']}")
-        if "draft" in run:
-            sections.append(f"### 结论草稿\n\n{run['draft']}")
+        if run["status"] not in ("已完成", "部分完成"):
+            sections.append(f"### 运行说明\n\n{state.get('withheld') or run.get('answer') or run['status']}")
         sections.append("### 证据")
         for index, source in enumerate(run["evidence"], 1):
+            if publication and index not in publication["cited"]:
+                continue
             if source["kind"] in ("academic", "web"):
                 position = f"{source.get('level', '题录')} · {source['url']}"
             elif source["kind"] == "paper":
                 position = f"PDF 第 {source['page'] + 1} 页"
             else:
-                position = f"第 {source['line']} 行"
+                position = "题名" if source.get("level") == "题名" else f"第 {source['line']} 行"
             sections.append(f"- 【E{index}】{source['title']} · {position}\n\n{source['text']}")
+            if source.get("calculated"):
+                sections.append("本地工具结果（非原文）\n\n" + source["calculated"])
         try:
             Path(path).write_text("\n\n".join(sections) + "\n", encoding="utf-8")
         except OSError as exc:

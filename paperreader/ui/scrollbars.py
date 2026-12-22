@@ -18,6 +18,7 @@ class HoverScrollbars(QObject):
         self.timer.start()
 
     def register(self, area):
+        if area.property("keepScrollbarsVisible"): return
         if area in self.areas: return
         self.areas.add(area)
         for bar in (area.verticalScrollBar(), area.horizontalScrollBar()):

@@ -584,7 +584,13 @@ class FollowupColumnTests(WindowTestCase):
         self.window.chat.anchorClicked.emit(QUrl(href))
         self.assertEqual(self.window.view.citation_page, 1)
         self.assertEqual(self.window.view.pages[1].citation_rects, saved["citations"]["E1"]["rects"])
-        self.assertGreater(self.window.view.verticalScrollBar().value(), self.window.view.offsets[1])
+        # The last page may fit only with the scrollbar clamped to its maximum.
+        view = self.window.view
+        rect = saved['citations']['E1']['rects'][0]
+        top = view.offsets[1] + rect[1] * view.scale - view.verticalScrollBar().value()
+        bottom = view.offsets[1] + rect[3] * view.scale - view.verticalScrollBar().value()
+        self.assertGreater(bottom, 0)
+        self.assertLess(top, view.viewport().height())
         self.assertEqual(self.window.paper["marks"], [])
 
     def test_question_markers_overflow_and_navigation(self):
@@ -684,7 +690,8 @@ class FollowupColumnTests(WindowTestCase):
     def test_shared_composer_routes_analysis_and_followup(self):
         routes = [
             ('简要分析这篇文章', '{"intent":"quick","target":"analysis"}', 'quick'),
-            ('完整分析这篇文章', '{"intent":"deep","target":"analysis"}', 'deep'),
+            ('完整分析这篇文章', '{"intent":"full","target":"analysis"}', 'full'),
+            ('逐段分析全文', '{"intent":"deep","target":"analysis"}', 'deep'),
             ('解释术语', '{"intent":"followup","target":"auto"}', 'followup'),
         ]
         for question, response, expected in routes:
@@ -698,7 +705,8 @@ class FollowupColumnTests(WindowTestCase):
                     ask.assert_called_once()
                     analyze.assert_not_called()
                 else:
-                    analyze.assert_called_once_with(mode=expected, paper=self.window.paper)
+                    analyze.assert_called_once_with(mode=expected, paper=self.window.paper,
+                                                    instruction=question, previous_report='')
                     ask.assert_not_called()
                 self.assertEqual(self.window.send_button.text(), '发送 ↑')
         self.assertEqual(self.errors, [])

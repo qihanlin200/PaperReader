@@ -8,8 +8,9 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from PySide6.QtCore import QPoint
-from PySide6.QtWidgets import QApplication, QLabel
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QFileDialog, QLabel, QPushButton
 
 from paperreader.research_agent import domain_registry
 from paperreader.services.library import Library
@@ -56,9 +57,71 @@ class SkillLibraryLayoutTests(unittest.TestCase):
         self.assertGreaterEqual(self.widget.workflow.height(), 120)
         self.assertGreaterEqual(self.widget.tabs.minimumHeight(), 260)
 
+    def test_system_card_can_inspect_and_export_original_definition(self):
+        p = self.widget
+        self.window.resize(1050, 560)
+        p.reload(preferred=("entry", "answer_layout"))
+        self.app.processEvents()
+
+        def click(title):
+            next(b for b in p.panel.findChildren(QPushButton) if b.isVisible() and b.text() == title).click()
+            self.app.processEvents()
+
+        click("展开指令")
+        texts = [w.text() for w in p.panel.findChildren(QLabel) if w.isVisible()]
+        for key in ("source", "output", "prompt"):
+            self.assertIn(p.current_data["spec"][key], texts)
+        scroll = p.panel_box.itemAt(0).widget().verticalScrollBar()
+        self.assertGreater(scroll.maximum(), 0)
+        scroll.setValue(scroll.maximum())
+        p.catalog.setCurrentRow(p.catalog.count() - 4)
+        self.app.processEvents()
+        self.assertEqual(p.panel_box.itemAt(0).widget().verticalScrollBar().value(), 0)
+        self.assertNotIn("技能文件", [b.text() for b in p.panel.findChildren(QPushButton)])
+        self.assertIn(p.current_data["spec"]["prompt"], p.current_files()[1]["SKILL.md"].decode())
+        target = self.root / "definition.zip"
+        with patch.object(QFileDialog, "getSaveFileName", return_value=(str(target), "")):
+            click("导出")
+        self.assertTrue(target.is_file())
+
+    def test_medicine_switch_preserves_scrollbar_row_and_selection(self):
+        p = self.widget
+        self.window.resize(1050, 660)
+        p.reload(preferred=("entry", "answer_layout"))
+        self.app.processEvents()
+        catalog = p.catalog
+        next(b for b in p.panel.findChildren(QPushButton) if b.isVisible() and b.text() == "展开指令").click()
+        self.app.processEvents()
+        detail = p.panel_box.itemAt(0).widget()
+        detail.verticalScrollBar().setValue(detail.verticalScrollBar().maximum())
+        detail_offset = detail.verticalScrollBar().value()
+        self.assertGreater(detail_offset, 0)
+        item = next(catalog.item(i) for i in range(catalog.count())
+                    if catalog.item(i).data(Qt.ItemDataRole.UserRole) == ("domain", "medicine"))
+        catalog.scrollToItem(item, catalog.ScrollHint.PositionAtCenter)
+        self.app.processEvents()
+        bar = catalog.verticalScrollBar()
+        self.assertGreater(bar.value(), 0)
+        selected, offset = p.current_key, bar.value()
+        y = catalog.visualItemRect(item).y()
+        switch = catalog.itemWidget(item).toggle
+        for checked in (False, True):
+            QTest.mouseClick(switch, Qt.MouseButton.LeftButton)
+            self.app.processEvents()
+            self.assertEqual(switch.isChecked(), checked)
+            self.assertEqual(p.options(p.items["medicine"])["enabled"], checked)
+            self.assertEqual(p.current_key, selected)
+            self.assertIs(p.panel_box.itemAt(0).widget(), detail)
+            self.assertEqual(detail.verticalScrollBar().value(), detail_offset)
+            self.assertEqual(bar.value(), offset)
+            self.assertEqual(catalog.visualItemRect(item).y(), y)
+            self.assertTrue(bar.isVisible())
+            self.assertIsNone(bar.graphicsEffect())
+
     def test_short_window_scroll_reaches_bottom_and_shrinks_after_fold(self):
         self.window.resize(1050, 560)
         self.widget.reload(preferred=("domain", "game"))
+        self.widget.edit_current()
         self.app.processEvents()
         scroll = self.widget.detail_scroll.verticalScrollBar()
         self.assertGreater(scroll.maximum(), 0)

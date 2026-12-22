@@ -1,5 +1,6 @@
 # Build on 64-bit Windows using: py -m PyInstaller --noconfirm PaperReader-windows.spec
 from pathlib import Path
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules, copy_metadata
 from runpy import run_path
 from PyInstaller.utils.win32.versioninfo import (
     VSVersionInfo, FixedFileInfo, StringFileInfo, StringTable, StringStruct,
@@ -7,6 +8,8 @@ from PyInstaller.utils.win32.versioninfo import (
 )
 
 root = Path(SPECPATH)
+tool_data = (copy_metadata("trafilatura") + collect_data_files("trafilatura")
+             + collect_data_files("justext"))
 assets = root / 'paperreader' / 'assets'
 version = run_path(str(root / "paperreader" / "__init__.py"))["__version__"]
 version_tuple = tuple(int(part) for part in version.split(".")) + (0,)
@@ -29,13 +32,15 @@ a = Analysis(
     [str(root / 'paperreader' / '__main__.py')],
     pathex=[str(root)],
     binaries=[],
-    datas=[
+    datas=tool_data + [
         (str(assets), 'paperreader/assets'),
         (str(root / 'paperreader' / 'themes'), 'paperreader/themes'),
+        (str(root / 'paperreader' / 'research_agent' / 'bundled_skills'),
+         'paperreader/research_agent/bundled_skills'),
         (str(root / 'paperreader' / 'research_agent' / 'domain_skills'),
          'paperreader/research_agent/domain_skills'),
     ],
-    hiddenimports=['keyring', 'keyring.backends.Windows', 'fitz', 'httpx', 'PySide6.QtWebEngineWidgets'],
+    hiddenimports=collect_submodules('rapidfuzz') + ['keyring', 'keyring.backends.Windows', 'fitz', 'httpx', 'PySide6.QtWebEngineWidgets'],
     excludes=['PySide6.QtWebEngineQuick', 'tkinter'],
     hookspath=[],
     hooksconfig={'matplotlib': {'backends': ['Agg']}},

@@ -2,6 +2,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QComboBox
 from PySide6.QtCore import Qt
 
+from paperreader.ui.dropdown import Dropdown
 from paperreader.ui.markdown import ChatBrowser, MarkdownBrowser
 from paperreader.ui.splitter import ChatVerticalSplitter
 from paperreader.ui.composer import QuestionEdit
@@ -74,7 +75,7 @@ class FollowupColumnMixin:
         self.question = QuestionEdit()
         self.question.submitRequested.connect(self.submit_request)
         self.question.setMinimumHeight(104); form.addWidget(self.question, 1)
-        self.model_selector = QComboBox(); self.model_selector.setMinimumWidth(0)
+        self.model_selector = Dropdown(); self.model_selector.setMinimumWidth(0)
         self.model_selector.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.model_selector.setMinimumContentsLength(8)
         self.model_selector.setToolTip("选择本次使用的模型；在模型设置中管理多个配置")

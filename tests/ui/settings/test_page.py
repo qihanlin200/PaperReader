@@ -7,6 +7,30 @@ from paperreader.ui.window import Window
 
 
 class SettingsPageTests(WindowTestCase):
+    def test_model_popup_adapts_to_long_names_and_a_shorter_list(self):
+        from PySide6.QtCore import QSignalBlocker
+
+        self.window.show()
+        self.app.processEvents()
+        picker = self.window.model_selector
+        picker.setFixedWidth(120)
+        with QSignalBlocker(picker):
+            for count in (15, 2):
+                picker.clear()
+                picker.addItems([f"研究工作台的备用模型 {i}" for i in range(count)])
+                picker.setCurrentIndex(count - 1)
+                picker.showPopup()
+                self.app.processEvents()
+                view = picker.view()
+                try:
+                    last = view.visualRect(picker.model().index(count - 1, 0))
+                    self.assertTrue(view.viewport().rect().contains(last))
+                    self.assertEqual(view.verticalScrollBar().maximum() > 0, count > 10)
+                    if count == 2:
+                        self.assertLess(view.viewport().height(), 3 * last.height())
+                finally:
+                    picker.hidePopup()
+
     def test_model_switch_persistence_and_inset_controls(self):
         from paperreader.services.profiles import new_profile
         self.window.show(); self.app.processEvents()
@@ -21,29 +45,42 @@ class SettingsPageTests(WindowTestCase):
 
     def test_settings_rail_opens_current_sections(self):
         from PySide6.QtCore import Qt
+        from PySide6.QtGui import QPixmap
         from PySide6.QtTest import QTest
-        from PySide6.QtWidgets import QFrame, QListWidget, QStackedWidget
+        from PySide6.QtWidgets import QListWidget, QStackedWidget
+        from paperreader.ui.settings import ThemeChoice
+        from paperreader.services.themes import THEMES
 
         self.window.show()
         QTest.mouseClick(self.window.settings_rail_button, Qt.MouseButton.LeftButton)
-        dialog = self.window._settings_dialog
-        try:
-            self.assertEqual(dialog.windowTitle(), "系统设置")
-            self.assertTrue(dialog.isVisible())
-            self.assertFalse(dialog.isModal())
-            navigation = dialog.findChild(QListWidget, "SettingsNavigation")
-            self.assertEqual([navigation.item(i).text() for i in range(navigation.count())],
-                             ["常规设置", "模型设置", "搜索 API"])
-            cards = dialog.findChild(QStackedWidget).widget(0).findChildren(QFrame, "SettingsCard")
-            self.assertEqual(len(cards), 2)
-            self.assertTrue(all(card.width() <= 690 for card in cards))
-            self.window.activateWindow()
-            self.app.processEvents()
-            self.assertTrue(dialog.isVisible())
-            QTest.mouseClick(self.window.settings_rail_button, Qt.MouseButton.LeftButton)
-            self.assertIs(self.window._settings_dialog, dialog)
-        finally:
-            dialog.reject()
+        panel = self.window.settings_page
+        self.assertIs(panel, self.window.workspace_stack.currentWidget())
+        self.assertIs(panel.window(), self.window)
+        self.assertTrue(panel.isVisible())
+        self.assertTrue(self.window.settings_rail_button.property("active"))
+        navigation = panel.findChild(QListWidget, "SettingsNavigation")
+        self.assertEqual([navigation.item(i).text() for i in range(navigation.count())],
+                         ["常规设置", "模型设置", "搜索 API"])
+        choices = panel.findChild(QStackedWidget).widget(0).findChildren(ThemeChoice)
+        self.assertEqual({b.property("theme") for b in choices}, set(THEMES))
+        self.assertEqual([b.property("theme") for b in choices if b.isChecked()], ["dark"])
+        self.assertTrue(all(not b.art.isNull() for b in choices))
+        dark = THEMES["dark"]
+        sky = next(b for b in choices if b.property("theme") == "dark")
+        self.assertNotEqual(dark.preview, dark.workspace_background)
+        self.assertEqual(sky.art.toImage(), QPixmap(str(dark.preview)).toImage())
+        QTest.mouseClick(self.window.settings_rail_button, Qt.MouseButton.LeftButton)
+        self.assertIs(self.window.settings_page, panel)
+        panel.back.click()
+        self.assertIs(self.window.workspace_stack.currentWidget(), self.window.splitter)
+        self.assertFalse(self.window.settings_rail_button.property("active"))
+        self.window.toggle_skills()
+        self.assertEqual(self.window.skills_rail_button.accessibleName(), "能力库")
+        self.assertIs(self.window.settings(), panel)
+        self.assertIn("返回能力库", panel.back.text())
+        panel.back.click()
+        self.assertIs(self.window.workspace_stack.currentWidget(), self.window.skill_library)
+        self.assertTrue(self.window.skills_rail_button.property("active"))
 
     def test_typography_settings_update_interface_without_reloading_pdf(self):
         from PySide6.QtWidgets import QComboBox
@@ -51,27 +88,26 @@ class SettingsPageTests(WindowTestCase):
         from paperreader.ui.typography import FONT_OPTIONS, SIZE_OPTIONS
 
         original_doc = self.window.doc
-        dialog = self.window.settings()
+        panel = self.window.settings()
         def flush_typography():
             for _ in range(5):
                 self.app.processEvents()
         try:
-            font_picker = dialog.findChild(QComboBox, "FontPicker")
-            size_picker = dialog.findChild(QComboBox, "FontSizePicker")
+            font_picker = panel.findChild(QComboBox, "FontPicker")
+            sizes = {b.property("sizeKey"): b for b in panel.findChildren(QPushButton, "FontSizeChoice")}
             self.assertEqual([font_picker.itemData(i) for i in range(font_picker.count())],
                              [item[0] for item in FONT_OPTIONS])
-            self.assertEqual([size_picker.itemData(i) for i in range(size_picker.count())],
+            self.assertEqual(list(sizes),
                              [item[0] for item in SIZE_OPTIONS])
-            for picker in (font_picker, size_picker):
-                picker.view().ensurePolished()
-                self.assertTrue(all(picker.view().sizeHintForRow(i) >=
-                                    picker.fontMetrics().height() + 12
-                                    for i in range(picker.count())))
+            font_picker.view().ensurePolished()
+            self.assertTrue(all(font_picker.view().sizeHintForRow(i) >=
+                                font_picker.fontMetrics().height() + 12
+                                for i in range(font_picker.count())))
             font_picker.setCurrentIndex(font_picker.findData("source-han-sans"))
             flush_typography()
             self.assertEqual(self.library.config()["font_family"], "source-han-sans")
             self.assertIn("Source Han Sans SC", self.app.font().family())
-            size_picker.setCurrentIndex(size_picker.findData("extra-large"))
+            sizes["extra-large"].click()
             flush_typography()
             self.assertEqual(self.library.config()["font_size"], "extra-large")
             self.assertIn("font-size: 21px", document_stylesheet())
@@ -80,20 +116,44 @@ class SettingsPageTests(WindowTestCase):
             font_picker.setCurrentIndex(font_picker.findData("system"))
             flush_typography()
             self.assertIsNone(self.app.property("paperreaderFontFamily"))
-            size_picker.setCurrentIndex(size_picker.findData("standard"))
+            sizes["standard"].click()
             flush_typography()
             self.assertEqual(self.window.read_button.height(), 36)
         finally:
-            dialog.reject()
+            panel.back.click()
+
+    def test_model_page_tracks_reader_selection_without_overwriting_edits(self):
+        from PySide6.QtWidgets import QLineEdit, QListWidget
+        from paperreader.services.profiles import new_profile
+
+        second = new_profile()
+        second.update(name="备用模型", model="second")
+        self.window.profile_config["profiles"].append(second)
+        self.window.refresh_models()
+        panel = self.window.settings()
+        panel.findChild(QListWidget, "SettingsNavigation").setCurrentRow(1)
+        field = panel.findChild(QLineEdit, "ModelName")
+        panel.back.click()
+        self.window.model_selector.setCurrentIndex(1)
+        self.window.settings()
+        self.assertEqual(field.text(), "second")
+        field.setText("draft")
+        panel.back.click()
+        self.window.model_selector.setCurrentIndex(0)
+        self.window.settings()
+        self.assertEqual(field.text(), "draft")
 
     def test_search_api_card_keeps_credentials_and_engine_settings(self):
-        from PySide6.QtWidgets import QComboBox, QFrame, QLineEdit, QListWidget, QPushButton, QStackedWidget
+        from PySide6.QtWidgets import QComboBox, QLineEdit, QListWidget, QPushButton, QStackedWidget
 
-        dialog = self.window.settings()
+        with patch("paperreader.ui.settings.keyring.get_password", return_value="test") as read:
+            panel = self.window.settings()
+            read.assert_not_called()
+            panel.findChild(QListWidget, "SettingsNavigation").setCurrentRow(2)
+            self.assertEqual(read.call_count, 2)
         try:
-            dialog.findChild(QListWidget, "SettingsNavigation").setCurrentRow(2)
-            page = dialog.findChild(QStackedWidget).widget(2)
-            self.assertEqual(len(page.findChildren(QFrame, "SettingsCard")), 1)
+            page = panel.findChild(QStackedWidget).widget(2)
+            self.assertIs(panel.findChild(QStackedWidget).currentWidget(), page)
             key = page.findChild(QLineEdit, "SearchKey")
             zone = page.findChild(QLineEdit, "SearchZone")
             key.setText("new-key")
@@ -107,28 +167,30 @@ class SettingsPageTests(WindowTestCase):
             engine.setCurrentIndex(engine.findData("google"))
             self.assertEqual(self.library.config()["brightdata_engine"], "google")
         finally:
-            dialog.reject()
+            panel.back.click()
 
     def test_settings_add_and_save_multiple_profiles(self):
-        from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit, QListWidget, QPushButton, QDialogButtonBox, QSpinBox
+        from PySide6.QtWidgets import QLineEdit, QListWidget, QPushButton, QDialogButtonBox, QSpinBox
+        from paperreader.ui.settings import ThemeChoice
         saved_keys = {}
-        def edit(dialog):
-            navigation = dialog.findChild(QListWidget, 'SettingsNavigation')
+        def edit(panel):
+            navigation = panel.findChild(QListWidget, 'SettingsNavigation')
             navigation.setCurrentRow(1)
-            self.assertIsNone(dialog.findChild(QSpinBox, 'MaxInputChars'))
-            next(b for b in dialog.findChildren(QPushButton) if b.text() == '新增配置').click()
-            dialog.findChild(QLineEdit, 'ModelEndpoint').setText('https://example.org/v1')
-            dialog.findChild(QLineEdit, 'ModelName').setText('new-model')
-            dialog.findChild(QLineEdit, 'ModelKey').setText('new-secret')
-            dialog.findChild(QLineEdit, 'ProfileName').setText('备用模型')
+            self.assertIsNone(panel.findChild(QSpinBox, 'MaxInputChars'))
+            next(b for b in panel.findChildren(QPushButton) if b.text() == '新增配置').click()
+            panel.findChild(QLineEdit, 'ModelEndpoint').setText('https://example.org/v1')
+            panel.findChild(QLineEdit, 'ModelName').setText('new-model')
+            panel.findChild(QLineEdit, 'ModelKey').setText('new-secret')
+            panel.findChild(QLineEdit, 'ProfileName').setText('备用模型')
             navigation.setCurrentRow(0)
-            theme = dialog.findChild(QComboBox, 'ThemePicker')
-            theme.setCurrentIndex(theme.findData('naruto'))
+            theme = next(b for b in panel.findChildren(ThemeChoice) if b.property('theme') == 'naruto')
+            theme.click()
+            self.assertTrue(theme.isChecked())
             navigation.setCurrentRow(1)
-            dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Save).click()
+            panel.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Save).click()
         with patch('paperreader.ui.window.keyring.set_password', side_effect=lambda service, account, secret: saved_keys.update({account: secret})):
-            dialog = self.window.settings()
-            edit(dialog)
+            panel = self.window.settings()
+            edit(panel)
         config = self.library.config()
         self.assertEqual(len(config['profiles']), 2)
         self.assertEqual(config['theme'], 'naruto')
@@ -136,6 +198,26 @@ class SettingsPageTests(WindowTestCase):
         self.assertNotIn('max_input_chars', config['profiles'][1])
         self.assertEqual(saved_keys[self.window.config['key_account']], 'new-secret')
         self.assertNotIn('new-secret', str(config))
+
+    def test_model_draft_can_be_cancelled_after_save_and_navigation(self):
+        from PySide6.QtWidgets import QDialogButtonBox, QLineEdit, QListWidget
+        panel = self.window.settings()
+        panel.findChild(QListWidget, "SettingsNavigation").setCurrentRow(1)
+        field = panel.findChild(QLineEdit, "ModelName")
+        buttons = panel.findChild(QDialogButtonBox)
+        field.setText("saved")
+        with patch("paperreader.ui.settings.keyring.set_password"):
+            buttons.button(QDialogButtonBox.StandardButton.Save).click()
+        self.assertIs(self.window.workspace_stack.currentWidget(), panel)
+        field.setText("draft")
+        next(b for b in panel.findChildren(QPushButton) if b.text() == "新增配置").click()
+        panel.back.click()
+        self.assertEqual(len(self.window.profile_config["profiles"]), 1)
+        self.assertEqual(self.window.config["model"], "saved")
+        self.window.settings()
+        buttons.button(QDialogButtonBox.StandardButton.Cancel).click()
+        self.assertEqual(field.text(), "saved")
+        self.assertEqual(len(self.library.config()["profiles"]), 1)
 
     def test_model_settings_import_stays_draft_until_save(self):
         from PySide6.QtWidgets import QDialog, QFormLayout, QLineEdit

@@ -98,7 +98,7 @@ class SearchTests(unittest.TestCase):
             return []
 
         def model(config, key, messages, on_chunk=None, *, cancel=None):
-            if "domain_skills（" in messages[0]["content"]:
+            if "判断用户当前的意图" in messages[0]["content"]:
                 return '{"mode":"chat","source":"model"}'
             return "完成。"
 
@@ -172,7 +172,7 @@ class SearchTests(unittest.TestCase):
         crossref = Mock(return_value=[paper])
 
         def model(config, key, messages, on_chunk=None, *, cancel=None):
-            if "domain_skills（" in messages[0]["content"]:
+            if "判断用户当前的意图" in messages[0]["content"]:
                 return '{"mode":"chat","source":"model"}'
             return "两条来源均已查阅。"
 

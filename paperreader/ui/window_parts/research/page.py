@@ -16,7 +16,3 @@ class ResearchPageMixin:
                 return
             self.workspace_stack.addWidget(self.research_workspace)
         self.workspace_stack.setCurrentWidget(self.research_workspace)
-        self.research_rail_button.set_active(True)
-        self.skills_rail_button.set_active(False)
-        self.library_rail_button.set_active(False)
-        self.library_rail_button.setToolTip("返回论文阅读")

@@ -78,7 +78,9 @@ class ReadingRequestControlsTests(unittest.TestCase):
                 if cancel.wait(2):
                     raise AnalysisStopped()
                 return '部分回答后继续'
-            with patch('paperreader.ui.window.complete', side_effect=model):
+            with patch('paperreader.ui.window.complete', side_effect=model), \
+                    patch('paperreader.ui.window_parts.followup.complete',
+                          return_value='{"intent":"followup","target":"auto"}'):
                 window, library, paper_id = self.make_window(root)
                 try:
                     window.question.setPlainText('解释论文方法')
@@ -115,7 +117,7 @@ class ReadingRequestControlsTests(unittest.TestCase):
                 window, library, _ = self.make_window(root)
                 try:
                     window.show()
-                    window.analysis_mode.setCurrentIndex(1)
+                    window.analysis_mode.setCurrentIndex(2)
                     window.analyze()
                     self.wait_for(lambda: 0 < window.analysis_progress_bar.value() < 50)
                     self.assertTrue(window.analysis_progress_widget.isVisible())

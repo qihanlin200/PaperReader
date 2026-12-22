@@ -1,6 +1,8 @@
 {
   "name": "星空主题",
+  "user_avatar": "user-avatar.png",
   "workspace_background": "starfield.png",
+  "preview": "preview.png",
   "stylesheet": "style.qss",
   "pdf_paper": "#101824",
   "pdf_ink": "#e4ebf5",

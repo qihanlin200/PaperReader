@@ -1,0 +1,570 @@
+"""Offline acceptance tests for the V3 decision and publication boundaries."""
+from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from unittest.mock import Mock, patch
+
+from paperreader.research_agent import agent_skills, capabilities
+from paperreader.research_agent.decisions import valid_plan
+from paperreader.research_agent.execution_path import dependency_view, execution_path, trace_payload
+from paperreader.research_agent.interactions import receive, snapshot_question, quick_reply, accept_reply
+from paperreader.research_agent.nodes.review import validate
+from paperreader.research_agent.operations import RunLimit
+from paperreader.research_agent.policy import Allowance, Exhausted, read_policy, resolve
+from paperreader.research_agent.service import prepare_run, execute_run
+from paperreader.research_agent.storage import ResearchStore, session_history
+from paperreader.research_agent.workflow import execute
+from paperreader.services.analysis import AnalysisStopped
+
+
+class ResearchLoopTests(unittest.TestCase):
+    def setUp(self):
+        self.space = {"id": "p", "runs": []}
+        self.sources = [dict(id="a", kind="text", title="Document", text="alpha result and limitations")]
+        self.config = {"model": "fake"}
+        self.run = prepare_run(self.space, self.sources, "教我实现 alpha", self.config,
+                               paper_search=True, history="private conversation")
+        self.limit = RunLimit()
+        self.events, self.calls, self.audits = [], [], []
+        self.external = Mock(return_value=[])
+        self.intent = dict(action="research", subject="alpha")
+        self.scope = dict(source="mixed")
+        self.plan = dict(goal="解释机制与落地", goals=[
+            dict(text="原理", verify="核对机制", kind="mechanism"),
+            dict(text="落地", verify="核对调用", kind="implementation")],
+            tasks=[dict(title="核对 alpha", question="alpha", query="alpha",
+                        goals=[1, 2], depends_on=[], web=True)])
+        self.check = dict(verdict="PASS", covers_request=True, checks=[
+            dict(goal=i, status="met", refs=[1]) for i in (1, 2)])
+        self.drafts = ["原理【E1】\n\n接入【E1】"]
+        self.evaluations = []
+        self.verdicts = []
+        self.local = "LOCAL_SUFFICIENT\n原文足够"
+
+    def model(self, config, key, messages, **kwargs):
+        system, user = [m["content"] for m in messages]
+        self.calls.append((system, user))
+        if "判断用户当前的意图" in system:
+            return json.dumps(self.intent)
+        if "仅定位用户" in system:
+            return json.dumps(self.scope)
+        if "制定研究计划" in system:
+            return json.dumps(self.plan)
+        if "150 字内初步判断" in system:
+            return self.local
+        if "你是研究与通用对话助手" in system:
+            return "finding【E1】"
+        if "评估关键主张" in system:
+            if self.evaluations:
+                return json.dumps(self.evaluations.pop(0))
+            return json.dumps(dict(claims=[dict(task=1, claim="alpha", refs=[1], support="直接支持")]))
+        if "综合子任务" in system:
+            kwargs["on_chunk"]("secret draft")
+            return self.drafts.pop(0)
+        if "独立审查最终草稿" in system:
+            self.audits.append(json.loads(user))
+            result = self.verdicts.pop(0) if self.verdicts else self.check
+            if isinstance(result, Exception):
+                raise result
+            return json.dumps(result)
+        if "仅补正独立审查" in system:
+            return json.dumps(getattr(self, "repair", {}))
+        return "{}"
+
+    def execute(self):
+        return execute(self.run, self.sources, self.config, "", "dark", self.limit,
+                       lambda k, v: self.events.append((k, v)), model=self.model, academic=self.external)
+
+    def test_large_skill_only_reaches_coordinator_with_relevant_reference(self):
+        key = "method.creator"
+        config = {"custom": {}, "layers": {"global": {key: {"enabled": True, "preferred": True}}}}
+        self.limit.capabilities = capabilities.runtime_settings(config, "p")
+        self.run["policy"] = capabilities.authorize_run(
+            self.limit.capabilities, resolve(), self.sources, True, False, self.fail)
+        self.run["question"] = "教我实现 alpha 技能，设计评分规则"
+        self.scope["domain_skills"] = [key]
+        self.assertEqual(self.execute()[0], "已完成")
+        body = agent_skills.read(capabilities.method_folder(key)).body
+        self.assertGreater(len(body.encode()), 16384)
+        for stage in ("制定研究计划", "综合子任务"):
+            prompt = next(s for s, _ in self.calls if stage in s)
+            self.assertIn(body, prompt)
+            self.assertIn("[agents/grader.md]", prompt)
+        worker, evidence = next((s, u) for s, u in self.calls if "你是研究与通用对话助手" in s)
+        self.assertIn(capabilities.CATALOG[key].steps.split("|")[0], worker)
+        self.assertIn("alpha result and limitations", evidence)
+        self.assertNotIn("[agents/grader.md]", worker)
+        self.assertEqual(sum(body in s for s, _ in self.calls), 2)
+        self.external.assert_not_called()
+
+    def test_reviewed_delivery_no_private_history_or_unnecessary_search(self):
+        expected = self.drafts[0]
+        self.assertEqual(self.execute(), ("已完成", expected))
+        state = self.run["workflow"]
+        self.assertEqual(state["publication"]["verdict"], "PASS")
+        self.assertEqual(len(self.audits[0]["goals"]), 2)
+        self.assertEqual(state["usage"]["model_calls"], len(self.calls))
+        self.assertEqual(state["tasks"][0]["owner"], "主 Agent")
+        self.assertNotIn("private conversation", json.dumps(self.audits))
+        worker = next(u for s, u in self.calls if "你是研究与通用对话助手" in s)
+        self.assertNotIn("private conversation", worker)
+        self.external.assert_not_called()
+        self.assertNotIn("chunk", [k for k, _ in self.events])
+        self.assertNotIn("secret draft", json.dumps(trace_payload(self.run)))
+
+    def test_forced_research_runs_to_publication_with_merged_search_policy(self):
+        self.run = prepare_run(self.space, self.sources, "解释 alpha", self.config, force_research=True,
+                               paper_search=True, web_search=True, policy={"tools": ["library", "crossref"]})
+        self.intent = dict(action="chat")
+        self.scope["subject"] = "alpha 机制"
+        self.assertEqual(self.execute()[0], "已完成")
+        self.assertIn("仅定位用户", self.calls[0][0])
+        self.assertEqual(self.audits[0]["subject"], "alpha 机制")
+        self.assertTrue(self.run["paper_search"])
+        self.assertFalse(self.run["web_search"])
+        self.assertEqual(self.run["workflow"]["publication"]["verdict"], "PASS")
+        retry = prepare_run(self.space, self.sources, "解释 alpha", self.config, old=self.run)
+        self.assertTrue(retry["force_research"])
+
+    def test_followup_research_resolves_context_without_copying_turns_to_workers(self):
+        self.space["runs"].append(dict(id="last", status="已完成", question="先讨论 alpha",
+                                       answer="private conversation"))
+        self.run = prepare_run(self.space, self.sources, "按刚才的方向查证", self.config)
+        self.intent["subject"] = "alpha 的原理和接入"
+        self.check["checks"][0]["refs"] = ["E1"]
+        calls = []
+
+        def record(config, key, messages, **kwargs):
+            calls.append(messages)
+            return self.model(config, key, [messages[0], messages[-1]], **kwargs)
+
+        status, _ = execute(self.run, self.sources, self.config, "", "dark", self.limit,
+                            lambda *_: None, model=record, academic=self.external)
+        self.assertEqual(status, "已完成")
+        for messages in calls[:3]:
+            self.assertIn("private conversation", str(messages))
+        self.assertNotIn("private conversation", str(calls[3:]))
+        self.assertIn("alpha 的原理和接入", calls[2][-1]["content"])
+        self.assertEqual(self.audits[0]["subject"], "alpha 的原理和接入")
+
+    def test_rework_only_repeats_author_and_review(self):
+        self.verdicts = [dict(verdict="REWORK", reason="补上接入步骤")]
+        self.drafts.insert(0, "有遗漏【E1】")
+        self.assertEqual(self.execute()[0], "已完成")
+        self.assertEqual(len(self.audits), 2)
+        self.assertNotEqual(self.audits[0]["blocks"], self.audits[1]["blocks"])
+        self.assertEqual(sum("制定研究计划" in s for s, _ in self.calls), 1)
+        self.assertEqual(self.run["workflow"]["revision_count"], 1)
+        self.assertEqual(trace_payload(self.run)["transitions"][-5:], [
+            dict(target="draft", sources=["check-1"]), dict(target="audit", sources=["draft"]),
+            dict(target="draft", sources=["audit"]), dict(target="audit", sources=["draft"]),
+            dict(target="result", sources=["audit"])])
+        # Validate the live snapshots too. A completed run alone cannot prove
+        # which arrow animated while the author was revising.
+        steps = []
+        for kind, data in self.events:
+            if kind != "workflow" or data[0].get("path_step") not in ("draft", "audit", "result"):
+                continue
+            state = data[0]
+            cards, returns = dependency_view(execution_path(dict(self.run, workflow=state)))
+            node = next(n for row in cards for n in row if n["id"] == state["path_step"])
+            step = node["id"], node["entered_from"], len(returns)
+            if not steps or steps[-1] != step:
+                steps.append(step)
+        self.assertEqual(steps, [("draft", ["check-1"], 0), ("audit", ["draft"], 0),
+                                 ("draft", ["audit"], 1), ("audit", ["draft"], 1),
+                                 ("result", ["audit"], 1)])
+
+    def test_denied_rework_is_not_a_return_and_resume_has_no_stale_edges(self):
+        for limit in (0, 2):
+            run = prepare_run(self.space, self.sources, "教我实现 alpha", self.config,
+                              paper_search=True, history="private conversation", policy=dict(max_revisions=limit))
+            self.run, self.limit = run, RunLimit()
+            self.verdicts = [dict(verdict="REWORK", reason=f"意见 {i}") for i in range(limit+1)]
+            self.drafts = [f"草稿第 {i} 版【E1】" for i in range(limit+1)]
+            self.assertEqual(self.execute()[0], "未发布")
+            state = run["workflow"]
+            if limit:
+                self.assertIn("连续两轮", state["withheld"])
+            transitions = state["path_transitions"]
+            self.assertEqual(sum(t["sources"] == ["audit"] for t in transitions), limit)
+            self.assertNotIn("result", [t["target"] for t in transitions])
+            for legacy in (False, True):
+                snapshot = deepcopy(state)
+                if legacy:
+                    snapshot.pop("path_transitions")
+                cards, returns = dependency_view(execution_path(dict(run, status="未发布", workflow=snapshot)))
+                self.assertEqual(cards[-2][0]["status"], "未通过")
+                self.assertEqual(len(returns), int(limit > 0))
+                if limit:
+                    self.assertIn("第 2 次", returns[0]["caption"])
+                    self.assertNotIn("意见 2", returns[0]["detail"])
+            resumed = prepare_run(self.space, self.sources, run["question"], self.config, old=run,
+                                  paper_search=True, history="private conversation")
+            self.assertNotIn("path_transitions", resumed["workflow"])
+
+    def test_review_patches_only_flagged_block_and_preserves_contract(self):
+        self.verdicts = [dict(verdict="REWORK", issues=[
+            dict(block=2, goal=2, reason="步骤顺序错误", suggestion="回读 E1")])]
+        self.drafts = ["保留内容【E1】\n\n有误【E1】",
+                       json.dumps(dict(patches=[dict(block=2, text="已修正【E1】")]))]
+        status, answer = self.execute()
+        self.assertEqual((status, answer), ("已完成", "保留内容【E1】\n\n已修正【E1】"))
+        self.assertEqual(self.audits[0]["contract"], self.audits[1]["contract"])
+        self.assertEqual(self.audits[1]["changed_blocks"], [2])
+        self.assertEqual(self.run["workflow"]["issue_ledger"][0]["status"], "已解决")
+
+    def test_repeated_issue_stops_and_appears_in_report(self):
+        from paperreader.research_agent.outcome import outcome_sections
+        self.verdicts = [dict(verdict="REWORK", issues=[dict(block=2, goal=2, reason="顺序错误")]*2),
+                         dict(verdict="REWORK", issues=[dict(id="I01", block=2, goal=2,
+                                                              reason="执行次序颠倒", suggestion="核对原文")])]
+        self.drafts.append(json.dumps(dict(patches=[dict(block=2, text="改后仍有误【E1】")])))
+        status, answer = self.execute()
+        self.assertEqual(status, "未发布")
+        self.assertEqual(self.run["workflow"]["revision_count"], 1)
+        ledger = self.run["workflow"]["issue_ledger"]
+        self.assertEqual([i["rounds"] for i in ledger], [[1, 2]])
+        sections = outcome_sections(dict(self.run, status=status, answer=answer))
+        self.assertTrue(any("执行次序颠倒" in s["question"] for s in sections))
+        self.assertNotIn("改后仍有误", str(sections))
+
+    def test_reject_edit_outside_review_scope(self):
+        self.verdicts = [dict(verdict="REWORK", issues=[dict(block=1, goal=1, reason="数字错误")])]
+        self.drafts.append(json.dumps(dict(patches=[dict(block=2, text="越界【E1】")])))
+        status, answer = self.execute()
+        self.assertEqual(status, "未发布")
+        self.assertIn("保留原稿", answer)
+        self.assertEqual(self.run["workflow"]["draft_blocks"], ["原理【E1】", "接入【E1】"])
+
+    def test_limited_only_approved_text_reaches_maps(self):
+        self.check.update(verdict="LIMITED", covers_request=False, approved_blocks=[1])
+        self.check["checks"][1].update(status="missing", refs=[])
+        status, answer = self.execute()
+        self.assertEqual(status, "部分完成")
+        self.assertNotIn("接入", answer)
+        self.assertIn("原理【E1】", answer)
+        self.assertEqual(self.run["workflow"]["gap"], "落地")
+        self.assertFalse(any("接入【E1】" in u for s, u in self.calls if "脑图" in s))
+
+    def test_limited_cannot_approve_a_block_still_in_dispute(self):
+        self.check.update(verdict="LIMITED", covers_request=False, approved_blocks=[1],
+                          issues=[dict(block=1, goal=1, reason="原理存疑")], resolved=["I01"])
+        self.check["checks"][1].update(status="missing", refs=[])
+        status, _ = self.execute()
+        self.assertEqual(status, "未发布")
+        self.assertNotIn("publication", self.run["workflow"])
+
+    def test_failed_review_cannot_publish_or_stream(self):
+        self.verdicts = [ValueError("review went offline")]
+        status, message = self.execute()
+        self.assertEqual(status, "未发布")
+        self.assertNotIn("原理【E1】", message)
+        self.assertNotIn("publication", self.run["workflow"])
+        self.assertFalse({"answer_layout", "chunk", "full_mindmap"} & {k for k, _ in self.events})
+
+    def test_pass_does_not_override_omissions_or_unread_evidence(self):
+        goals = [dict(id=1), dict(id=2)]
+        for mutate in ("missing", "unread", "uncovered", "duplicate", "conflict"):
+            case = deepcopy(self.check)
+            if mutate == "missing":
+                case["checks"].pop()
+            elif mutate == "unread":
+                case["checks"][0]["refs"] = [99]
+            elif mutate == "duplicate":
+                case["checks"].append(case["checks"][0])
+            elif mutate == "uncovered":
+                case["covers_request"] = False
+            self.assertIsNone(validate(case, goals, ["alpha【E1】"], {1}, [1] if mutate == "conflict" else []))
+
+    def test_legacy_partition_requires_separate_conflict_check_without_rewriting(self):
+        from paperreader.research_agent.evidence_context import quality_text
+        from paperreader.research_agent.outcome import outcome_sections
+        self.evaluations = [dict(claims=[dict(task=1, claim="上下游表述冲突", refs=[1], support="冲突")])]
+        self.check.update(approved_blocks=[1, 2])
+        self.check["checks"][1]["refs"] = [2]
+        self.repair = dict(mapping=[], resolutions=[dict(id="C01", blocks=["B2"], reason="按 E1 限定范围")])
+        expected = self.drafts[0]
+        status, answer = self.execute()
+        self.assertEqual((status, answer), ("已完成", expected))
+        state = self.run["workflow"]
+        audit = state["final_reviews"][0]
+        self.assertTrue(audit["corrected"])
+        self.assertEqual(audit["normalized"], "完整段落分组")
+        self.assertEqual(audit["checks"][1]["refs"], [1])
+        self.assertEqual(audit["checks"][1]["blocks"], ["B2"])
+        self.assertEqual(self.audits[0]["conflicts"][0]["id"], "C01")
+        self.assertFalse(state["conflicts"])
+        self.assertEqual(state["issue_ledger"][0]["status"], "已解决")
+        self.assertIn("2/2 项验收目标已满足", quality_text(state))
+        self.assertEqual(state.get("revision_count", 0), 0)
+        self.assertEqual(sum("仅补正独立审查" in s for s, u in self.calls), 1)
+        report = outcome_sections(dict(self.run, status=status, answer=answer))
+        self.assertIn("C01 · 已核对", str(report))
+        self.assertNotIn("不宜采信", str(report))
+
+    def test_pass_never_closes_an_unresolved_conflict_by_itself(self):
+        self.evaluations = [dict(claims=[dict(task=1, claim="冲突", refs=[1], support="冲突")])]
+        self.check["resolutions"] = []
+        status, _ = self.execute()
+        state = self.run["workflow"]
+        self.assertEqual(status, "未发布")
+        self.assertEqual(state["final_reviews"][0]["failure"], "内容核验")
+        self.assertEqual(state["issue_ledger"][0]["status"], "待核对")
+        self.assertFalse(any("仅补正独立审查" in s for s, u in self.calls))
+
+    def test_resolution_must_reference_a_related_visible_source_and_approved_block(self):
+        goals = [dict(id=1), dict(id=2)]
+        blocks = ["A【E1】", "B【E2】"]
+        self.check["checks"] = [dict(goal=i, status="met", blocks=[f"B{i}"]) for i in (1, 2)]
+        conflict = dict(id="C01", refs=[2])
+        for key, block, reason in (("C01", "B1", "无关"), ("C01", "E2", "混用"),
+                                   ("C02", "B2", "未知"), ("C01", "B2", "")):
+            self.check["resolutions"] = [dict(id=key, blocks=[block], reason=reason)]
+            self.assertIsNone(validate(self.check, goals, blocks, {1, 2}, [conflict]))
+        self.check["resolutions"] = [dict(id="C01", blocks=["B2"], reason="核对了 E2")]
+        self.assertIsNone(validate(self.check, goals, blocks, {1, 2}, [dict(conflict, refs=[2, 3])]))
+        self.assertIsNotNone(validate(self.check, goals, blocks, {1, 2}, [conflict]))
+
+    def test_metadata_repair_changes_only_block_mapping(self):
+        self.check["checks"] = [dict(goal=i, status="met", blocks=[f"E{i}"]) for i in (1, 2)]
+        self.repair = dict(mapping=[dict(goal=i, blocks=[f"B{i}"]) for i in (1, 2)])
+        self.assertEqual(self.execute()[0], "已完成")
+        self.assertEqual(self.audits[0]["citations"], {"B1": ["E1"], "B2": ["E1"]})
+        self.assertEqual(self.run["workflow"]["publication"]["cited"], [1])
+        self.assertEqual(len(self.audits), 1)
+
+    def test_full_delivery_cannot_expand_explicit_approval_or_skip_a_goal(self):
+        self.check["approved_blocks"] = ["B1"]
+        goals = [dict(id=1), dict(id=2)]
+        self.assertIsNone(validate(self.check, goals, ["原理【E1】", "步骤【E1】"], {1}, []))
+        self.check.pop("approved_blocks")
+        self.check["checks"].pop()
+        self.assertEqual(self.execute()[0], "未发布")
+        self.assertFalse(any("仅补正独立审查" in s for s, u in self.calls))
+
+    def test_metadata_repair_cannot_author_or_expand_scope(self):
+        self.check["checks"][1]["refs"] = [99]
+        self.repair = dict(verdict="PASS", approved_blocks=["B1", "B2"], text="替换正文",
+                           mapping=[dict(goal=i, blocks=[f"B{i}"]) for i in (1, 2)])
+        status, answer = self.execute()
+        self.assertEqual(status, "未发布")
+        self.assertNotIn("替换正文", answer)
+        self.assertEqual(sum("仅补正独立审查" in s for s, u in self.calls), 1)
+        self.assertEqual(execution_path(dict(self.run, status=status))[-2][0]["status"], "记录异常")
+        self.assertNotIn("publication", self.run["workflow"])
+
+    def test_bad_reference_can_only_leave_explicit_standalone_blocks(self):
+        self.drafts = ["保留【E1】\n\n不应泄漏【E99】"]
+        self.check["checks"] = [dict(goal=i, status="met", blocks=[f"B{i}"]) for i in (1, 2)]
+        self.assertIsNone(validate(self.check, [dict(id=1), dict(id=2)], self.drafts[0].split("\n\n"), {1}, []))
+        self.check["independent_blocks"] = ["B1"]
+        status, answer = self.execute()
+        self.assertEqual(status, "部分完成")
+        self.assertIn("保留【E1】", answer)
+        self.assertNotIn("不应泄漏", answer)
+        self.assertFalse(any("不应泄漏" in u for s, u in self.calls if "脑图" in s))
+        state = self.run["workflow"]
+        self.assertEqual(state["final_reviews"][0]["excluded"], [2])
+        self.assertEqual(state["requirements"][1]["status"], "缺证")
+        self.assertEqual(state["publication"]["verdict"], "LIMITED")
+
+    def test_revision_accepts_prefixed_block_numbers(self):
+        self.verdicts = [dict(verdict="REWORK", issues=[dict(block="B2", goal=2, reason="范围过宽")])]
+        self.drafts.append(json.dumps(dict(patches=[dict(block="B2", text="修正范围【E1】")])))
+        self.assertEqual(self.execute(), ("已完成", "原理【E1】\n\n修正范围【E1】"))
+        self.assertEqual(self.audits[1]["blocks"]["B2"], "修正范围【E1】")
+
+    def test_late_scope_change_invalidates_pass_and_discards_layout(self):
+        self.limit.current_scope = lambda: False
+        status, _ = self.execute()
+        self.assertEqual(status, "未发布")
+        self.assertFalse({"publication", "mindmap", "approval"} & set(self.run["workflow"]))
+        self.assertFalse({"answer_layout", "full_mindmap"} & {k for k, _ in self.events})
+
+    def test_counterexample_is_triggered_after_review_and_runs_once(self):
+        self.evaluations = [dict(query="limitations", gap="例外", target=1, action="counterexample")]
+        self.execute()
+        state = self.run["workflow"]
+        self.assertEqual([t["attempt"] for t in state["tasks"]], [1, 1])
+        self.assertEqual(state["plan_version"], 2)
+        path = [n for layer in execution_path(self.run) for n in layer]
+        self.assertEqual([n["id"] for n in path[:5]], ["plan", "task-1", "check-1", "task-2", "check-2"])
+        self.assertEqual(path[3]["depends_on"], ["check-1"])
+
+    def test_budget_blocks_before_dispatch(self):
+        self.run["policy"]["max_model_calls"] = 1
+        self.assertEqual(self.execute()[0], "达到调用上限")
+        self.assertEqual(len(self.calls), 1)
+        self.external.assert_not_called()
+
+    def test_broken_plan_is_bounded(self):
+        self.plan["tasks"][0]["goals"] = [1]
+        self.assertFalse(valid_plan(self.plan, self.sources, 4))
+        self.plan["tasks"][0].update(goals=[1, 2], depends_on=[1])
+        self.assertEqual(self.execute()[0], "失败")
+        self.assertEqual(sum("制定研究计划" in s for s, _ in self.calls), 3)
+        self.external.assert_not_called()
+
+    def test_clarification_only_when_requested(self):
+        self.intent = dict(action="clarify", question="希望到哪一步？", options=["研究原理", "运行示例"])
+        status, message = self.execute()
+        self.assertEqual(status, "等待补充")
+        self.assertIn("运行示例", message)
+        self.assertEqual(len(self.calls), 1)
+
+    def test_no_library_permission_is_not_an_empty_library(self):
+        self.run["policy"]["tools"] = []
+        self.run["question"] = "当前我的知识库有哪些资料？"
+        self.assertIn("权限", self.execute()[1])
+        self.assertFalse(self.calls)
+
+    def test_execution_cannot_be_attested_by_a_read_only_worker(self):
+        self.plan["goals"][1]["kind"] = "execution"
+        self.assertEqual(self.execute()[0], "未发布")
+        self.assertNotIn("publication", self.run["workflow"])
+
+    def test_disallowed_skills_and_search_stay_disabled(self):
+        self.scope.update(domain_skills=["medicine"])
+        self.run["policy"].update(skills=[], tools=["library"])
+        self.local = "need external results"
+        self.assertEqual(self.execute()[0], "已完成")
+        self.external.assert_not_called()
+        self.assertEqual(self.run["domain_skill_ids"], [])
+        self.assertNotIn("answer_layout", [k for k, _ in self.events])
+
+    def test_finish_skips_new_investigations_and_still_reviews(self):
+        self.plan["tasks"].append(dict(title="核对", question="alpha", query="alpha",
+                                       goals=[1], depends_on=[1]))
+        self.evaluations = [dict(query="limitations", gap="例外", target=1, action="counterexample")]
+        def emit(kind, value):
+            if kind == "workflow" and value[0].get("tasks") and value[0]["tasks"][0]["status"] == "已完成":
+                self.limit.finish.set()
+        execute(self.run, self.sources, self.config, "", "dark", self.limit, emit,
+                model=self.model, academic=self.external)
+        self.assertEqual([t["status"] for t in self.run["workflow"]["tasks"]], ["已完成", "未执行"])
+        self.assertEqual(len(self.audits), 1)
+
+    def test_worker_round_trip_has_tagged_events(self):
+        def mock_execute(*args):
+            return execute(*args, model=self.model, academic=self.external)
+        with patch("paperreader.research_agent.service.execute", side_effect=mock_execute):
+            execute_run(self.run, self.sources, self.config, "", "dark", self.limit,
+                        lambda _, v: self.events.append(v))
+        self.assertEqual(self.events[-1]["value"][0], "已完成")
+        self.assertEqual(self.events[-2]["value"][0]["publication"]["verdict"], "PASS")
+        self.assertTrue(all(e["epoch"] == 1 and e["session_id"] == "default" for e in self.events))
+        self.assertFalse(any(e["kind"] == "trace_model" for e in self.events))
+
+
+class RuntimeTests(unittest.TestCase):
+    def setUp(self):
+        self.space = dict(id="p", runs=[])
+        self.run = prepare_run(self.space, [], "test", {})
+        self.limit = RunLimit()
+        self.limit.allowance = Allowance(resolve(), {})
+        self.limit.reserve_review = True
+
+    def test_policy_intersection_including_explicit_empty_and_invalid(self):
+        from paperreader.research_agent.policy import policy_guard
+        with TemporaryDirectory() as root:
+            path = Path(root) / "research-policy.json"
+            path.write_text(json.dumps(dict(
+                **{"global": dict(tools=["library", "web"], skills=["medicine"], max_searches=3)},
+                projects=dict(p=dict(tools=["library", "crossref"], skills=[], max_searches=9)))))
+            policy = read_policy(root, "p")
+            self.assertEqual(policy["tools"], ["library"])
+            self.assertEqual(policy["max_searches"], 3)
+            self.assertEqual(policy["skills"], [])
+            self.limit.authorized = policy_guard(root, "p", policy)
+            self.limit.before_dispatch()
+            path.write_text('{"global":{"tools":[]}}')
+            with self.assertRaises(AnalysisStopped):
+                self.limit.before_dispatch()
+            self.assertTrue(self.limit.revoked)
+            for malformed in ({"tools": ["unknown"]}, {"max_model_calls": True}, {"skills": "text"},
+                              {"tools": None}, {"mcp": True}):
+                with self.assertRaises(ValueError):
+                    resolve(malformed)
+
+    def test_sibling_cache_is_atomic_and_scoped(self):
+        budget = Allowance(resolve(dict(max_searches=1)), {})
+        def request():
+            budget.charge("searches")
+            return [dict(text="original")]
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            results = list(pool.map(lambda _: budget.search("X", ["web"], request), range(10)))
+        results[0][0]["text"] = "changed"
+        self.assertEqual(results[-1][0]["text"], "original")
+        self.assertEqual(budget.snapshot()["searches"], 1)
+        with self.assertRaises(Exhausted):
+            budget.search("X", ["other"], request)
+
+    def test_migration_titles_use_each_sessions_first_question(self):
+        from paperreader.research_agent.storage import ensure_session
+        space = dict(sessions=[dict(id=str(i), name="默认会话") for i in range(3)],
+                     runs=[dict(question="请问，怎么用 ACE？"), dict(session_id="1", question="如何评估？"),
+                           dict(session_id="0", question="后续问题")])
+        ensure_session(space)
+        self.assertEqual([s["name"] for s in space["sessions"]], ["怎么用 ACE", "如何评估", "新会话"])
+
+    def test_migration_history_and_handoff(self):
+        with TemporaryDirectory() as root:
+            path = Path(root) / "research-spaces.json"
+            payload = json.dumps([dict(id="p", schema_version=2, runs=[
+                dict(id="a", status="已完成", answer="original", question="Q", sources=["allowed"])])])
+            path.write_text(payload)
+            space = ResearchStore(path).load()[0]
+            self.assertEqual(path.with_suffix(".v2.bak").read_text(), payload)
+            self.assertEqual(space["runs"][0]["session_id"], "default")
+            self.assertEqual(space["sessions"][0]["name"], "Q")
+            self.assertEqual(session_history(space, space["runs"], set()), "")
+            self.assertIn("original", session_history(space, space["runs"], {"allowed"}))
+            space["sessions"].append(dict(id="b", name="新会话"))
+            space["session_id"] = "b"
+            self.assertEqual(session_history(space, space["runs"], {"allowed"}), "")
+            with self.assertRaises(ValueError):
+                prepare_run(space, [], "test", {}, old=space["runs"][0])
+        run = self.run
+        run["workflow"]["usage"] = dict(model_calls=4)
+        self.space["runs"].append(run)
+        resumed = prepare_run(self.space, [], "test", {}, old=run)
+        self.assertEqual(resumed["epoch"], 2)
+        self.assertEqual(resumed["usage_before"]["model_calls"], 4)
+        self.space["runs"].append(resumed)
+        with self.assertRaises(ValueError):
+            prepare_run(self.space, [], "test", {}, old=run)
+
+    def test_side_question_never_receives_unpublished_draft_or_overwrites_goal(self):
+        self.run["workflow"].update(draft="not public", plan_version=2)
+        self.run["evidence"] = [dict(level="原文", text="verified excerpt"), dict(level="题录", text="metadata")]
+        message = receive(self.run, "什么是策略？", self.limit)
+        snapshot = snapshot_question(self.run, message)
+        self.assertNotIn("not public", str(snapshot))
+        self.assertNotIn("metadata", str(snapshot))
+        reply = quick_reply(snapshot, {}, "", self.limit, model=Mock(return_value="策略【E1】【E2】"))
+        self.assertIn("【E1】", reply)
+        self.assertNotIn("【E2】", reply)
+        self.assertFalse(accept_reply(self.run, message["id"], 0, reply))
+        self.assertTrue(accept_reply(self.run, message["id"], 1, reply))
+        self.assertFalse(accept_reply(self.run, message["id"], 1, "duplicate"))
+        self.assertEqual(self.run["workflow"]["plan_version"], 2)
+        self.assertEqual(self.limit.allowance.snapshot()["model_calls"], 1)
+
+    def test_explicit_controls_do_not_invoke_model(self):
+        receive(self.run, "暂停研究", self.limit)
+        self.assertTrue(self.limit.paused.is_set())
+        self.assertIn("暂停", receive(self.run, "查看进度", self.limit)["reply"])
+        receive(self.run, "继续研究", self.limit)
+        self.assertFalse(self.limit.paused.is_set())
+        receive(self.run, "结束并总结", self.limit)
+        self.assertTrue(self.limit.finish.is_set())
+        self.assertFalse(self.limit.stop.is_set())
+        receive(self.run, "停止研究", self.limit)
+        with self.assertRaises(AnalysisStopped):
+            self.limit.check()
+        self.assertEqual(self.limit.allowance.snapshot()["model_calls"], 0)

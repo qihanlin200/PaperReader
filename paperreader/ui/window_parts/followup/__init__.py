@@ -47,7 +47,7 @@ class FollowupMixin:
             return
         question = self.question.toPlainText().strip()
         paper = self.paper
-        quoted = bool(self.quote)
+        quoted = bool(self.quote) and not self.quote.startswith('[来源：AI 分析')
         quote, quote_passage = self.quote, self.quote_passage
         state = self.paper_runtime(paper)
         cancel = Event()
@@ -61,9 +61,11 @@ class FollowupMixin:
             self.error(str(exc))
             return
         config = dict(self.config)
+        full_record = paper.get('analyses', {}).get('full', {})
+        full_report = full_record.get('report', '') if full_record.get('complete') else ''
         messages = [
             {"role": "system", "content": INTENT_INSTRUCTION},
-            {"role": "user", "content": f"PDF 选区：{'有' if quoted else '无'}\n用户输入：{question}"},
+            {"role": "user", "content": f"PDF 选区：{'有' if quoted else '无'}\n已有完整全文精读报告：{'是' if full_report else '否'}\n引用的分析内容：{quote if not quoted else ''}\n用户输入：{question}"},
         ]
 
         def route(response):
@@ -92,10 +94,11 @@ class FollowupMixin:
                         self.analyze(mode=mode, resume_reading=True, paper=paper)
                     else:
                         self.continue_followup(followup, instruction=question, paper=paper)
-                elif intent in ('quick', 'deep'):
-                    state['submission_feedback']['intent'] = 'AI 快读分析' if intent == 'quick' else 'AI 精读分析'
+                elif intent in ('quick', 'full', 'deep'):
+                    state['submission_feedback']['intent'] = {'quick': 'AI 快读分析', 'full': 'AI 全文精读', 'deep': 'AI 分段精读'}[intent]
                     self.update_submission_status(paper, f"已识别为{state['submission_feedback']['intent']}，正在启动…")
-                    self.analyze(mode=intent, paper=paper)
+                    self.analyze(mode=intent, paper=paper, instruction=question,
+                                 previous_report=full_report if intent == 'deep' else '')
                 else:
                     state['submission_feedback']['intent'] = '论文追问'
                     self.update_submission_status(paper, "已识别为论文追问，正在检索原文…")

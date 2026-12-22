@@ -39,6 +39,8 @@ class Theme:
     panel_inset: int = 0
     heading_background: Optional[str] = None
     question_placeholder: str = "继续追问，或引用原文…"
+    user_avatar: Optional[Path] = None
+    preview: Optional[Path] = None
 
 
 def _asset(folder, name):
@@ -104,11 +106,13 @@ def _load_theme(folder):
         banner_crop=(crop_top, crop_bottom),
         banner_background=_color(data.get("banner_background", "#111a28")),
         workspace_background=_asset(folder, data.get("workspace_background")),
+        preview=_asset(folder, data.get("preview")),
         brand_icon=_asset(folder, data.get("brand_icon")),
         header_height=_dimension(data.get("header_height", 58), 48, 180),
         panel_inset=_dimension(data.get("panel_inset", 0), 0, 8),
         heading_background=_color(data["heading_background"]) if "heading_background" in data else None,
         question_placeholder=_label(data.get("question_placeholder", "继续追问，或引用原文…")),
+        user_avatar=_asset(folder, data.get("user_avatar")),
     )
 
 

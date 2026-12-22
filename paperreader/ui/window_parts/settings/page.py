@@ -26,5 +26,5 @@ class SettingsPageMixin:
     def settings(self):
         return open_settings(self)
 
-    def build_model_settings(self, dialog, form):
-        return build_model_settings(self, dialog, form, Job)
+    def build_model_settings(self, panel, form):
+        return build_model_settings(self, panel, form, Job)

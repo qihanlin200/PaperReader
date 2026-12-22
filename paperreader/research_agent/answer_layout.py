@@ -88,13 +88,11 @@ def validate_layout(layout, count, blocks=None):
     return sorted(seen) == list(range(count))
 
 
-def generate_answer_layout(answer, call, trace=lambda message: None, *, force=False):
+def layout_blocks(answer, *, force=False):
+    """Reproduce the exact source blocks used by a saved presentation."""
     blocks = answer_blocks(answer)
     if not blocks and force and answer.strip():
         blocks = [answer]
-    if not blocks:
-        trace("跳过排版 · 短回答")
-        return None
     # These ranges let the model divide a single plain paragraph by sentence.
     if len(blocks) == 1 and not re.search(r"(?m)^\s*[#|`~>*+-]", blocks[0]):
         blocks = re.split(r"(?<=[。！？])(?=\S)|(?<=[.!?]) +", blocks[0])
@@ -102,6 +100,14 @@ def generate_answer_layout(answer, call, trace=lambda message: None, *, force=Fa
         batch_size = (len(blocks) + 47) // 48
         blocks = ["\n\n".join(blocks[start:start + batch_size])
                   for start in range(0, len(blocks), batch_size)]
+    return blocks
+
+
+def generate_answer_layout(answer, call, trace=lambda message: None, *, force=False):
+    blocks = layout_blocks(answer, force=force)
+    if not blocks:
+        trace("跳过排版 · 短回答")
+        return None
     try:
         trace(f"模型生成排版 · {len(blocks)} 个原文块")
         raw = call(POSTPROCESS_SKILLS["answer_layout"].prompt,
@@ -114,10 +120,17 @@ def generate_answer_layout(answer, call, trace=lambda message: None, *, force=Fa
         trace("排版回退 · 组件或原文覆盖校验失败")
     except Exception as exc:
         trace(f"排版回退 · {type(exc).__name__}")
+    return local_layout(blocks)
+
+
+def local_layout(blocks):
+    """Use the original Markdown block order, with no model round trip."""
     groups = []
     for index, block in enumerate(blocks):
         component = ("Diagram" if re.search(r"(?m)^\s*```mermaid\b", block) else
                      "Table" if re.search(r"(?m)^\s*\|?.+\|.+\n\s*\|?\s*:?-{3,}:?", block) else "Text")
+        if component == "Text" and block.startswith("### "):
+            component = "Card"
         groups.append({"component": component, "items": [{"title": "", "blocks": [index]}]})
     layout = {"groups": groups}
     if validate_layout(layout, len(blocks), blocks):

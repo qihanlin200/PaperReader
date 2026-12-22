@@ -5,6 +5,7 @@ from PySide6.QtWidgets import (
     QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea,
     QSizePolicy, QVBoxLayout, QWidget,
 )
+from paperreader.ui.research_report import ReportFold, report_note
 
 
 class EvidenceMatrix(QScrollArea):
@@ -32,6 +33,8 @@ class EvidenceMatrix(QScrollArea):
         if groups == self.groups:
             return
         self.groups = groups
+        expanded_reviews = {item["key"] for item in self.group_rows
+                            if item["review"] and item["review"].toggle.isChecked()}
         while self.body_layout.count():
             item = self.body_layout.takeAt(0)
             widget = item.widget()
@@ -47,12 +50,12 @@ class EvidenceMatrix(QScrollArea):
             self.body_layout.addWidget(empty, 1)
         else:
             for index, group in enumerate(groups):
-                self._add_group(group, index)
+                self._add_group(group, index, group["key"] in expanded_reviews)
             self.body_layout.addStretch()
         self._reflow_cards(force=True)
         self.verticalScrollBar().setValue(0)
 
-    def _add_group(self, group, index):
+    def _add_group(self, group, index, review_open):
         row = QWidget()
         row.setObjectName("ResearchEvidenceTaskRow")
         outer = QHBoxLayout(row)
@@ -91,13 +94,20 @@ class EvidenceMatrix(QScrollArea):
         subtasks_layout = QVBoxLayout(subtasks_widget)
         subtasks_layout.setContentsMargins(10, 0, 0, 0)
         subtasks_layout.setSpacing(10)
+        review = None
+        if group.get("review"):
+            review = ReportFold("证据与可信度", "shield", group.get("review_summary", ""))
+            for title, markup in group["review"]:
+                review.items.addWidget(report_note(title, markup, self.anchorClicked.emit))
+            review.toggle.setChecked(review_open)
+            subtasks_layout.addWidget(review)
         for subtask in group.get("subtasks", ()):
             self._add_subtask(subtask, subtasks_layout)
         content_layout.addWidget(subtasks_widget)
         outer.addWidget(content, 1)
         self.body_layout.addWidget(row)
         item = {"key": group["key"], "row": row, "header": header,
-                "arrow": arrow, "content_widget": subtasks_widget}
+                "arrow": arrow, "content_widget": subtasks_widget, "review": review}
         self.group_rows.append(item)
         self._apply_collapse(item)
 

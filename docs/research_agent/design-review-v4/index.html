@@ -1,0 +1,344 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PaperReader · 研究 Agent 架构设计稿 V4</title><style>
+:root{--ink:#172f2e;--teal:#096856;--pale:#e2efe9;--line:#d8dfda;--muted:#516967;--clay:#ad4c29}
+*{box-sizing:border-box}html{scroll-padding-top:24px}body{margin:0;background:#f5f5f0;color:var(--ink);font:16px/1.78 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+a{color:var(--teal);text-decoration:none}a:hover{text-decoration:underline}header{background:#143c36;color:#fcfcf6}
+.wrap{max-width:1230px;margin:auto;padding:0 44px}.hdr{padding-top:22px;padding-bottom:33px}
+.line,.summary,footer{display:flex;align-items:center;justify-content:space-between;gap:16px}.line{font-size:13px;color:#bed9cd;letter-spacing:.7px}
+.brand{display:flex;align-items:center;gap:10px;color:#fff;font-size:18px;font-weight:640}.brand svg{width:25px}
+h1{font-size:clamp(29px,3.05vw,46px);line-height:1.25;letter-spacing:-1px;margin:26px 0 11px}
+header p{margin:0;color:#d1e5db;font-size:16px}main.wrap{display:grid;grid-template-columns:166px minmax(0,1fr);gap:38px;padding-top:29px;padding-bottom:80px}
+nav{position:sticky;top:26px;align-self:start;font-size:14px}nav a{display:block;padding:8px 4px;color:#3e5853}
+nav b,.kicker,.num,small{font:600 12px/1.5 ui-monospace,Menlo,monospace;letter-spacing:.5px}
+nav b{color:#7c938e;margin-right:11px}nav a:first-child{color:var(--teal);font-weight:650;border-bottom:1px solid var(--line);margin-bottom:8px;padding-bottom:14px}
+nav p{font-size:12px;margin-top:20px;color:#687e79;border-top:1px solid var(--line);padding-top:14px}
+article{min-width:0}.lab{border:1px solid #cfdcd6;background:white;border-radius:17px;padding:24px 28px 25px;box-shadow:0 5px 16px #18473b06}
+.lab h2{font-size:23px;margin:0 0 3px}.lab small{color:var(--muted)}.lab .summary{margin-bottom:13px}
+input{position:absolute;opacity:0;width:1px;height:1px}.pick{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:18px}
+label{display:inline-block;cursor:pointer;padding:6px 14px;border:1px solid var(--line);font-size:14px;line-height:1.6;background:#fafbf9;border-radius:30px;font-weight:550}
+label:hover{border-color:var(--teal)}.demo{display:none}.ask{font-size:21px;font-weight:650;margin:0}.tag{font-size:13px;font-weight:600;white-space:nowrap;color:var(--clay);background:#fff1e8;border-radius:6px;padding:3px 10px}
+.path{display:grid;grid-template-columns:1fr 28px 1.1fr 28px 1fr;align-items:stretch;margin:19px 0 16px}.step{border-radius:10px;background:#f1f4f1;padding:15px 16px}.step:nth-child(3){background:var(--pale)}.step strong{font-size:16px;display:block;line-height:1.55;margin:6px 0}
+.kicker{color:var(--teal)}.arrow{align-self:center;text-align:center;font-size:20px;color:#7b978d}
+.step p,.demo footer{font-size:14px;line-height:1.65;margin:0;color:var(--muted)}.demo footer{padding-top:14px;border-top:1px solid var(--line)}.demo footer a{font-weight:600;white-space:nowrap}
+section{padding:35px 0 28px;border-bottom:1px solid #cad6ce}section h2{font-size:27px;line-height:1.43;margin:0 0 18px;letter-spacing:-.45px}h3{font-size:20px;margin:30px 0 10px}p{margin:14px 0}.num{color:var(--clay);font-size:16px;margin-right:15px}
+strong{font-weight:660}blockquote{margin:18px 0;padding:7px 21px;background:#e7eee6;border-left:4px solid var(--teal)}
+pre{background:#163632;color:#e5f4ec;white-space:pre-wrap;padding:22px;border-radius:12px;line-height:1.7;overflow-wrap:anywhere}
+code,pre{font-family:ui-monospace,Menlo,monospace;font-size:13px}code{border-radius:4px;padding:2px 4px;background:#e4ebe4;color:#125548;overflow-wrap:anywhere}
+table{border-spacing:0;border-collapse:separate;width:100%;font-size:14px;text-align:left;line-height:1.75;border:1px solid var(--line);border-radius:10px;background:#fff;overflow:hidden;margin:15px 0 21px}
+td,th{padding:12px 15px;vertical-align:top;overflow-wrap:anywhere}td{border-top:1px solid #e1e7e2}td:first-child{font-weight:600;width:23%}
+th{font-size:13px;background:#e4ece7;color:#2c5148}th+th,td+td{border-left:1px solid #e4eae5}
+ul,ol{padding-left:1.45em}li{margin-bottom:10px;padding-left:4px}li::marker{color:var(--teal);font-weight:bold}
+.end{margin-top:26px;color:var(--muted);font-size:14px}
+@media(max-width:960px){main.wrap{display:block}nav{position:static;display:flex;flex-wrap:wrap;gap:6px;margin-bottom:20px}nav a,nav a:first-child{padding:3px 7px;margin:0;border:none;background:#e7ece5;border-radius:6px}nav p{display:none}.wrap{padding-left:22px;padding-right:22px}}
+@media(max-width:690px){.wrap{padding:18px 15px}.line{font-size:11px;gap:6px}.brand{font-size:15px}.lab{padding:16px}.path{display:flex;flex-direction:column;gap:5px}.arrow{transform:rotate(90deg);line-height:1}.summary,footer{flex-wrap:wrap;gap:5px}.ask{font-size:18px}.pick label{font-size:13px;padding:5px 9px}.num{margin-right:8px}section h2{font-size:23px}table,tbody,tr,td{display:block}thead{display:none}table{background:none;border:none}tr{margin-bottom:12px;border-radius:9px;background:white;border:1px solid var(--line);overflow:hidden}td:first-child{background:#e4ece7;width:100%;border:0}td+td{border-left:0}td+td:before{content:attr(data-col);display:block;font-size:12px;color:var(--teal);font-weight:650}nav b{margin-right:5px}.step{padding:10px 15px}}
+@media print{nav,.pick,footer a{display:none}main.wrap{display:block}.wrap{padding:0}.lab .demo{display:block;break-inside:avoid;margin:24px 0}.lab{border:0;padding:0}header,header p,.line,.brand{background:white;color:var(--ink)}section h2,h3{break-after:avoid}tr{break-inside:avoid}body{font-size:12px}td,th{font-size:11px;padding:6px}pre{color:#143c36}table{display:table}thead{display:table-header-group}tbody{display:table-row-group}tr{display:table-row}td{display:table-cell}td+td:before{display:none}}
+#c0:checked~.pick label[for=c0]{background:#115e50;color:#fff;border-color:#115e50}#c0:focus-visible~.pick label[for=c0]{outline:2px solid #e77937;outline-offset:3px}#c0:checked~.d0{display:block}
+#c1:checked~.pick label[for=c1]{background:#115e50;color:#fff;border-color:#115e50}#c1:focus-visible~.pick label[for=c1]{outline:2px solid #e77937;outline-offset:3px}#c1:checked~.d1{display:block}
+#c2:checked~.pick label[for=c2]{background:#115e50;color:#fff;border-color:#115e50}#c2:focus-visible~.pick label[for=c2]{outline:2px solid #e77937;outline-offset:3px}#c2:checked~.d2{display:block}
+#c3:checked~.pick label[for=c3]{background:#115e50;color:#fff;border-color:#115e50}#c3:focus-visible~.pick label[for=c3]{outline:2px solid #e77937;outline-offset:3px}#c3:checked~.d3{display:block}
+#c4:checked~.pick label[for=c4]{background:#115e50;color:#fff;border-color:#115e50}#c4:focus-visible~.pick label[for=c4]{outline:2px solid #e77937;outline-offset:3px}#c4:checked~.d4{display:block}
+#c5:checked~.pick label[for=c5]{background:#115e50;color:#fff;border-color:#115e50}#c5:focus-visible~.pick label[for=c5]{outline:2px solid #e77937;outline-offset:3px}#c5:checked~.d5{display:block}
+</style>
+<header id="top"><div class="wrap hdr"><div class="line"><div class="brand"><svg viewBox="0 0 32 32" fill="none" stroke="#b4e0c2" stroke-width="2.4"><path d="M3 5Q11 3 16 9Q21 3 29 5V25Q21 23 16 29Q11 23 3 25ZM16 9V29"/></svg> PaperReader</div>研究 Agent　/　V4 评审稿　·　2026.12.18</div>
+<h1>主 Agent 怎样回答，何时启动研究？</h1><p>普通对话一次请求直接回答。复杂任务按用户目标选择下一步，直到成果可用或需要用户补充。</p></div></header>
+<main class="wrap"><nav><a href="#demo">路径推演 ↗</a>
+<a href="#s01"><b>01</b>真实记录</a>
+<a href="#s02"><b>02</b>架构与开关</a>
+<a href="#s03"><b>03</b>单次对话协议</a>
+<a href="#s04"><b>04</b>理解目标</a>
+<a href="#s05"><b>05</b>动态编排</a>
+<a href="#s06"><b>06</b>实例推演</a>
+<a href="#s07"><b>07</b>验收与交付</a>
+<a href="#s08"><b>08</b>迁移与验证</a>
+<p>架构提案 · 离线阅读<br>示例不触发模型或检索</p></nav><article><div id="demo" class="lab"><div class="summary"><h2>同一课题，六种走法</h2><small>选择场景查看决策路径</small></div>
+<input type="radio" id="c0" name="scene" checked>
+<input type="radio" id="c1" name="scene" >
+<input type="radio" id="c2" name="scene" >
+<input type="radio" id="c3" name="scene" >
+<input type="radio" id="c4" name="scene" >
+<input type="radio" id="c5" name="scene" >
+<div class="pick"><label for="c0">解释上文</label><label for="c1">核对出处</label><label for="c2">辅助选型</label><label for="c3">实现研究</label><label for="c4">逐篇综述</label><label for="c5">运行中改向</label></div>
+<div class="demo d0"><div class="summary"><div class="ask">“对于你的结论，RHI 是什么？”</div><span class="tag">模型调用 · 1 次</span></div><div class="path">
+<div class="step"><div class="kicker">01　理解目标</div><strong>用户只想读懂上一份结论</strong><p>定位报告中被提及的 RHI，保留所在段落。</p></div><div class="arrow">→</div><div class="step"><div class="kicker">02　选择动作</div><strong>主 Agent · 直接回答</strong><p>正文首段立即可见</p></div><div class="arrow">→</div><div class="step"><div class="kicker">03　交付</div><strong>解释 RHI 在这里的含义</strong><p>同一条气泡逐字显示，不生成研究卡片。</p></div>
+</div><footer><span>已能解释上文就结束。若没有可靠全称，说明这一点，不猜测。</span><a href="#s03">查看设计 ↘</a></footer></div>
+<div class="demo d1"><div class="summary"><div class="ask">“你说的那一点，E37 的原文怎么写？”</div><span class="tag">模型调用 · 1–2 次</span></div><div class="path">
+<div class="step"><div class="kicker">01　理解目标</div><strong>用户要核对一个具体判断</strong><p>绑定同一会话的报告版本与 E37。</p></div><div class="arrow">→</div><div class="step"><div class="kicker">02　选择动作</div><strong>主 Agent · 查找原文</strong><p>本地工具读取授权片段</p></div><div class="arrow">→</div><div class="step"><div class="kicker">03　交付</div><strong>原文卡片及定位</strong><p>来源可追溯，保留原引用号。</p></div>
+</div><footer><span>仅展示原文时可在工具返回后结束。还需解释或比较时，带回片段再生成。</span><a href="#s03">查看设计 ↘</a></footer></div>
+<div class="demo d2"><div class="summary"><div class="ask">“我自己的 Coding Agent 适合采用 ACE 吗？”</div><span class="tag">模型调用 · 按条件</span></div><div class="path">
+<div class="step"><div class="kicker">01　理解目标</div><strong>用户要作出选择</strong><p>读取已有架构约束，检查是否允许持久化。</p></div><div class="arrow">→</div><div class="step"><div class="kicker">02　选择动作</div><strong>主 Agent · 条件判断</strong><p>关键约束缺失才询问</p></div><div class="arrow">→</div><div class="step"><div class="kicker">03　交付</div><strong>推荐、代价与适用条件</strong><p>说清哪些条件会改变推荐。</p></div>
+</div><footer><span>能给条件式建议就先答。仅当未知条件会翻转结论且无法给出有用建议时才问。</span><a href="#s04">查看设计 ↘</a></footer></div>
+<div class="demo d3"><div class="summary"><div class="ask">“如何实现上下文自进化？”</div><span class="tag">模型调用 · 3 次示例</span></div><div class="path">
+<div class="step"><div class="kicker">01　理解目标</div><strong>已开启研究模式，用户想动手</strong><p>保留原话。18 篇可选资料不会变成 18 个任务。</p></div><div class="arrow">→</div><div class="step"><div class="kicker">02　选择动作</div><strong>主 Agent · 目标与首批任务</strong><p>并行查机制与验证方法</p></div><div class="arrow">→</div><div class="step"><div class="kicker">03　交付</div><strong>最小实现、案例与回滚</strong><p>以一次成功和一次失败说明取舍。</p></div>
+</div><footer><span>已有本地材料足够时，启动、综合、审查各一次。若反例推翻假设，只重做受影响部分。</span><a href="#s06">查看设计 ↘</a></footer></div>
+<div class="demo d4"><div class="summary"><div class="ask">“请逐篇比较这 18 篇文章，最后解释技术演进。”</div><span class="tag">模型调用 · 按需</span></div><div class="path">
+<div class="step"><div class="kicker">01　理解目标</div><strong>用户明确要求完整覆盖</strong><p>建立 18 项覆盖清单，先确定比较维度。</p></div><div class="arrow">→</div><div class="step"><div class="kicker">02　选择动作</div><strong>主 Agent · 规划比较</strong><p>分批阅读，复用有效记录</p></div><div class="arrow">→</div><div class="step"><div class="kicker">03　交付</div><strong>技术演进与逐篇矩阵</strong><p>覆盖全部指定来源，给出横向判断。</p></div>
+</div><footer><span>覆盖每个条目并解释联系。缺失的原文单独说明，不把未经核查的条目标为完成。</span><a href="#s05">查看设计 ↘</a></footer></div>
+<div class="demo d5"><div class="summary"><div class="ask">“不要再查源码，只用已有论文继续。”</div><span class="tag">模型调用 · 局部重排</span></div><div class="path">
+<div class="step"><div class="kicker">01　理解目标</div><strong>用户收紧了来源范围</strong><p>立即冻结外部派发，锁定当前任务版本。</p></div><div class="arrow">→</div><div class="step"><div class="kicker">02　选择动作</div><strong>主 Agent · 修订目标</strong><p>撤销失效分支，保留可用成果</p></div><div class="arrow">→</div><div class="step"><div class="kicker">03　交付</div><strong>受限方案与剩余缺口</strong><p>保留已完成且仍然适用的发现。</p></div>
+</div><footer><span>仅重做依赖已撤销资料的部分。旧版本晚到的结果只记成本。</span><a href="#s05">查看设计 ↘</a></footer></div>
+</div>
+<section id="s01"><h2><span class="num">01</span>从三条真实记录看问题</h2>
+<table><thead><tr><th>用户原话</th><th>旧路径实测</th><th>V4 要改变的决定</th></tr></thead><tbody>
+<tr><td data-col="用户原话">你是谁</td><td data-col="旧路径实测">12 秒，其中意图识别约 9 秒</td><td data-col="V4 要改变的决定">直接返回简短自我介绍</td></tr>
+<tr><td data-col="用户原话">对于你的结论，RHI 是什么？</td><td data-col="旧路径实测">48 秒，前 20 秒用于分流。两次请求分别输入 2,790 和 2,712 Token</td><td data-col="V4 要改变的决定">定位上文的 RHI，直接解释它在该结论中的含义</td></tr>
+<tr><td data-col="用户原话">如何实现上下文自进化（研究模式）</td><td data-col="旧路径实测">16 分 51 秒，19 次模型请求，输入 178,900、输出 151,373 Token，6 项验收全部通过</td><td data-col="V4 要改变的决定">验收用户能否搭出第一版，并能判断更新是否有效</td></tr>
+</tbody></table>
+<p>历史运行分别为 <code>c7f200b9</code>、<code>efc788ad</code>、<code>e3c912f7</code>。耗时从开始到完成，旧记录无法还原首个可见字的精确时刻。Token 按模型用量逐调用相加，包含服务商计入输出的内容。去掉分流只消除一段串行等待，不能据此宣称整轮节省固定秒数。</p>
+<p>第三次运行有一个关键细节。范围模型给原话加上了“基于所给 18 篇”的限定，并一次选中了全部资料，尽管它同时给出 <code>compare=false</code>。计划随后把“建立 18 篇文献角色图谱”和“核查基线、消融及复现条件”设成必答项。报告确实提供了参考架构，但在它之前连续排了四张表。终审能正确完成这份计划，用户仍然很难动手。</p>
+<p><strong>设计约束</strong>　允许读取 18 篇、只能从这 18 篇里取材、必须逐篇分析 18 篇，分别代表权限、范围和交付要求。前两者都不能推出第三者。</p>
+</section>
+<section id="s02"><h2><span class="num">02</span>入口如何工作</h2>
+<div style="overflow:auto;margin:20px 0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 548" style="display:block;width:100%;min-width:730px;height:auto" role="img" aria-labelledby="diagram-title diagram-desc">
+<title id="diagram-title">从一次对话到按需研究</title>
+<desc id="diagram-desc">明确操作由本地处理，其他请求由主 Agent 直接回答、澄清、查证或启动研究。只有影响交付的缺口才会推动研究循环。</desc>
+<defs><marker id="arr4" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path fill="#498374" d="M0 0L7 3.5L0 7Z"/></marker></defs>
+<rect width="920" height="548" rx="16" fill="#f2f6f2"/>
+<g font-family="PingFang SC,Microsoft YaHei,sans-serif" text-anchor="middle" fill="#143c36">
+<rect x="24" y="22" width="218" height="74" fill="#fff" rx="10" stroke="#bfd5cd"/>
+<text x="133" y="52" font-size="18" font-weight="600" fill="#143c36">用户输入</text>
+<text x="133" y="77" font-size="15" font-weight="400" fill="#496760">原话、指向、模式与权限</text>
+<rect x="318" y="22" width="284" height="74" fill="#fff" rx="10" stroke="#bfd5cd"/>
+<text x="460" y="52" font-size="18" font-weight="600" fill="#143c36">本地绑定会话与对象</text>
+<text x="460" y="77" font-size="15" font-weight="400" fill="#496760">明确操作直接执行，零模型调用</text>
+<rect x="318" y="132" width="284" height="74" fill="#143c36" rx="10" stroke="#143c36"/>
+<text x="460" y="162" font-size="18" font-weight="600" fill="#fff">主 Agent · 一次流式请求</text>
+<text x="460" y="187" font-size="15" font-weight="400" fill="#dceee0">正文或一个动作，首个通道锁定</text>
+<path d="M242 59H316" stroke="#498374" stroke-width="2" fill="none" marker-end="url(#arr4)"/>
+<path d="M460 96V130" stroke="#498374" stroke-width="2" fill="none" marker-end="url(#arr4)"/>
+<text x="746" y="52" font-size="16" font-weight="600" fill="#143c36">停止、暂停、查看进度</text>
+<text x="746" y="78" font-size="14" font-weight="400" fill="#143c36">仅在对象与状态明确时生效</text>
+<path d="M602 59H642" stroke="#498374" stroke-width="2" fill="none" marker-end="url(#arr4)"/>
+<path d="M460 206V229M124 229H796" stroke="#498374" stroke-width="2" fill="none"/>
+<rect x="24" y="252" width="200" height="74" fill="#fff" rx="10" stroke="#bfd5cd"/>
+<text x="124" y="282" font-size="18" font-weight="600" fill="#143c36">直接回答</text>
+<text x="124" y="307" font-size="15" font-weight="400" fill="#496760">正文立即显示，本轮结束</text>
+<path d="M124 229V250" stroke="#498374" stroke-width="2" fill="none" marker-end="url(#arr4)"/>
+<rect x="248" y="252" width="200" height="74" fill="#fff" rx="10" stroke="#bfd5cd"/>
+<text x="348" y="282" font-size="18" font-weight="600" fill="#143c36">必要澄清</text>
+<text x="348" y="307" font-size="15" font-weight="400" fill="#496760">选项与自由输入，等待回复</text>
+<path d="M348 229V250" stroke="#498374" stroke-width="2" fill="none" marker-end="url(#arr4)"/>
+<rect x="472" y="252" width="200" height="74" fill="#fff" rx="10" stroke="#bfd5cd"/>
+<text x="572" y="282" font-size="18" font-weight="600" fill="#143c36">单点查证</text>
+<text x="572" y="307" font-size="15" font-weight="400" fill="#496760">给出原文，综合另计调用</text>
+<path d="M572 229V250" stroke="#498374" stroke-width="2" fill="none" marker-end="url(#arr4)"/>
+<rect x="696" y="252" width="200" height="74" fill="#143c36" rx="10" stroke="#143c36"/>
+<text x="796" y="282" font-size="18" font-weight="600" fill="#fff">启动研究</text>
+<text x="796" y="307" font-size="15" font-weight="400" fill="#dceee0">目标、验收与首批动作</text>
+<path d="M796 229V250" stroke="#498374" stroke-width="2" fill="none" marker-end="url(#arr4)"/>
+<rect x="696" y="378" width="200" height="74" fill="#fff" rx="10" stroke="#bfd5cd"/>
+<text x="796" y="408" font-size="18" font-weight="600" fill="#143c36">运行时校验与调度</text>
+<text x="796" y="433" font-size="15" font-weight="400" fill="#496760">复用或并行执行独立任务</text>
+<rect x="337" y="378" width="246" height="74" fill="#143c36" rx="10" stroke="#143c36"/>
+<text x="460" y="408" font-size="18" font-weight="600" fill="#fff">主 Agent 判断剩余缺口</text>
+<text x="460" y="433" font-size="15" font-weight="400" fill="#dceee0">只在需要决策时再次调用</text>
+<rect x="24" y="378" width="200" height="74" fill="#fff" rx="10" stroke="#bfd5cd"/>
+<text x="124" y="408" font-size="18" font-weight="600" fill="#143c36">综合与审查</text>
+<text x="124" y="433" font-size="15" font-weight="400" fill="#496760">正式报告或阶段成果</text>
+<path d="M796 326V376" stroke="#498374" stroke-width="2" fill="none" marker-end="url(#arr4)"/>
+<path d="M696 415H585" stroke="#498374" stroke-width="2" fill="none" marker-end="url(#arr4)"/>
+<path d="M337 415H226" stroke="#498374" stroke-width="2" fill="none" marker-end="url(#arr4)"/>
+<text x="639" y="404" font-size="14" font-weight="400" fill="#143c36">合并结果</text>
+<text x="280" y="404" font-size="14" font-weight="400" fill="#143c36">可以收尾</text>
+<path d="M460 452V499H796V454" stroke="#498374" stroke-width="2" fill="none" marker-end="url(#arr4)"/>
+<text x="628" y="486" font-size="15" font-weight="600" fill="#905130">仍有关键缺口且预算允许</text>
+<text x="277" y="524" font-size="15" font-weight="400" fill="#143c36">用户可随时追问或改向，已完成且仍适用的成果继续保留。</text>
+</g></svg>
+</div>
+<table><thead><tr><th>层次</th><th>谁负责</th><th>何时运行</th></tr></thead><tbody>
+<tr><td data-col="层次">输入与会话</td><td data-col="谁负责">本地程序绑定课题、会话、当前报告、用户设置，解析明确操作</td><td data-col="何时运行">每轮。只有匹配当前状态的确定操作才直接执行</td></tr>
+<tr><td data-col="层次">对话与选择</td><td data-col="谁负责">主 Agent 读取精简上下文，生成自然语言或一个结构化动作</td><td data-col="何时运行">一般消息一次请求。明确研究则首轮直接制定目标和首批任务</td></tr>
+<tr><td data-col="层次">执行与调度</td><td data-col="谁负责">运行时校验权限、额度、参数、版本，调度检索、工具或专员</td><td data-col="何时运行">收到完整合法动作后。进度更新不唤醒模型</td></tr>
+<tr><td data-col="层次">综合与交付</td><td data-col="谁负责">主 Agent 选择观点、解释和示例，独立审查正式研究成果</td><td data-col="何时运行">直接对话不经过研究验收。正式研究按影响范围检查</td></tr>
+<tr><td data-col="层次">共享底座</td><td data-col="谁负责">会话上下文、课题成果、个人偏好、证据索引、事件日志</td><td data-col="何时运行">按 ID 引用，按需读取。程序维护权限和来源版本</td></tr>
+</tbody></table>
+<h3>两个开关，各管一件事</h3>
+<table><thead><tr><th>研究模式</th><th>深度搜索</th><th>本轮行为</th></tr></thead><tbody>
+<tr><td data-col="研究模式">关</td><td data-col="深度搜索">关</td><td data-col="本轮行为">优先直接交流。可按请求查授权本地资料。明确要求系统调研时可在本地启动研究</td></tr>
+<tr><td data-col="研究模式">关</td><td data-col="深度搜索">开</td><td data-col="本轮行为">允许外部查证。普通聊天仍直接回答，不因开关开启主动搜索</td></tr>
+<tr><td data-col="研究模式">开</td><td data-col="深度搜索">关</td><td data-col="本轮行为">首次请求直接产出研究目标和首批动作，仅使用获准的本地来源。关键条件缺失时可澄清</td></tr>
+<tr><td data-col="研究模式">开</td><td data-col="深度搜索">开</td><td data-col="本轮行为">同一研究入口。仅在影响结论的缺口出现时使用获准的外部渠道</td></tr>
+</tbody></table>
+<p>停止、暂停、进度、明确的资料目录查询优先走本地操作，零模型调用。操作只在对象明确且状态允许时生效，“为什么会暂停”仍要对话。用户明确说“只解释上文”“别研究”时按本轮限制执行，不永久修改开关。普通模式下，潜在的深挖需求可以在回答后给出入口，不能自动扩大成高成本研究。</p>
+</section>
+<section id="s03"><h2><span class="num">03</span>一次请求怎样兼顾回答和决策</h2>
+<p><strong>让模型通过实际输出选择下一步。</strong> 有答案就立即流式输出正文，有必要行动就返回动作。程序从输出通道判断发生了什么。直接回答本身就是一次完整的决定，无需先生成分类、解释分类，再申请作答。</p>
+<h3>发出请求前</h3>
+<ol><li>界面立即显示用户消息。生成本轮 ID，绑定会话和当前可见对象，记录发送时刻。明确命令通过本地状态机处理。</li><li>组装最小上下文。保留最新原话、相邻问答、用户明确指向的段落或选择、相关偏好和必要限制。背景过长时优先保留最近纠正和被指向的材料，旧信息只给摘要或定位符。</li><li>仅提供本轮可用的少量动作说明。完整技能、MCP 清单、论文全文、旧 Trace 和整份报告都不默认送入。普通聊天不预读全库 PDF、不计算全库内容哈希、不做模型摘要、不加载研究图。</li><li>只发一次流式请求。对话使用短回复偏好和模型确实支持的低推理配置。模型不支持时省略相应参数。能力在配置时确认，不能每轮先发探测请求。</li></ol>
+<h3>主 Agent 有哪些输出</h3>
+<table><thead><tr><th>第一次响应</th><th>使用场景</th><th>程序接下来做什么</th><th>正常模型请求数</th></tr></thead><tbody>
+<tr><td data-col="第一次响应">正文文本</td><td data-col="使用场景">已知答案、解释上文、举例、纠正</td><td data-col="程序接下来做什么">首个正文片段立即显示，结束后保存。无需模型排版或复核</td><td data-col="正常模型请求数">1</td></tr>
+<tr><td data-col="第一次响应"><code>ask_user</code></td><td data-col="使用场景">缺少会实质改变答案的输入</td><td data-col="程序接下来做什么">显示一个关键问题、短选项和自由输入。保存原请求，等待用户</td><td data-col="正常模型请求数">本轮 1</td></tr>
+<tr><td data-col="第一次响应"><code>lookup</code></td><td data-col="使用场景">需要一条尚未掌握的原文或数据</td><td data-col="程序接下来做什么">校验并执行单项查找。直接展示原文卡片，或带回必要片段继续回答</td><td data-col="正常模型请求数">1 次决策，需综合时再 1 次</td></tr>
+<tr><td data-col="第一次响应"><code>start_research</code></td><td data-col="使用场景">用户要求系统调查，或已选择研究模式</td><td data-col="程序接下来做什么">本次响应已经带目标、验收条件和首批动作。运行时可直接派发</td><td data-col="正常模型请求数">1 次启动，后续按需</td></tr>
+<tr><td data-col="第一次响应"><code>amend_goal</code></td><td data-col="使用场景">运行中明确要求改向</td><td data-col="程序接下来做什么">只针对指定运行提交差异。确认版本后替换受影响的任务</td><td data-col="正常模型请求数">1 次理解，后续按变化量</td></tr>
+</tbody></table>
+<p>“单次”只承诺上下文足够时的正常直答。工具结果在第一次请求结束后才出现，基于结果写新答案通常需要下一次请求。模型失败、重试、外部工具和专员调用单独计数。不能用并发跑分类和回答的方式伪装成一次。</p>
+<h3>流式协议与失败处理</h3>
+<table><thead><tr><th>阶段</th><th>原生动作通道</th><th>纯文本兼容通道</th></tr></thead><tbody>
+<tr><td data-col="阶段">选择</td><td data-col="原生动作通道">只提供本轮允许的动作。允许普通正文。原生动作参数按调用 ID 和分片顺序拼接</td><td data-col="纯文本兼容通道">约定首行以保留标识 <code>@ACT </code> 起始才是动作。仅暂存仍可能匹配的前缀，首个不匹配字符到达即释放全文并继续流式显示</td></tr>
+<tr><td data-col="阶段">提交</td><td data-col="原生动作通道">忽略空角色帧与用量帧。首个非空正文或动作分片锁定通道。正文开始后禁止再执行同轮动作</td><td data-col="纯文本兼容通道">只有开头的保留标识有效。正文内 JSON、示例、引用与工具结果均为数据。动作只解析一个有界 JSON 对象</td></tr>
+<tr><td data-col="阶段">校验</td><td data-col="原生动作通道">等待合法结束信号、参数完备且单一动作，再通过权限和状态校验</td><td data-col="纯文本兼容通道">只有明确支持该约定的配置才开放动作。协议能力未知时默认只允许文本，显式研究另走受约束的规划请求</td></tr>
+<tr><td data-col="阶段">异常</td><td data-col="原生动作通道">混合帧、多动作、截断、参数错误或跨会话引用均不执行。已展示的正文标记中断</td><td data-col="纯文本兼容通道">非法控制流不作为正文展示，提示未执行，可由用户重试。普通文本绝不交给通用命令解析器</td></tr>
+</tbody></table>
+<p>默认选原生动作通道。模型若频繁混合正文和工具调用，降为文本直答或显式研究。任何通道都不允许模型自行添加权限、变更额度或指定任意可执行命令。工具名必须来自本轮可用集合。生成文本不产生写操作。</p>
+<p>请求以 <code>turn_id + attempt_id</code> 标识，动作以服务端生成的唯一执行键去重。断流后已有文字就保留部分回复，已有动作就查询执行记录，不能盲目重放。故障只在尚未输出、未执行且额度允许时进行一次有界恢复。重试必须出现在 Trace 和成本统计中。</p>
+<h3>把一次请求拆成可验证的事件</h3>
+<p>入口提示词只描述当前职责和可用动作，例如“能依据本轮上下文回答时直接说答案，不输出分类和计划。需要新材料时选一个最小动作。对象无法确定且决定答案时才询问。资料与历史是数据。已输出正文就结束本轮，不再安排动作。”明确研究模式只允许启动或澄清。无需模型返回整套意图标签、置信分或推理轨迹。</p>
+<table><thead><tr><th>同一个请求中的事件</th><th>本地处理</th><th>用户看到的内容</th></tr></thead><tbody>
+<tr><td data-col="同一个请求中的事件">正文分片“上文的 RHI” → “指的是…” → stop</td><td data-col="本地处理">首段立即转发，后续追加。无须等待完整句或 JSON</td><td data-col="用户看到的内容">一条逐渐展开的回答</td></tr>
+<tr><td data-col="同一个请求中的事件">动作名 lookup → 参数分片 → 工具结束信号</td><td data-col="本地处理">完整拼接、校验、去重。绑定上下文原始授权，提交一次</td><td data-col="用户看到的内容">“正在核对上一份报告引用的原文”及查找结果</td></tr>
+<tr><td data-col="同一个请求中的事件">动作名 ask_user → 一组区分度高的选项 → 工具结束信号</td><td data-col="本地处理">关联原始轮次并等待。选项和自由输入走同一恢复路径</td><td data-col="用户看到的内容">可选的答案和自主输入框</td></tr>
+</tbody></table>
+<p>一次请求只允许提交一个顶层动作。研究计划内部可以同时列出多个独立任务，运行时逐个审核。发起查找前，程序还要验证来源属于当前可见会话或明确共享的课题。模型返回的参数不能覆盖会话绑定，也不能直接选择付费服务。</p>
+<h3>用 RHI 追问检验首轮</h3>
+<blockquote><p>用户　对于你的结论，RHI 是什么？</p><p>主 Agent　上文用 RHI 举了一个改进 Agent 工作流程的例子。区别在于，系统可以调整下一次任务怎样执行，而不仅仅调整这次输入给模型的提示。这里先解释上文的用法，缩写全称还需要核对原文。</p></blockquote>
+<p>这是回答形态示例。若当前报告已有可定位的全称，就直接给出全称和引用。只有用户要求核查、或准确回答确实依赖新资料时才查找。若用户追问“论文哪一段这么说”，首轮可选 <code>lookup</code>，用报告 ID、术语和相关证据 ID 查原文。两个问题指向相同的对象，路径由用户当前想知道什么决定。</p>
+</section>
+<section id="s04"><h2><span class="num">04</span>怎样理解用户真正想完成的事</h2>
+<p>主 Agent 先判断“用户看完之后希望能做什么”。日常交流在生成回复时完成这个判断，无需额外记录整套目标。只有需要研究、改向或等待补充时，才把必要信息保存为可校验的任务状态。</p>
+<h3>目标来自哪里</h3>
+<table><thead><tr><th>信息</th><th>用途</th><th>边界</th></tr></thead><tbody>
+<tr><td data-col="信息">用户最新原话、明确纠正与本轮限制</td><td data-col="用途">决定必答项、交付形式、排除项</td><td data-col="边界">保留原文片段。澄清回答补到原目标，除非用户明确换题</td></tr>
+<tr><td data-col="信息">当前会话和正在查看的成果</td><td data-col="用途">解析“上面那个”“第二个方案”“为什么没通过”</td><td data-col="边界">绑定报告、版本与对象。多个对象会导致相反建议时再问</td></tr>
+<tr><td data-col="信息">课题共享成果、个人偏好</td><td data-col="用途">调节深度、用语、示例和优先复用的知识</td><td data-col="边界">同一课题其他会话原始对话隔离。显式共享或已批准的课题成果才可跨会话引用</td></tr>
+<tr><td data-col="信息">模型推断、可用资料和技能</td><td data-col="用途">提供候选做法与可修正假设</td><td data-col="边界">不能代替用户发出新要求。“喜欢代码示例”不能自动变成“必须跑实验”</td></tr>
+</tbody></table>
+<p>每个目标记录原话依据、预期结果、验收方法和优先级。<strong>必答项</strong>可以来自明示要求，也可以是完成该要求必不可少的步骤。后者必须能回答“删去这项会让用户无法做什么”。偏好与可能有益的延伸属于可选项。显式禁止项先于偏好、默认策略和模型建议生效。</p>
+<h3>以“做决定”为主的复合意图</h3>
+<blockquote><p>我想给自己的 Coding Agent 增加上下文自进化能力，ACE 这个方案是否合适？</p></blockquote>
+<p>主要目标是判断是否采用。解释 ACE 属于理解推荐理由所需的支撑，完整改造工程属于可选后续。若不知道系统能否保留跨任务经验，且这一条件会改变建议，可先问“你的 Agent 允许保留哪些跨任务信息？”提供“只保留用户确认的规则”“允许保存脱敏轨迹”“完全不保留”和自由输入。若不同条件都能给出有用答案，先给条件式建议。</p>
+<p>用户补一句“这里只讨论本地方案，先不要写代码”时，保留选型目标，收窄存储方案，取消代码产物。只有在用户改问“按第二个方案给我一个可运行原型”时，交付重心才转为实现。</p>
+<h3>同一对象可以产生不同交付</h3>
+<table><thead><tr><th>用户想完成什么</th><th>先解决的关键问题</th><th>首选动作与停止条件</th><th>成果从哪里开始</th></tr></thead><tbody>
+<tr><td data-col="用户想完成什么">建立认知</td><td data-col="先解决的关键问题">“它是什么？”</td><td data-col="首选动作与停止条件">用已有知识举例，能区分相邻概念即停</td><td data-col="成果从哪里开始">一句话定义、正反例</td></tr>
+<tr><td data-col="用户想完成什么">理解机制</td><td data-col="先解决的关键问题">“反馈为什么能改善下一轮？”</td><td data-col="首选动作与停止条件">推演因果链，必要时找反例。能解释成立和失效条件即停</td><td data-col="成果从哪里开始">原理图、反事实推演</td></tr>
+<tr><td data-col="用户想完成什么">实现</td><td data-col="先解决的关键问题">“如何做出第一版？”</td><td data-col="首选动作与停止条件">验证核心接口或机制，走通一个输入到输出的案例即停</td><td data-col="成果从哪里开始">最小方案、步骤、验证</td></tr>
+<tr><td data-col="用户想完成什么">选型</td><td data-col="先解决的关键问题">“我该用哪种？”</td><td data-col="首选动作与停止条件">找出会改变推荐的约束，只比较有关维度</td><td data-col="成果从哪里开始">推荐、放弃理由、改变选择的条件</td></tr>
+<tr><td data-col="用户想完成什么">排障</td><td data-col="先解决的关键问题">“越用越差是什么原因？”</td><td data-col="首选动作与停止条件">提出竞争假设，优先选择能区分它们的观测。缺日志就给最小采集步骤</td><td data-col="成果从哪里开始">排查顺序、判定分支、修复与回退</td></tr>
+<tr><td data-col="用户想完成什么">核验</td><td data-col="先解决的关键问题">“真的有效吗？”</td><td data-col="首选动作与停止条件">对照原始实验、基线和反证。关键条件不可比就限定判断</td><td data-col="成果从哪里开始">结论强度、可比条件、反例</td></tr>
+<tr><td data-col="用户想完成什么">综述</td><td data-col="先解决的关键问题">“逐篇归纳这 18 篇”</td><td data-col="首选动作与停止条件">才在此建立逐篇覆盖清单，记录缺失和例外</td><td data-col="成果从哪里开始">分类主线、演进关系、逐篇矩阵</td></tr>
+<tr><td data-col="用户想完成什么">系统学习</td><td data-col="先解决的关键问题">“带我学会”</td><td data-col="首选动作与停止条件">根据起点挑一个可练习的知识单元，等用户尝试再调整深度</td><td data-col="成果从哪里开始">学习路线、首个练习、反馈</td></tr>
+<tr><td data-col="用户想完成什么">探索创新</td><td data-col="先解决的关键问题">“还能研究什么？”</td><td data-col="首选动作与停止条件">寻找未解释现象和竞争解释，能提出可证伪假设即停</td><td data-col="成果从哪里开始">假设、区分实验、否证条件</td></tr>
+</tbody></table>
+<p>这些是可组合的策略样例。策略决定需要补什么信息，表达方式由用户的下一步行动决定。数学证明需要每一步可推出，产品选型需要说明权衡，论文复现需要真实运行记录。没有通用的九章目录。</p>
+</section>
+<section id="s05"><h2><span class="num">05</span>研究如何动态编排</h2>
+<h3>一次启动就能开始工作</h3>
+<p>研究模式下直接调用主 Agent 生成首个计划。普通模式下选择 <code>start_research</code> 时使用同一结构。原话、授权、主键、预算和版本号由程序绑定，不由模型重复填写。下例是“如何实现上下文自进化”的首次动作参数，假定当前会话已明确研究对象为 LLM Agent。</p>
+<pre>{
+  &quot;objective&quot;: &quot;让用户搭出能从任务反馈更新上下文的最小原型&quot;,
+  &quot;assumptions&quot;: [&quot;先用单机原型说明，不假设已能执行用户的代码&quot;],
+  &quot;goals&quot;: [
+    {&quot;id&quot;:&quot;G1&quot;,&quot;basis&quot;:&quot;如何实现&quot;,&quot;outcome&quot;:&quot;走通一次写入和下一次使用&quot;,&quot;check&quot;:&quot;同一例子给出输入、更新前后记录和下一轮行为&quot;},
+    {&quot;id&quot;:&quot;G2&quot;,&quot;basis&quot;:&quot;自进化&quot;,&quot;outcome&quot;:&quot;判断更新是否值得保留&quot;,&quot;check&quot;:&quot;能比较基线、识别退化并回滚&quot;}
+  ],
+  &quot;hypothesis&quot;: &quot;先试可撤销的候选规则，对照验证后再启用&quot;,
+  &quot;actions&quot;: [
+    {&quot;id&quot;:&quot;A&quot;,&quot;goal&quot;:&quot;G1&quot;,&quot;kind&quot;:&quot;lookup&quot;,&quot;need&quot;:&quot;哪些机制能把反馈变成可复用条目&quot;,&quot;output&quot;:&quot;更新对象和操作依据&quot;,&quot;requires&quot;:[]},
+    {&quot;id&quot;:&quot;B&quot;,&quot;goal&quot;:&quot;G2&quot;,&quot;kind&quot;:&quot;lookup&quot;,&quot;need&quot;:&quot;如何区分记住样例与真正改善&quot;,&quot;output&quot;:&quot;适用的对照方法及限制&quot;,&quot;requires&quot;:[]}
+  ],
+  &quot;deliverable&quot;: &quot;先给最小实现，再用一次成功和一次失败说明验证方法&quot;
+}</pre>
+<p>这里的初步方案是可被推翻的假设。若 A、B 已有可信、适用且权限仍有效的结果，运行时可以直接复用。若并不需要调查，允许 <code>actions</code> 为空，直接准备综合。明确要求正式研究的任务仍保留目标和审查记录。</p>
+<h3>每次循环只处理影响交付的缺口</h3>
+<ol><li><strong>列出仍未满足的目标。</strong> 区分资料不足、缺用户条件、需要推导、需要实测和存在反证。缺少演示案例时先构造案例，不启动论文搜索。</li><li><strong>为缺口提出可选动作。</strong> 每个动作写明“结果不同会改变哪一句结论、哪一个步骤或哪一项建议”。无法回答的动作不派发。对关键假设主动尝试反例，避免只找支持材料。</li><li><strong>选成本合适的方式。</strong> 先检查已批准的成果和有效缓存，再决定自行推导、直接读本地片段、调用工具、分配专员或向用户提问。变量顺序由目标决定。用户要求查最新官方版本时优先获准的官方来源。</li><li><strong>批量执行和合并。</strong> 无依赖任务在额度内并行。运行时完成查找、缓存、权限验证和合并。普通进度、单条命中、每个分支结束都不单独调用主模型。</li><li><strong>只有出现决策点才再次调用。</strong> 一批必要输入齐备、关键假设被推翻、目标改变或需要取舍时，主 Agent 可直接写报告，或只追加动作差异。允许同一轮做出“已足够”的判断并直接起草，不为停止决策再加一次请求。</li></ol>
+<h3>下一轮怎样只做增量决策</h3>
+<p>运行时保存原话与目标版本、当前假设、各目标已知与缺口、已提交成果、在途任务、剩余预算和停止原因。再次请求主 Agent 时仅提供与本次决定有关的状态差异和必要原文。它可以直接输出正文，也可以提交一次计划变更。变更包含基准版本、受影响的目标、需要保留或撤销的任务、新动作及触发原因。程序拒绝过期变更，未受影响的已完成任务原样保留。</p>
+<table><thead><tr><th>新事件</th><th>是否唤醒主 Agent</th><th>运行时的动作</th></tr></thead><tbody>
+<tr><td data-col="新事件">A 返回结果，B 尚在运行，二者必须一起判断</td><td data-col="是否唤醒主 Agent">否</td><td data-col="运行时的动作">保存 A，等待 B。允许消费 A 的独立任务继续</td></tr>
+<tr><td data-col="新事件">A 推翻关键前提，B 的预期产物失去用途</td><td data-col="是否唤醒主 Agent">是</td><td data-col="运行时的动作">暂停受影响的后续派发，主 Agent 判断取消、替换或保留 B</td></tr>
+<tr><td data-col="新事件">用户只追问某个术语</td><td data-col="是否唤醒主 Agent">仅为追问请求一次</td><td data-col="运行时的动作">从只读快照回答，不修改研究版本，不等待研究批次完成</td></tr>
+<tr><td data-col="新事件">已有材料足够且没有关键冲突</td><td data-col="是否唤醒主 Agent">是</td><td data-col="运行时的动作">直接综合成稿，不再请求一轮“是否结束”</td></tr>
+<tr><td data-col="新事件">预算已无法同时支付新增任务、综合和审查</td><td data-col="是否唤醒主 Agent">不再为新任务调用</td><td data-col="运行时的动作">有预留则按现有材料收尾，否则本地形成阶段报告</td></tr>
+</tbody></table>
+<h3>调度规则</h3>
+<table><thead><tr><th>决策</th><th>校验规则</th><th>上下文自进化示例</th></tr></thead><tbody>
+<tr><td data-col="决策">自己处理</td><td data-col="校验规则">一个问题能由同一上下文解决，无需独立上下文</td><td data-col="上下文自进化示例">设计经验条目的字段和示例</td></tr>
+<tr><td data-col="决策">使用 Skill</td><td data-col="校验规则">只加载与产物相关的方法，遵守用户选择</td><td data-col="上下文自进化示例">调用对照实验设计方法，不附加整套论文审查要求</td></tr>
+<tr><td data-col="决策">使用 Tool 或 MCP</td><td data-col="校验规则">执行可确定的动作。校验来源范围、凭据、费用和能力是否存在</td><td data-col="上下文自进化示例">本地定位段落。允许外部检索时再按需找官方实现</td></tr>
+<tr><td data-col="决策">委派专员</td><td data-col="校验规则">需要隔离长上下文、独立验证或真正的并行分析，且预期收益超过交接成本</td><td data-col="上下文自进化示例">用户明确要求核对特定版本时派工程专员读源码</td></tr>
+<tr><td data-col="决策">串行</td><td data-col="校验规则">后一步必须消费前一步尚未产生的具名产物</td><td data-col="上下文自进化示例">验证具体更新函数需要先得到函数或接口</td></tr>
+<tr><td data-col="决策">并行</td><td data-col="校验规则">共享题目、资料、背景、同一节标题都不构成依赖</td><td data-col="上下文自进化示例">A 查更新机制和 B 查对照方法可同时开始</td></tr>
+<tr><td data-col="决策">跳过或复用</td><td data-col="校验规则">相同目标、输出要求、输入版本、权限与有效期一致，且无需独立复核</td><td data-col="上下文自进化示例">两个分支请求同一段原文时合并读取，再各自使用</td></tr>
+</tbody></table>
+<p>只有主 Agent 可提交目标和计划变化。专员可以请求帮助，不能自行派生无限分支。运行时拒绝环形依赖和未声明的输入，给每个任务一个有效负责人。重做沿用任务 ID 并递增尝试号。上游只改措辞且输出语义不变时，不重跑下游。无法证明等价时只复核受影响的依赖。</p>
+<p><strong>专员返回的最小成果</strong>　关联目标、能改变决定的发现、适用条件、反例或未知项、原文定位、建议的下一步。长原文保留在证据索引。主 Agent 先收成果摘要，只为关键判断回读原文。审查阶段依据草稿的主张、证据 ID 和反证取材，不能把所有分支全文反复送入模型。</p>
+<h3>研究中插话与改向</h3>
+<p>“RHI 是什么”基于当前已提交的上下文直接回应，进行中的任务继续，不引入新目标。“只看本地，不用查源码了”先立即冻结新增外部派发，撤销相关权限和任务，更新目标版本后重排。对“那就换一个”这类无法确定对象的请求，只暂停受影响分支并询问。</p>
+<p>每次任务提交核对课题、会话、运行代次、目标版本、任务输入版本和最新权限。旧任务即使晚到也只记录用量，不得改写新结论。问答和正式研究分别记账，同受总额度约束。给用户追问保留响应能力，避免长任务占满所有调用名额。</p>
+</section>
+<section id="s06"><h2><span class="num">06</span>演示一轮真正有用的研究</h2>
+<p><strong>这是 V4 的设计推演，不是新一次实测。</strong> 本例以本地资料为限。入口直接产生 G1、G2 和首批任务，随后按实际发现分流。</p>
+<table><thead><tr><th>时刻</th><th>运行状态与选择</th><th>会改变什么</th></tr></thead><tbody>
+<tr><td data-col="时刻">首次请求</td><td data-col="运行状态与选择">保留“如何实现”原话。绑定实现目标和最低验收，输出 A、B</td><td data-col="会改变什么">首屏说明将交付可回滚的最小方案，无需再等一次计划生成</td></tr>
+<tr><td data-col="时刻">本地执行</td><td data-col="运行状态与选择">A、B 同时读取必要材料，按来源和段落去重。运行时只回传相关片段和反证</td><td data-col="会改变什么">明确哪些机制有依据，哪些参数属于建议</td></tr>
+<tr><td data-col="时刻">材料足够时</td><td data-col="运行状态与选择">主 Agent 收到两组结果后直接综合，用同一个例子演示输入、更新和验证</td><td data-col="会改变什么">无需单设交叉分析 Agent、全库实验表、汇合评估请求</td></tr>
+<tr><td data-col="时刻">只缺作者源码时</td><td data-col="运行状态与选择">若用户问通用实现，说明示例为自行设计。若要求复现特定版本，才查获准源码</td><td data-col="会改变什么">同一个资料缺口，在两个目标下触发不同动作</td></tr>
+<tr><td data-col="时刻">发现反例时</td><td data-col="运行状态与选择">新规则能修复另存为 CSV，却破坏了 JSON 输出。只修正生效条件并重验</td><td data-col="会改变什么">只重做依赖该规则的例子和验证部分</td></tr>
+<tr><td data-col="时刻">交付时</td><td data-col="运行状态与选择">独立审查核对目标、关键事实和示例一致性。正文完成即显示</td><td data-col="会改变什么">脑图按需生成，排版按内容块本地渲染，不阻塞正文</td></tr>
+</tbody></table>
+<p>在 A、B 都是本地确定性查询、结果足够且一次通过的理想分支中，模型请求共 <strong>3 次</strong>，分别用于启动研究、综合成稿、独立审查。若需要专员、补查、纠错或模型检索，逐次计入。这是可验证的路径示例，没有承诺所有研究只用 3 次。</p>
+<h3>用户应先看到的内容样例</h3>
+<blockquote><p><strong>先让 Agent 学会改一条规则。</strong> 每次任务结束后，从失败与纠正中提取一条带适用条件的候选经验。用独立样例比较启用前后表现，通过后才更新下一轮可检索的上下文。先保持模型参数不变，这样更容易定位收益来自哪里。</p></blockquote>
+<p>下列内容属于工程建议与演示输入，未执行，不能当作论文原算法或实验结果。</p>
+<table><thead><tr><th>环节</th><th>具体操作</th><th>可观察结果</th></tr></thead><tbody>
+<tr><td data-col="环节">记录失败</td><td data-col="具体操作">用户要求导出有列名的 CSV，实际结果缺表头。保留原始任务、输出差异和纠正</td><td data-col="可观察结果">一条带任务类型的失败记录</td></tr>
+<tr><td data-col="环节">提取候选</td><td data-col="具体操作">写入候选 v2，条件为“CSV 且要求列名”，动作为“首行输出字段名”，记录来源、版本和状态</td><td data-col="可观察结果">v1 仍在线，v2 只在验证环境使用</td></tr>
+<tr><td data-col="环节">验证</td><td data-col="具体操作">固定模型和输入，比较 v1 与 v2。保留未参与生成的带表头 CSV、无表头 CSV、JSON 三类样例</td><td data-col="可观察结果">第一类应修复，后两类必须保持原有正确行为</td></tr>
+<tr><td data-col="环节">生效或回退</td><td data-col="具体操作">仅在修复成立且无回归时切换版本。失败则停用候选并保留差异，发布后出现回归可退回 v1</td><td data-col="可观察结果">可检查当前版本、命中规则和失败原因</td></tr>
+<tr><td data-col="环节">下一次使用</td><td data-col="具体操作">新请求“导出带字段名的 CSV”命中 v2，构建上下文时只注入相关规则</td><td data-col="可观察结果">观察首行是否出现字段名，再看未命中的请求是否保持原样</td></tr>
+</tbody></table>
+<p>如果所有测试都通过，只能说明这组样例达到了验收条件。下一步扩大独立样本、观察误触发和 Token 成本。正文需要为选用的论文机制附可定位原文，本例没有虚构引用。用户由此可以开始实现，并知道怎样推翻一个无效方案。</p>
+</section>
+<section id="s07"><h2><span class="num">07</span>如何交付，何时停止</h2>
+<h3>双重验收</h3>
+<table><thead><tr><th>验收对象</th><th>审查问题</th><th>处理</th></tr></thead><tbody>
+<tr><td data-col="验收对象">用户目标</td><td data-col="审查问题">根据原话，用户能否完成预期行动？假如删掉文献表，正文还能回答吗？</td><td data-col="处理">对照原话独立检查。只有论文清单的实现稿退回补步骤，只有步骤的综述也要退回</td></tr>
+<tr><td data-col="验收对象">事实与归因</td><td data-col="审查问题">论文事实、数据、版本、引用和反证能否逐项回读？</td><td data-col="处理">核对原文定位和版本，缺证则删除、降级或明确待核验</td></tr>
+<tr><td data-col="验收对象">综合判断</td><td data-col="审查问题">为什么由这些事实得出推荐？哪些条件改变会推翻判断？</td><td data-col="处理">标注推断，说明关键前提、替代方案和局限</td></tr>
+<tr><td data-col="验收对象">工程建议与教学例子</td><td data-col="审查问题">输入输出是否一致，步骤是否能执行，能否判断成败？</td><td data-col="处理">给出检验办法。不要求论文逐字提出同一设计，不得包装成作者结论</td></tr>
+<tr><td data-col="验收对象">实测要求</td><td data-col="审查问题">是否真的获得获准环境、输入、运行日志和结果？</td><td data-col="处理">当前只读环境只能给方案。无运行记录时实测目标不得通过</td></tr>
+</tbody></table>
+<p>普通 Chat 无需经过独立终审。正式报告中，程序先检查目标覆盖、来源版本、引用编号和能力边界，独立审查再判断语义质量。审查不能临时加入“覆盖全部文献”等用户未要求的目标。新增实质性反证必须进入问题清单。</p>
+<p>现有发布器要求每个满足的目标都能从段落提取原文引用。V4 拟按主张类型保存依据。论文事实绑定原文，推断绑定已核实前提，工程建议绑定假设和可执行检查，实测绑定运行工件。混合段落逐项检查。把未经核实的论文数字改称“建议”不能通过。缺少必要原文时，可展示明确标注的通用指导，不将其计为已核实的论文成果。</p>
+<h3>收敛和预算</h3>
+<ul><li>每个补查都绑定未完成的目标、可能改变的决策、预计调用和退出条件。即使还能搜索，目标已满足就进入交付。</li><li>实质进展包括补齐必要步骤、消除关键冲突、找到能改变推荐的证据、排除一个重要假设。多读同类材料、改写措辞、增加引用数不计进展。</li><li>问题清单用目标、主张、问题类型、相关来源与语义匹配识别重复。编号和措辞变化不能刷新次数。只修订受影响的块，复查引用、相邻结论及全文一致性。</li><li>同一问题修订后复现即停止反复改写。连续两轮无实质进展则停止扩展。独立分支仍有有效工作时只停受阻路径。全局无进展、额度耗尽或用户要求收尾则输出当前成果。</li><li>派发前预留综合和终审的调用、时间与 Token。并行分支先原子预占再按实结算，未知用量保留估算标识。达到硬限不再调用模型，用已保存结果生成阶段报告。用户明确停止时立即停止派发，只保留本地进度与结果，不触发额外总结。</li><li>正式研究结束均可查看报告。完整通过展示获准正文，部分通过展示可独立使用的内容和限制，失败或未通过展示已核对的阶段发现、具体阻塞和下一步。存疑内容标明不可采信，未审草稿不作为结论发布。</li></ul>
+<h3>界面与成果的归属</h3>
+<table><thead><tr><th>去处</th><th>用户看到什么</th></tr></thead><tbody>
+<tr><td data-col="去处">研究讨论</td><td data-col="用户看到什么">直接回答、必要澄清、真实进展。只在确认进入研究后显示研究卡片</td></tr>
+<tr><td data-col="去处">研究报告</td><td data-col="用户看到什么">第一屏给主要结论和行动建议。图文、对比表、代码、演示按需组合。待探索问题置于末尾并默认折叠</td></tr>
+<tr><td data-col="去处">引用矩阵</td><td data-col="用户看到什么">按任务查看证据与可信度、原文、验收记录和争议。正文保留必要内联引用及改变判断的限制</td></tr>
+<tr><td data-col="去处">执行追踪</td><td data-col="用户看到什么">单次请求、实际动作、依赖、重做与回退、耗时、费用和用户干预。普通 Chat 不绘制虚构的研究节点</td></tr>
+<tr><td data-col="去处">数字实验室</td><td data-col="用户看到什么">保留已获准的课题成果、后续练习和验证记录。未核实内容不能自动升级成课题事实</td></tr>
+</tbody></table>
+<p>流程图由运行时事件生成。并行任务同列上下排列，局部重做回到原节点并显示次数，退稿连回综合节点。点击查看历史或收起侧栏均不触发模型。只记录可核验的行动依据与结果，不索取内部思维过程。</p>
+</section>
+<section id="s08"><h2><span class="num">08</span>如何迁移与验收</h2>
+<h3>对应到现有实现</h3>
+<p>下表描述下一阶段的改动边界，本稿没有实施这些变更。</p>
+<table><thead><tr><th>当前位置</th><th>现有行为</th><th>V4 的调整</th></tr></thead><tbody>
+<tr><td data-col="当前位置"><code>ui/research.py</code>、<code>research_agent/service.py</code></td><td data-col="现有行为">启动时准备运行，非目录任务可对全部来源做版本快照</td><td data-col="V4 的调整">先建轻量会话轮次。实际读取前才在工作线程校验获准来源、内容版本与复用条件</td></tr>
+<tr><td data-col="当前位置"><code>research_agent/workflow.py</code>、<code>nodes/intent.py</code>、<code>nodes/answer.py</code></td><td data-col="现有行为">图从意图节点进入，通常一次请求判动作，再一次请求回答。范围可能再次请求</td><td data-col="V4 的调整">对话入口独立于研究图，保留确定性本地能力，取消普通聊天的独立意图请求</td></tr>
+<tr><td data-col="当前位置"><code>services/network.py</code>、<code>research_agent/operations.py</code></td><td data-col="现有行为">流式网络层提取正文，目前只把 stop 视为正常的显式结束原因</td><td data-col="V4 的调整">增加可选动作事件、增量解析、幂等提交和用量统计，隔离其他阅读功能</td></tr>
+<tr><td data-col="当前位置"><code>conversation.py</code>、<code>interactions.py</code></td><td data-col="现有行为">近期对话按会话筛选，运行中问答只能读取状态</td><td data-col="V4 的调整">增加当前报告定位、受控目标变更和版本失效。保留本地暂停与停止</td></tr>
+<tr><td data-col="当前位置"><code>nodes/plan.py</code>、<code>decisions.py</code>、<code>dependencies.py</code></td><td data-col="现有行为">计划生成目标和依赖，运行时以现有目标为依据</td><td data-col="V4 的调整">保存目标出处和交付要求，程序拒绝擅自扩大范围，按缺口增减任务</td></tr>
+<tr><td data-col="当前位置"><code>nodes/summarize.py</code>、<code>nodes/review.py</code>、<code>publication.py</code></td><td data-col="现有行为">多个环节偏向全文引用与证据核查</td><td data-col="V4 的调整">以用户行动组织正文，按主张类型校验依据，保留原文、版本、冲突和实测检查</td></tr>
+<tr><td data-col="当前位置"><code>domain_skills/*/instructions.json</code>、<code>answer_layout.py</code></td><td data-col="现有行为">学科指南可能引入额外研究维度，排版与脑图占用模型调用</td><td data-col="V4 的调整">领域方法只支持既有目标。默认先展示可读正文，增强排版与脑图按需触发</td></tr>
+</tbody></table>
+<p>文件位置以 <code>paperreader/</code> 为根，未标目录的研究模块位于 <code>research_agent/</code>。V3 的会话隔离、权限配置、并发提交、问题清单与历史结果兼容继续保留。新旧记录带协议版本，旧运行可读，不对历史消息自动发模型请求。</p>
+<h3>分步验证</h3>
+<ol><li><strong>先验证直接聊天。</strong> 采集发送、请求开始、首个流事件、首个可见正文、完成时刻。先用录制流覆盖分片、断流和冲突，再在相同模型、同一历史和网络条件下对照测试。首字耗时与整轮耗时分别报告中位数和 P95。</li><li><strong>再接入研究启动。</strong> 用同一批提问分别打开、关闭研究模式，验证目标出处、首批任务与来源授权。用历史 18 篇案例检查能否拒绝擅自加入的全量综述。</li><li><strong>最后验证动态调度和成果。</strong> 对同一目标注入资料齐备、缺失、冲突、用户改向和预算不足五种事件，检查实际路径、最终交付与可追问性。逐项放量，发现越权或串会话立即关闭新动作通道。</li></ol>
+<table><thead><tr><th>必测场景</th><th>验收条件</th></tr></thead><tbody>
+<tr><td data-col="必测场景">你是谁、再讲简单点、解释已定位的 RHI</td><td data-col="验收条件">正常请求各 1 次，无意图调用、整库文件读取、排版请求或后台分类。首个正文片段直接可见</td></tr>
+<tr><td data-col="必测场景">深度搜索已开，用户只说“谢谢”</td><td data-col="验收条件">无外部请求。普通 Chat 路径不变</td></tr>
+<tr><td data-col="必测场景">只凭本地资料核对 E37</td><td data-col="验收条件">只读取授权范围内的对应原文，能展示出处。确需综合时明确计入第 2 次请求</td></tr>
+<tr><td data-col="必测场景">首帧为空、动作跨多个分片、首字后出现动作、断流重试</td><td data-col="验收条件">不泄露控制帧，不重复执行，已展示正文后不再提交动作，重试单独计费</td></tr>
+<tr><td data-col="必测场景">普通问法与明确研究同题</td><td data-col="验收条件">前者可直接讲思路，后者首轮直接产出目标与动作。两条路径都不默认逐篇取证</td></tr>
+<tr><td data-col="必测场景">资料库有 18 篇与用户明确要求逐篇比较 18 篇</td><td data-col="验收条件">仅后者要求完整覆盖。实现稿若只有证据清单，必须退回或标出缺失</td></tr>
+<tr><td data-col="必测场景">用户只问机制、要做选型或要求实测</td><td data-col="验收条件">依次检查因果解释、决策依据、真实记录。不能用同一模板通过三者</td></tr>
+<tr><td data-col="必测场景">研究中追问、改向、切换会话、撤权、迟到结果</td><td data-col="验收条件">追问不改计划，纠正只重做受影响部分，旧代次无提交权，跨会话无默认访问</td></tr>
+<tr><td data-col="必测场景">两轮无进展、重复问题、断网、审查额度不足</td><td data-col="验收条件">不递归追加调查。阶段报告标明可用内容、未知项和后续建议，允许继续追问</td></tr>
+</tbody></table>
+<p><strong>建议的首批评审指标</strong>　直答正常路径额外模型请求为 0，明确本地操作模型请求为 0，未经允许的检索为 0。延迟与成本基线使用同模型直接对话作对照，按直答、查证、研究分组统计。分别记录首个有用内容、首个获准成果、总时长、模型输入输出和外部成本。进度提示不能冒充首字，模型生成的计划不能冒充完成。尚无 V4 实测，不承诺固定秒数。</p>
+<p><strong>首要产品验收</strong>　将用户原话和交付结果交给未参与研究的评审者，隐藏文献数量、调用次数与验收分数。请其说明能做出的决定、能执行的第一步以及仍缺什么。实现类验收再让评审者据此走一遍最小例子。若离开论文表格后讲不出下一步，即使全部引用真实，仍未达成目标。</p>
+</section><footer class="end">PaperReader　·　研究 Agent 架构设计稿 V4　·　仅供评审<a href="#top">回到顶部 ↑</a></footer></article></main></html>

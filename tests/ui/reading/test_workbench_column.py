@@ -35,13 +35,13 @@ class WorkbenchColumnTests(WindowTestCase):
             editor.setPlainText("## 第二次修改\n\n**最新内容**")
         editor.tabs.setCurrentWidget(editor.preview)
         self.assertEqual(editor.preview.toPlainText(), "第二次修改\n最新内容")
-        self.assertIn("<h2", editor.preview.document().toHtml())
+        self.assertIn("<h2", editor.preview.browsers[0].document().toHtml())
 
     def test_analysis_status_isolated_by_paper_and_mode(self):
         with patch('paperreader.ui.window.complete', side_effect=self.model):
             self.window.analyze(); self.wait()
         self.assertIn('已完成', self.window.summary.toPlainText())
-        self.window.analysis_mode.setCurrentIndex(1)
+        self.window.analysis_mode.setCurrentIndex(2)
         self.assertEqual(self.window.summary._status_html, '')
         self.window.analysis_mode.setCurrentIndex(0)
         self.assertIn('已完成', self.window.summary.toPlainText())
@@ -119,7 +119,7 @@ class WorkbenchColumnTests(WindowTestCase):
             event('checkpoint', title='生成全文精读总报告', text='最终内容')
             return dict(scope='全部原文', text='最终内容', report='最终内容',
                         segments_text='分段内容', segments=22)
-        self.window.analysis_mode.setCurrentIndex(1)
+        self.window.analysis_mode.setCurrentIndex(2)
         with patch('paperreader.ui.window.run_analysis', side_effect=staged):
             try:
                 self.window.analyze()
@@ -142,7 +142,7 @@ class WorkbenchColumnTests(WindowTestCase):
 
     def test_deep_stream_updates_do_not_rebuild_completed_segments(self):
         from paperreader.ui.markdown import MarkdownBrowser
-        self.window.analysis_mode.setCurrentIndex(1)
+        self.window.analysis_mode.setCurrentIndex(2)
         self.window.select_deep_view('segments')
         browser = self.window.analysis_browsers['deep_segments']
         self.assertIsInstance(browser, MarkdownBrowser)
@@ -172,7 +172,7 @@ class WorkbenchColumnTests(WindowTestCase):
                 answer = '最终精读报告'
             on_chunk(answer)
             return answer
-        self.window.analysis_mode.setCurrentIndex(1)
+        self.window.analysis_mode.setCurrentIndex(2)
         with patch('paperreader.ui.window.complete', side_effect=model):
             self.window.analyze()
             self.wait()
@@ -248,7 +248,7 @@ class WorkbenchColumnTests(WindowTestCase):
             'report': '# 精读报告\n\n' + ('这一段用于检查窄栏中的连续文字换行与滚动。\n\n' * 80),
             'complete': True,
         }
-        self.window.analysis_mode.setCurrentIndex(1)
+        self.window.analysis_mode.setCurrentIndex(2)
         self.window.show()
         self.window.refresh_analysis()
         self.app.processEvents()
@@ -342,7 +342,7 @@ class WorkbenchColumnTests(WindowTestCase):
         self.window.paper['analyses'] = {'deep': {
             'text': text, 'report': text, 'segments_text': text, 'complete': True}}
         self.window.show()
-        self.window.analysis_mode.setCurrentIndex(1)
+        self.window.analysis_mode.setCurrentIndex(2)
         for view in ('segments', 'report'):
             self.window.deep_view_buttons[view].click()
             self.app.processEvents()
@@ -379,7 +379,7 @@ class WorkbenchColumnTests(WindowTestCase):
             quick = self.window.paper['analyses']['quick']['text']
             quick_display = self.window.summary.toPlainText()
             self.assertLess(quick_display.index('Markdown result'), quick_display.index('已完成'))
-            self.window.analysis_mode.setCurrentIndex(1)
+            self.window.analysis_mode.setCurrentIndex(2)
             self.window.analyze(); self.wait()
         self.assertEqual(self.window.deep_view, 'segments')
         self.assertTrue(self.window.deep_view_buttons['segments'].isChecked())
@@ -402,8 +402,8 @@ class WorkbenchColumnTests(WindowTestCase):
         self.window.show(); self.app.processEvents()
         tabs = self.window.findChild(QTabWidget, 'AnalysisTabs')
         self.assertEqual([tabs.tabText(i) for i in range(3)], ['AI 分析', '笔记', '批注'])
-        self.assertEqual([self.window.analysis_mode.itemText(i) for i in range(2)],
-                         ['快读模式', '精读模式'])
+        self.assertEqual([self.window.analysis_mode.itemText(i) for i in range(3)],
+                         ['快速阅读', '全文精读', '分段精读'])
         self.assertEqual(self.window.analysis_mode.currentData(), 'quick')
         self.assertFalse(self.window.deep_view_bar.isVisible())
         height = self.window.pdf_calibrate_button.height()
@@ -411,7 +411,7 @@ class WorkbenchColumnTests(WindowTestCase):
         self.assertEqual(self.window.outline_button.height(), height)
         for index in range(3):
             self.assertEqual(tabs.tabBar().tabRect(index).height(), height)
-        self.window.analysis_mode.setCurrentIndex(1)
+        self.window.analysis_mode.setCurrentIndex(2)
         self.app.processEvents()
         self.assertTrue(self.window.deep_view_bar.isVisible())
         buttons = self.window.deep_view_buttons
@@ -443,7 +443,7 @@ class WorkbenchColumnTests(WindowTestCase):
     def test_existing_deep_result_splits_into_two_views(self):
         old = '旧精读报告\n\n---\n\n# 分段精读记录\n\n旧分段内容'
         self.window.paper.setdefault('analyses', {})['deep'] = {'text': old}
-        self.window.analysis_mode.setCurrentIndex(1)
+        self.window.analysis_mode.setCurrentIndex(2)
         self.assertIn('旧精读报告', self.window.summary.toPlainText())
         self.assertNotIn('旧分段内容', self.window.summary.toPlainText())
         self.window.select_deep_view('segments')

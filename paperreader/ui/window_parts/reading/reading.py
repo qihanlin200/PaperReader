@@ -147,9 +147,6 @@ class ReadingPageMixin(PaperTaskRuntimeMixin, PdfColumnMixin, WorkbenchColumnMix
                 not self.skill_library.confirm_leave()):
             return False
         self.workspace_stack.setCurrentWidget(self.splitter)
-        self.research_rail_button.set_active(False)
-        self.skills_rail_button.set_active(False)
-        self.sync_library_rail()
         return True
 
     def toggle_library(self):
@@ -277,7 +274,11 @@ class ReadingPageMixin(PaperTaskRuntimeMixin, PdfColumnMixin, WorkbenchColumnMix
                 state['error'] = error
             if self.paper is paper:
                 self.sync_paper_task_ui()
-                self.statusBar().showMessage("任务失败，可重试" if error else "已停止任务" if stopped else "正在处理，请稍候…" if state.get("busy") else "任务完成，学习记录保存在本地")
+                if state.get('progress_visible') and not (error or stopped or state.get('busy')):
+                    # A temporary status message hides QStatusBar's progress widgets.
+                    self.statusBar().clearMessage()
+                else:
+                    self.statusBar().showMessage("任务失败，可重试" if error else "已停止任务" if stopped else "正在处理，请稍候…" if state.get("busy") else "任务完成，学习记录保存在本地")
                 if error and not stopped: self.error(error)
             elif error:
                 log.warning("论文 {} 的后台任务失败：{}", paper['id'] if paper else '', error)

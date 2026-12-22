@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PaperReader · 执行路径与分支追踪 · 模拟回放</title>
+<style>
+html { background: #19150f; color-scheme: dark; --cursor-interaction: pointer; }
+body { margin: 0 auto; max-width: 1180px; }
+</style>
+</head>
+<body>
+<div id="pr-path-view" lang="zh-CN" aria-label="PaperReader 研究讨论与执行追踪联动样例">
+  <header class="pr-nav">
+    <div class="pr-brand"><span class="pr-logo"></span>PaperReader <span class="pr-crumb">研究讨论</span></div>
+    <div class="pr-scenes" aria-label="模拟运行快照" role="group">
+      <span>模拟回放</span>
+      <button type="button" data-scene="0">并行取证</button>
+      <button type="button" data-scene="1">审查退回</button>
+      <button type="button" data-scene="2">已停止</button>
+      <button type="button" data-scene="3">续跑完成</button>
+    </div>
+  </header>
+  <div class="pr-split">
+    <section class="pr-chat" aria-label="研究任务卡片">
+      <div class="pr-info">
+        <div class="pr-meta"><span class="pr-target"></span>任务 T07 <span class="pr-id">运行 <span id="pr-main-id"></span></span><span id="pr-plan"></span><span id="pr-state"></span></div>
+        <h2>ADAS 与 SICA 的实现路径对比</h2>
+        <div class="pr-sub" id="pr-tally"></div>
+      </div>
+      <div class="pr-flow" aria-label="分支依赖图">
+        <svg id="pr-arcs" aria-hidden="true"></svg>
+        <div class="pr-nodes" id="pr-flow-nodes"></div>
+      </div>
+      <section class="pr-focus" aria-label="所选节点信息" aria-live="polite">
+        <div class="pr-meta"><b id="pr-d-heading"></b><span id="pr-d-time"></span></div>
+        <div id="pr-d-out"></div>
+      </section>
+    </section>
+    <aside class="pr-trace" aria-label="执行追踪">
+      <div class="pr-top"><div class="pr-meta"><span class="pr-pulse">⌁</span>执行追踪 <span class="pr-id" id="pr-trace-id"></span><span id="pr-clock"></span></div>
+        <div class="pr-tracestate" id="pr-runline"></div>
+        <div class="pr-modes" role="group" aria-label="追踪方式">
+          <button type="button" data-mode="branch">按分支</button>
+          <button type="button" data-mode="time">按时间</button>
+        </div>
+      </div>
+      <div class="pr-list" id="pr-list"></div>
+    </aside>
+  </div>
+</div>
+<style>
+#pr-path-view {
+  --pr-bg:#19150f;--pr-box:#231e17;--pr-tile:#2b251e;--pr-rule:#4a4034;--pr-line:#776756;
+  --pr-txt:#faecd6;--pr-sub:#c8baa8;--pr-dim:#b3a795;--pr-accent:#ffa364;--pr-active:#39291c;
+  --pr-good:#8bd3b1;--pr-alert:#f3c576;--pr-error:#ff9482;
+  background:var(--pr-bg);color:var(--pr-txt);border:1px solid var(--pr-rule);border-radius:13px;
+  font:14px/1.45 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+  font-variant-numeric:tabular-nums;container:prwindow / inline-size;overflow-wrap:anywhere;
+}
+#pr-path-view *{box-sizing:border-box}
+#pr-path-view button{font:inherit;letter-spacing:inherit;appearance:none;display:block;cursor:var(--cursor-interaction,auto);color:inherit;background:transparent;border:0;text-align:left;padding:0;margin:0;box-shadow:none;min-width:0;border-radius:6px;line-height:1.4}
+#pr-path-view button:hover{background:#383023}
+#pr-path-view b{font-weight:600}
+#pr-path-view .pr-nav,#pr-path-view .pr-brand,#pr-path-view .pr-scenes,#pr-path-view .pr-meta,#pr-path-view .pr-modes,#pr-path-view .pr-tracestate{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#pr-path-view .pr-nav{padding:13px 17px;justify-content:space-between;background:#211b14;border-radius:13px 13px 0 0;border-bottom:1px solid var(--pr-rule)}
+#pr-path-view .pr-brand{font-weight:650;font-size:17px;letter-spacing:-.25px}
+#pr-path-view .pr-logo{display:inline-block;width:16px;height:16px;border:2px solid var(--pr-accent);transform:rotate(45deg);border-radius:3px;margin:0 4px}
+#pr-path-view .pr-logo:before{display:block;content:"";width:6px;height:6px;background:var(--pr-accent);margin:3px;border-radius:1px}
+#pr-path-view .pr-crumb{font-size:13px;font-weight:500;color:var(--pr-sub);padding-left:12px;border-left:1px solid var(--pr-rule);margin-left:4px}
+#pr-path-view .pr-scenes{font-size:12px;gap:3px;color:var(--pr-dim)}
+#pr-path-view .pr-scenes span{margin-right:7px}
+#pr-path-view .pr-scenes button{padding:6px 9px;color:var(--pr-sub);border:1px solid transparent}
+#pr-path-view .pr-scenes button[aria-pressed=true]{background:#512f1e;border-color:#a45e36;color:#ffbe88}
+#pr-path-view .pr-split{display:grid;grid-template-columns:minmax(0,1fr) clamp(280px,33%,390px);align-items:start}
+#pr-path-view .pr-chat{margin:13px;border:1px solid var(--pr-rule);border-radius:12px;background:var(--pr-box);min-width:0}
+#pr-path-view .pr-info{padding:16px 19px 14px}
+#pr-path-view .pr-meta{font-weight:600;font-size:14px}
+#pr-path-view .pr-id,#pr-path-view #pr-clock,#pr-path-view #pr-d-time{font:500 12px/1.5 ui-monospace,Menlo,monospace;color:var(--pr-sub)}
+#pr-path-view #pr-plan{font-weight:400;color:var(--pr-dim);font-size:12px}
+#pr-path-view #pr-state{margin-left:auto;padding:3px 9px;border-radius:6px;background:#352b21;font-size:12px;color:var(--mark)}
+#pr-path-view .pr-target{width:15px;height:15px;border-radius:50%;border:1.5px solid var(--pr-accent);box-shadow:inset 0 0 0 3px var(--pr-box),inset 0 0 0 5px var(--pr-accent)}
+#pr-path-view h2{font-size:18px;font-weight:600;line-height:1.4;margin:11px 0 5px;color:inherit;letter-spacing:0}
+#pr-path-view .pr-sub{font-size:13px;color:var(--pr-sub)}
+#pr-path-view .pr-flow{position:relative;border-block:1px solid #40382d;background-color:#1e1a14;background-image:radial-gradient(#393127 .8px, transparent 1px);background-size:15px 15px;container:prgraph / inline-size}
+#pr-path-view #pr-arcs{position:absolute;width:100%;height:100%;inset:0;pointer-events:none;display:block}
+#pr-path-view .pr-nodes{position:relative;display:flex;align-items:center;flex-direction:column;gap:22px;padding:18px 16px}
+#pr-path-view .pr-branches{display:grid;width:100%;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-block:11px}
+#pr-path-view .pr-node{display:flex;position:relative;align-items:center;gap:9px;min-height:47px;border:1px solid var(--pr-line);background:var(--pr-tile);border-radius:9px;padding:10px 12px;width:84%;max-width:408px;color:var(--pr-txt);text-align:left}
+#pr-path-view .pr-node:hover{background:#392e22;border-color:var(--pr-accent)}
+#pr-path-view .pr-node.pr-wait{border-style:dashed;background:#231f19;color:var(--pr-sub);border-color:#675c4e}
+#pr-path-view .pr-node[aria-pressed=true],#pr-path-view .pr-tr-row[aria-pressed=true]{border-color:var(--pr-accent);background:var(--pr-active);box-shadow:inset 0 0 0 1px var(--pr-accent)}
+#pr-path-view .pr-node[aria-pressed=true]:after{content:"";position:absolute;width:6px;height:6px;border-radius:50%;top:6px;right:6px;background:var(--pr-accent)}
+#pr-path-view .pr-node .pr-title{display:flex;align-items:center;gap:5px;font-weight:600;font-size:14px}
+#pr-path-view .pr-badge{display:inline-flex;justify-content:center;align-items:center;font-size:11px;font-weight:600;flex-shrink:0;color:#e4d7c2;background:#40372d;border:1px solid #61513d;width:21px;height:21px;border-radius:6px}
+#pr-path-view .pr-owner{font-size:12px;color:var(--pr-dim);display:block}
+#pr-path-view .pr-node .pr-out{margin-left:auto}
+#pr-path-view .pr-out{display:inline-flex;align-items:center;gap:5px;color:var(--mark);font-size:12px;font-weight:500}
+#pr-path-view .pr-symbol{display:inline-flex;align-items:center;justify-content:center;font-size:13px;font-weight:600;color:var(--mark);line-height:1;min-width:11px}
+#pr-path-view .pr-good{--mark:var(--pr-good)}
+#pr-path-view .pr-live{--mark:var(--pr-accent)}
+#pr-path-view .pr-wait{--mark:var(--pr-dim)}
+#pr-path-view .pr-warn{--mark:var(--pr-alert)}
+#pr-path-view .pr-stop{--mark:var(--pr-error)}
+#pr-path-view .pr-branches .pr-node{width:100%;flex-flow:column;align-items:flex-start;gap:6px;padding:12px;justify-content:flex-start}
+#pr-path-view .pr-branches .pr-node .pr-out{margin-left:0;margin-top:auto}
+#pr-path-view .pr-branches .pr-title{flex-wrap:wrap}
+#pr-path-view .pr-node .pr-hint{font-size:12px;color:var(--pr-sub)}
+#pr-path-view .pr-focus{padding:13px 17px 16px;min-height:86px}
+#pr-path-view #pr-d-heading{color:var(--pr-accent);font-size:13px}
+#pr-path-view #pr-d-time{margin-left:auto;font-size:11.5px}
+#pr-path-view #pr-d-out{font-size:13px;line-height:1.6;margin-top:5px;color:var(--pr-sub)}
+#pr-path-view .pr-trace{min-width:0;border-left:1px solid var(--pr-rule);background:var(--pr-box);align-self:stretch;border-radius:0 0 13px 0}
+#pr-path-view .pr-top{padding:15px 15px 12px}
+#pr-path-view .pr-pulse{color:var(--pr-accent);font-size:25px;line-height:1}
+#pr-path-view #pr-clock{margin-left:auto}
+#pr-path-view .pr-tracestate{margin-top:8px;font-size:12px;color:var(--pr-sub)}
+#pr-path-view .pr-modes{display:flex;margin-top:14px;gap:3px;padding:3px;background:var(--pr-bg);border:1px solid #453b30;border-radius:8px}
+#pr-path-view .pr-modes button{flex:1;text-align:center;font-size:13px;color:var(--pr-sub);padding:6px 8px}
+#pr-path-view .pr-modes button[aria-pressed=true]{background:#4b3223;color:#ffb581;font-weight:600}
+#pr-path-view .pr-list{padding:0 12px 14px}
+#pr-path-view .pr-tr-row{width:100%;display:flex;align-items:center;gap:8px;padding:9px 8px;font-size:13px;border:1px solid transparent;border-radius:8px}
+#pr-path-view .pr-tr-row .pr-out{margin-left:auto;justify-content:flex-end;flex-shrink:0;font-size:12px}
+#pr-path-view .pr-twist{line-height:1;min-width:10px;color:var(--pr-dim);font-size:14px}
+#pr-path-view .pr-tree{border-left:1.5px solid #75634e;margin:4px 0 4px 10px;padding:0 0 0 13px}
+#pr-path-view .pr-tree>div{position:relative}
+#pr-path-view .pr-tree>div:before{content:"";position:absolute;left:-14px;top:19px;width:12px;border-top:1.5px solid #75634e}
+#pr-path-view .pr-caption{display:flex;align-items:center;gap:7px;font-size:12px;letter-spacing:.2px;margin:9px 2px 6px;color:var(--pr-sub)}
+#pr-path-view .pr-caption:after{content:"";flex:1;border-top:1px solid var(--pr-rule)}
+#pr-path-view .pr-events{padding:3px 0;margin:3px 2px 7px 18px;border-left:1px solid #866346}
+#pr-path-view .pr-event{width:calc(100% - 10px);margin-left:10px;padding:7px 8px;border:1px solid transparent;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 7px;font-size:12px;text-align:left;position:relative}
+#pr-path-view .pr-event:before{content:"";position:absolute;left:-15px;top:14px;width:7px;height:7px;background:var(--mark);border-radius:50%;box-shadow:0 0 0 3px var(--pr-box)}
+#pr-path-view .pr-event.pr-related{background:#30261c;border-left-color:var(--pr-accent)}
+#pr-path-view .pr-event[aria-pressed=true]{background:#32271d;border:1px solid #986740}
+#pr-path-view .pr-event time{color:var(--pr-sub);font-family:ui-monospace,Menlo,monospace;font-size:11px}
+#pr-path-view .pr-event small{font-size:12px;color:var(--pr-sub);grid-column:1/-1}
+#pr-path-view .pr-event strong{font-weight:550;color:var(--mark)}
+#pr-path-view .pr-note{font-size:12px;margin:7px 2px 12px 18px;color:var(--pr-sub)}
+#pr-path-view .pr-feedback{margin:6px 0 6px 20px;border-left:2px dashed #d19657;padding-left:9px}
+#pr-path-view .pr-linked{color:var(--pr-accent);text-decoration:underline;text-underline-offset:3px;font-weight:500;display:inline-block;font-size:12px}
+@container prgraph (max-width:540px) {
+  #pr-path-view .pr-nodes{padding:16px 9px;gap:19px}
+  #pr-path-view .pr-branches{gap:7px}
+  #pr-path-view .pr-node{width:94%;gap:6px;padding:9px}
+  #pr-path-view .pr-branches .pr-node{padding:10px 7px}
+  #pr-path-view .pr-node .pr-title{font-size:13px}
+  #pr-path-view .pr-node:not(.pr-br) .pr-owner{display:none}
+}
+@container prgraph (max-width:400px) {
+  #pr-path-view .pr-nodes{padding:14px 7px}
+  #pr-path-view .pr-branches{gap:5px}
+  #pr-path-view .pr-node{flex-wrap:wrap;gap:4px;width:100%;padding:8px}
+  #pr-path-view .pr-branches .pr-node{padding:9px 5px}
+  #pr-path-view .pr-branches .pr-title{flex-direction:column;align-items:flex-start;gap:5px}
+  #pr-path-view .pr-node .pr-hint{order:3;flex-basis:100%}
+  #pr-path-view .pr-owner{font-size:11px}
+}
+@container prwindow (max-width:830px) {
+  #pr-path-view .pr-nav{padding:12px}
+  #pr-path-view .pr-split{grid-template-columns:minmax(0,1fr) 273px}
+  #pr-path-view .pr-chat{margin:8px}
+  #pr-path-view .pr-list{padding-inline:7px}
+  #pr-path-view .pr-info{padding:14px}
+  #pr-path-view .pr-focus{padding:12px}
+}
+@container prwindow (max-width:680px) {
+  #pr-path-view .pr-split{display:block}
+  #pr-path-view .pr-trace{border:0;border-top:1px solid var(--pr-rule);border-radius:0 0 13px 13px}
+  #pr-path-view .pr-scenes{width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px}
+  #pr-path-view .pr-scenes span{grid-column:1/-1;margin-bottom:3px}
+  #pr-path-view .pr-scenes button{padding:7px 2px;text-align:center}
+  #pr-path-view .pr-list{padding-inline:12px}
+  #pr-path-view .pr-info{padding:12px}
+  #pr-path-view h2{font-size:16px}
+}
+@media (pointer:coarse){#pr-path-view button{min-height:44px}}
+</style>
+<script>
+(()=>{
+  const root=document.getElementById("pr-path-view")
+  const get=s=>root.querySelector(s)
+  const scenes=[
+    {id:"R042",plan:1,age:35,label:"运行中",tone:"live",active:"C",short:"正在读取 SICA，同时重试外部检索"},
+    {id:"R042",plan:2,age:76,label:"补查中",tone:"live",active:"F",short:"审查退回 1 项，补查 SICA 的实验设置"},
+    {id:"R042",plan:2,age:88,label:"已停止",tone:"stop",active:"F",short:"用户停止了本轮，已保存补查检查点"},
+    {id:"R043",plan:2,age:24,label:"已完成",tone:"good",active:"G",short:"续自 R042，复用 5 个节点的结果和原审查意见"}
+  ]
+  const names={
+    P:["制定计划","主 Agent"],
+    A:["ADAS 原文","阅读 Agent A"],
+    B:["SICA 原文","阅读 Agent B"],
+    C:["外部检索","检索 Agent C"],
+    D:["汇合对照","分析 Agent"],
+    E:["独立审查","审查 Agent"],
+    F:["补查 SICA","阅读 Agent B"],
+    G:["再次审查","审查 Agent"],
+    Z:["发布成果","主 Agent"]
+  }
+  const log=[
+    [0,"P","接收委托","本地资料与学术检索已获准","good"],
+    [6,"P","分派任务","A、B 读原文，C 检索外部资料","good"],
+    [6,"A","读取 ADAS","定位本地论文的方法章节","good"],
+    [6,"B","读取 SICA","定位本地论文与实验附录","good"],
+    [6,"C","生成查询","限定论文名称与研究方向","good"],
+    [10,"C","学术检索 · 尝试 1","发起文献查询","good"],
+    [19,"B","提取流程","检查各模块的输入与输出","good"],
+    [23,"C","检索超时","未收到结果，保留第一次调用","stop"],
+    [25,"C","学术检索 · 尝试 2","同一查询重试，沿用剩余预算","live"],
+    [29,"A","提交原文摘录","3 条原文依据交给对照节点","good"],
+    [43,"B","提交原文摘录","2 条原文依据交给对照节点","good"],
+    [47,"C","检索完成","核对公开版本，移除重复候选","good"],
+    [47,"D","对齐条件","已收到 A、B、C 三路结果","good"],
+    [59,"D","提交对照草稿","保留方法、推理流程与实验口径","good"],
+    [59,"E","检查引用","复读对照表所用的论文段落","good"],
+    [68,"E","退回一个问题","SICA 的预算口径缺少原文依据","warn"],
+    [68,"F","新增补查节点","计划 v2 只补查受影响的条件","good"],
+    [72,"F","查找实验附录","检查 SICA 的预算说明","live"],
+    [82,"F","保存检查点","已定位实验设置，待核对单位","good"],
+    [88,"F","用户停止","保留已定位的摘录，停止新调用","stop"]
+  ]
+  const resumed=[
+    [0,"F","恢复检查点","从 R042 继续，沿用已定位的摘录","good"],
+    [5,"F","核对实验单位","对照原文，标出不能直接比较的条件","good"],
+    [12,"F","提交补查结果","已将实验条件和引用修订合入对照表","good"],
+    [12,"G","复读关键依据","复核补查材料及受影响的判断","good"],
+    [19,"G","审查通过","保留可比性限制，交付主 Agent","good"],
+    [19,"Z","生成报告","装配对照表、证据和未解项","good"],
+    [24,"Z","发布版本","已发布修订后的对照表及其适用条件","good"]
+  ]
+  const glyph={good:"✓",live:"◉",wait:"○",warn:"↩",stop:"Ⅱ"}
+  const time=n=>String(Math.floor(n/60)).padStart(2,"0")+":"+String(n%60).padStart(2,"0")
+  const box=(tone,label)=>'<span class="pr-out pr-'+tone+'"><span class="pr-symbol" aria-hidden="true">'+glyph[tone]+'</span>'+label+'</span>'
+  const tag=id=>'<span class="pr-badge">'+id+'</span>'
+  const path=s=>s?["P","A","B","C","D","E","F","G","Z"]:["P","A","B","C","D","E","Z"]
+  function normalize(input={}){
+    const scene=Number.isInteger(input.scene)&&scenes[input.scene]?input.scene:0
+    const node=path(scene).includes(input.node)?input.node:scenes[scene].active
+    const mode=input.mode==="time"?"time":"branch"
+    const open=Array.isArray(input.open)?path(scene).filter(id=>input.open.includes(id)):[node]
+    return {scene,node,mode,open,event:Number.isInteger(input.event)?input.event:-1}
+  }
+  let state=normalize()
+  function projection(){
+    const s=state.scene,run=scenes[s],ids=path(s),history=(s===3?resumed:log).filter(row=>row[0]<=run.age)
+    const nodes={}
+    const waiting=["wait",s===2?"未启动":"等待中"]
+    const done=["good","已完成"]
+    const codes={
+      P:done,A:done,B:s===0?["live","执行中"]:done,C:s===0?["live","重试中"]:done,
+      D:s===0?waiting:done,E:s===0?waiting:["warn","已退回"],
+      F:s===1?["live","执行中"]:s===2?["stop","已停止"]:done,
+      G:s===3?done:waiting,Z:s===3?done:waiting
+    }
+    for(const id of ids){
+      const inherited=s===3&&"PABCDE".includes(id)
+      const [tone,status]=inherited?(id==="E"?["warn","原审查"]:id==="D"?["good","沿用初稿"]:["good","已复用"]):codes[id]
+      const entries=history.map((r,i)=>({i,r})).filter(x=>x.r[1]===id)
+      const last=entries.length?entries[entries.length-1].r:null
+      const detail=inherited?(id==="E"?"R042 曾退回 SICA 预算口径，补查后已由 G 复核通过。":id==="D"?"沿用 R042 的对照初稿。F 已修订实验条件，G 已复核。":"复用 R042 已完成的成果，本轮没有重复执行该节点。"):
+        last?last[3]:s===2?"本轮已停止，未启动此节点。":id==="D"?"A 已完成，仍需等待 B 和 C 提交结果。":id==="Z"?"等待独立审查通过后发布。":id==="G"?"等待补查材料提交。":"等待分析 Agent 提交对照草稿。"
+      const hint=id==="D"?(s===0?"1/3 · 等待 B、C":"3/3 · 已汇合"):id==="F"?(s===3?"已修订 B":"只补查 B"):id==="E"&&s>0?(s===3?"G 已复核":"缺实验条件"):null
+      nodes[id]={id,tone,status,inherited,entries,last,detail,hint}
+    }
+    return {s,run,ids,history,nodes}
+  }
+  function draw(){
+    const svg=get("#pr-arcs"),bounds=svg.getBoundingClientRect()
+    if(!bounds.width)return
+    const measure=id=>{
+      const b=get('[data-flow="'+id+'"]').getBoundingClientRect()
+      return {x:b.left+b.width/2-bounds.left,top:b.top-bounds.top,bottom:b.bottom-bounds.top}
+    }
+    const {nodes,s}=projection()
+    const parts=[]
+    const wires=[["P","A"],["P","B"],["P","C"],["A","D"],["B","D"],["C","D"],["D","E"]]
+    if(s===0)wires.push(["E","Z"])
+    else wires.push(["E","F"],["F","G"],["G","Z"])
+    for(const [a,b] of wires){
+      const from=measure(a),to=measure(b),y=from.bottom,mid=(y+to.top)/2,x=from.x,end=to.top-1,tx=to.x
+      const waiting=["wait","stop","live"].includes(nodes[a].tone)
+      const feedback=a==="E"&&b==="F"
+      const selected=a===state.node||b===state.node
+      const stroke=feedback?"#f3c576":waiting?"#847969":selected?"#ffac72":"#8bb6a3"
+      const line=Math.abs(tx-x)<1?"M "+x+" "+y+" L "+tx+" "+(end-4):
+        "M "+x+" "+y+" C "+x+" "+(mid+6)+" "+tx+" "+(mid-6)+" "+tx+" "+(end-4)
+      parts.push('<path d="'+line+'" fill="none" stroke="'+stroke+'" stroke-width="'+(selected?2:1.6)+'" '+(waiting||feedback?'stroke-dasharray="4 3"':'')+' /><path d="M '+(tx-4)+' '+(end-6)+' L '+tx+' '+end+' L '+(tx+4)+' '+(end-6)+'" fill="'+stroke+'"/>')
+    }
+    svg.innerHTML=parts.join("")
+  }
+  function render(){
+    const {s,run,ids,history,nodes}=projection()
+    const active=nodes[state.node]
+    const nLive=ids.filter(k=>nodes[k].tone==="live").length
+    const nDone=ids.filter(k=>nodes[k].tone==="good"&&!nodes[k].inherited).length
+    const chosen=active.entries.find(x=>x.i===state.event)
+    const current=chosen?chosen.r:active.last
+    if(!chosen)state.event=-1
+    root.querySelectorAll("[data-scene]").forEach(el=>el.setAttribute("aria-pressed",String(Number(el.dataset.scene)===s)))
+    root.querySelectorAll("[data-mode]").forEach(el=>el.setAttribute("aria-pressed",String(el.dataset.mode===state.mode)))
+    for(const id of ["#pr-main-id","#pr-trace-id"])get(id).textContent=run.id
+    get("#pr-plan").textContent="计划 v"+run.plan
+    get("#pr-clock").textContent="本次 "+time(run.age)
+    get("#pr-runline").innerHTML=box(run.tone,run.label)+' · '+(s===3?'<button class="pr-linked" type="button" data-source="2">回看 R042 ↗</button>':s===0?"3 路取证 · 1 路已返回":s===1?"补查 B · 沿用 A、C":"保留已完成的分支")
+    get("#pr-state").className="pr-"+run.tone
+    get("#pr-state").textContent=run.label
+    get("#pr-tally").textContent=s===3?run.short:("已完成 "+nDone+" 个节点"+(nLive?" · "+nLive+" 个执行中":"")+"　"+run.short)
+    function node(id){
+      const n=nodes[id],branch="ABC".includes(id)
+      return '<button type="button" data-flow="'+id+'" class="pr-node pr-'+n.tone+(branch?' pr-br':'')+'" aria-pressed="'+(id===state.node)+'"><span class="pr-title">'+tag(id)+names[id][0]+'</span><span class="pr-owner">'+names[id][1]+'</span>'+(n.hint?'<span class="pr-hint">'+n.hint+'</span>':'')+box(n.tone,n.status)+'</button>'
+    }
+    get("#pr-flow-nodes").innerHTML=node("P")+'<div class="pr-branches">'+["A","B","C"].map(node).join("")+'</div>'+ids.slice(4).map(node).join("")
+    get("#pr-d-heading").textContent=state.node+" · "+names[state.node][1]+" / "+(chosen?current[2]:names[state.node][0])
+    get("#pr-d-time").textContent=active.inherited?"来源 R042":current?(chosen?"事件 ":"最近 ")+time(current[0]):active.status
+    let detail=chosen?current[3]:active.detail
+    if(s===0&&state.node==="C"&&!chosen)detail="首次检索超时，正在第 2 次尝试。B 仍在读原文，两路都返回后才开始对照。"
+    if(s===1&&state.node==="F"&&!chosen)detail="审查发现 SICA 实验预算缺少原文依据。只补查这一项，A、C 的结果保持有效。"
+    if(s===3&&state.node==="G"&&!chosen)detail="补查材料已通过复核，报告保留实验条件差异。原运行 R042 仍标为已停止。"
+    get("#pr-d-out").textContent=detail
+    function event(r,i,flat){
+      const tone=r[4]==="live"&&nodes[r[1]].entries.some(entry=>entry.i>i)?"good":r[4]
+      return '<button type="button" class="pr-event pr-'+tone+(flat&&r[1]===state.node?" pr-related":"")+'" data-ev="'+i+'" aria-pressed="'+(chosen?chosen.i===i:i===active.entries.at(-1)?.i)+'"><strong>'+(flat?r[1]+" · ":"")+r[2]+'</strong><time>'+time(r[0])+'</time>'+(flat?'':'<small>'+r[3]+'</small>')+'</button>'
+    }
+    function row(id){
+      const n=nodes[id],open=state.open.includes(id)
+      let body=""
+      if(open)body=n.entries.length?'<div class="pr-events">'+n.entries.map(x=>event(x.r,x.i,false)).join("")+'</div>':'<div class="pr-note">'+n.detail+'</div>'
+      return '<div><button type="button" data-row="'+id+'" class="pr-tr-row" aria-pressed="'+(state.node===id)+'" aria-expanded="'+open+'"><span class="pr-twist" aria-hidden="true">'+(open?"⌄":"›")+'</span>'+tag(id)+'<b>'+names[id][0]+'</b>'+box(n.tone,n.status)+'</button>'+body+'</div>'
+    }
+    const caption=text=>'<div class="pr-caption">'+text+'</div>'
+    let list
+    if(state.mode==="time"){
+      list=caption("本次事件 · 按发生时间")+(active.entries.length?"":'<div class="pr-note">'+active.detail+'</div>')+'<div class="pr-events">'+history.map((r,i)=>event(r,i,true)).join("")+'</div>'
+    }else{
+      list=row("P")+caption(s===3?"沿用原运行的三路结果":"并行分支")+'<div class="pr-tree">'+["A","B","C"].map(row).join("")+'</div>'+caption("汇合与审查")+row("D")+row("E")+(s?'<div class="pr-feedback">'+caption("↩ 定向补查")+row("F")+row("G")+'</div>':"")+row("Z")
+    }
+    get("#pr-list").innerHTML=list
+    root.querySelectorAll("button").forEach(b=>b.classList.add("cursor-interaction"))
+    draw()
+  }
+  root.addEventListener("click",e=>{
+    const el=e.target.closest("button")
+    if(!el||!root.contains(el))return
+    const d=el.dataset
+    const attr=["scene","source","mode","flow","row","ev"].find(k=>k in d)
+    if(!attr)return
+    const target=d[attr]
+    if(d.scene!==undefined||d.source!==undefined)state=normalize({scene:Number(target),node:d.source!==undefined?state.node:undefined,mode:state.mode})
+    if(d.mode){
+      state.mode=d.mode
+      if(state.mode==="branch"&&!state.open.includes(state.node))state.open.push(state.node)
+    }
+    if(d.flow||d.row){
+      state.node=d.flow||d.row
+      state.event=-1
+      if(d.row&&state.open.includes(d.row))state.open=state.open.filter(id=>id!==d.row)
+      else if(!state.open.includes(state.node))state.open.push(state.node)
+    }
+    if(d.ev!==undefined){
+      const {history}=projection()
+      state.event=Number(d.ev)
+      state.node=history[state.event][1]
+      if(!state.open.includes(state.node))state.open.push(state.node)
+    }
+    render()
+    const focus=get('[data-'+(attr==="source"?"scene":attr)+'="'+target+'"]')
+    if(focus)focus.focus({preventScroll:true})
+    if((d.flow||d.mode)&&state.mode==="time"){
+      const selected=get('[data-ev][aria-pressed="true"]')
+      if(selected)selected.scrollIntoView({block:"nearest"})
+    }
+  })
+  render()
+  new ResizeObserver(draw).observe(get("#pr-flow-nodes"))
+})()
+</script>
+</body>
+</html>

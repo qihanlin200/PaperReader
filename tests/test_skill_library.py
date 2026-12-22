@@ -59,7 +59,8 @@ class SkillLibraryTests(unittest.TestCase):
             self.assertEqual(saved["instructions"], instructions)
             archive = export_skill("example", root / "example.zip", user_root=user_root)
             with zipfile.ZipFile(archive) as package:
-                self.assertEqual(set(package.namelist()), {"manifest.json", "instructions.json"})
+                self.assertEqual(package.namelist(), ["example/SKILL.md"])
+                self.assertIn(b"name: example", package.read("example/SKILL.md"))
             imported = import_domain_skill(archive, user_root=second_root)
             self.assertEqual(imported["manifest"], manifest)
             with self.assertRaises(FileExistsError):
@@ -68,7 +69,8 @@ class SkillLibraryTests(unittest.TestCase):
                              ["instructions"], instructions)
             system_archive = export_skill("library_qa", root / "system.zip", "task")
             with zipfile.ZipFile(system_archive) as package:
-                self.assertEqual(package.namelist(), ["system_skill.json"])
+                self.assertEqual(package.namelist(), ["library-qa/SKILL.md"])
+                self.assertIn(b"name: library-qa", package.read("library-qa/SKILL.md"))
             delete_domain_skill("example", user_root=user_root)
             self.assertNotIn("example", {item["id"] for item in list_skills(user_root=user_root)})
             self.assertEqual(list_disabled_skills(user_root=user_root), [])

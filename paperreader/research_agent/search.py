@@ -5,6 +5,7 @@ from time import monotonic
 from urllib.parse import quote_plus, urlsplit
 
 from paperreader.services.lazy import httpx, keyring
+from .policy import Exhausted
 from paperreader.logger import get_logger, preview, response_size
 
 
@@ -21,7 +22,7 @@ def _source_label(url):
         parsed = urlsplit(str(url or ""))
     except ValueError:
         return "无效地址"
-    return f"{parsed.netloc}{parsed.path}" if parsed.netloc else parsed.path or "未知地址"
+    return f"{parsed.netloc.rsplit('@', 1)[-1]}{parsed.path}" if parsed.netloc else parsed.path or "未知地址"
 
 
 def _safe_error_message(exc):
@@ -101,14 +102,28 @@ def search_web(query, *, start=0, engine="bing"):
     return results
 
 
+def public_address(url):
+    """Check public HTTP(S) destinations before local reads and remote extraction."""
+    from ipaddress import ip_address
+    from socket import getaddrinfo
+
+    parsed = urlsplit(url)
+    if (parsed.scheme not in ("https", "http") or not parsed.hostname or parsed.username is not None
+            or parsed.port not in (None, 80, 443) or "\\" in url or "%" in parsed.netloc
+            or any(c.isspace() or ord(c) < 32 for c in url)):
+        raise ValueError("仅支持不带凭据的公开网页地址")
+    records = getaddrinfo(parsed.hostname, parsed.port or 443)
+    if not records or not all(ip_address(record[4][0]).is_global for record in records):
+        raise ValueError("目标解析到非公网地址")
+    return parsed
+
+
 def read_public_source(entry, query, limit):
     """Read a bounded public page or open PDF, retaining discovery metadata on failure."""
     from html.parser import HTMLParser
-    from ipaddress import ip_address
-    from socket import getaddrinfo
-    from urllib.parse import urlsplit
 
     from paperreader.services.lazy import fitz
+    from .operations import PDF_LOCK
     from paperreader.services.retrieval import terms
 
     class PageText(HTMLParser):
@@ -136,20 +151,10 @@ def read_public_source(entry, query, limit):
         return entry
     url = urls[0]
     started = monotonic()
-    parsed = None
     try:
-        parsed = urlsplit(url)
-        if parsed.scheme not in ("https", "http") or not parsed.hostname or parsed.username or parsed.password:
-            log.warning("公开资料未读取：地址格式或凭证不受支持，地址 {}", _source_label(url))
-            return entry
-        if parsed.port not in (None, 80, 443):
-            log.warning("公开资料未读取：端口不受支持，地址 {}，端口 {}", _source_label(url), parsed.port)
-            return entry
-        if not all(ip_address(record[4][0]).is_global
-                   for record in getaddrinfo(parsed.hostname, parsed.port or 443)):
-            log.warning("公开资料未读取：目标解析到非公网地址，地址 {}", _source_label(url))
-            return entry
-        limit.check()
+        limit.before_dispatch()
+        parsed = public_address(url)
+        limit.before_dispatch()
         log.info("公开资料请求 GET {}{}，来源 {}", parsed.netloc, parsed.path, entry["kind"])
         with httpx.stream("GET", url, timeout=4, follow_redirects=False, trust_env=False) as response:
             log.info("公开资料 HTTP 响应：{}，类型 {}", response.status_code,
@@ -164,13 +169,24 @@ def read_public_source(entry, query, limit):
                     return entry
             encoding = response.encoding or "utf-8"
         if data.startswith(b"%PDF"):
-            with fitz.open(stream=bytes(data), filetype="pdf") as document:
+            with PDF_LOCK, fitz.open(stream=bytes(data), filetype="pdf") as document:
                 passages = [(page + 1, " ".join(document[page].get_text().split()))
                             for page in range(min(24, len(document)))]
         elif entry["kind"] == "web":
-            parser = PageText()
-            parser.feed(data.decode(encoding, errors="replace"))
-            passages = [(None, part) for part in parser.parts]
+            html = data.decode(encoding, errors="replace")
+            parts = []
+            if "local.html" in getattr(limit, "local_tools", ()):
+                from .text_tools import article_text
+                limit.before_dispatch()
+                try:
+                    parts = article_text(html).splitlines()
+                except ValueError:
+                    pass
+            if not parts:
+                parser = PageText()
+                parser.feed(html)
+                parts = parser.parts
+            passages = [(None, part) for part in parts]
         else:
             log.warning("公开资料未读取：学术来源不是 PDF，地址 {}，类型 {}", _source_label(url),
                         response.headers.get("content-type", ""))
@@ -235,6 +251,8 @@ def retrieve_web_evidence(query, limit, emit, *, search=search_web, read=read_pu
                     unique.append(item)
                 if len(unique) >= 10:
                     break
+        except Exhausted as exc:
+            emit("trace", str(exc))
         except (httpx.HTTPError, OSError, ValueError, KeyError, TypeError):
             emit("trace", "网页检索 · 补充结果暂不可用，继续使用已取得的网页")
     for item in unique[5:10]:

@@ -10,11 +10,27 @@ from PySide6.QtWidgets import QVBoxLayout, QFileDialog, QDialog, QDialogButtonBo
 from PySide6.QtCore import Qt
 from paperreader.ui.markdown import MarkdownBrowser, MarkdownEditor, replace_citations
 from paperreader.services.themes import get_theme
-from paperreader.ui.settings import SettingsDialog
 from paperreader.ui.work_rail import menu_symbol_icon
 from paperreader.ui.note_cards import note_template
 from paperreader.services.sessions import ensure_sessions, create_session
 from paperreader.services.retrieval import Passage
+
+
+class TranslationDialog(QDialog):
+    """Keep the translation visible until its response is complete."""
+
+    testing = False
+
+    def reject(self):
+        if not self.testing:
+            super().reject()
+
+    def closeEvent(self, event):
+        if self.testing:
+            event.ignore()
+        else:
+            super().closeEvent(event)
+
 
 class SessionHistoryMenu(QMenu):
     deleteRequested = Signal(str)
@@ -492,7 +508,7 @@ class SessionsNotesMixin:
             self.persist(); self.refresh()
 
     def show_translation(self, original):
-        dialog = SettingsDialog(self); dialog.setWindowTitle("选区翻译（可复制到笔记）"); dialog.resize(720, 580)
+        dialog = TranslationDialog(self); dialog.setWindowTitle("选区翻译（可复制到笔记）"); dialog.resize(720, 580)
         layout = QVBoxLayout(dialog)
         source = MarkdownBrowser(); source.set_markdown(original); source.setMaximumHeight(180); layout.addWidget(source)
         browser = MarkdownBrowser(); browser.set_markdown("正在等待模型响应…"); layout.addWidget(browser)

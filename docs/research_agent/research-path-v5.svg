@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="750" viewBox="0 0 1200 750">
+<rect width="1200" height="750" fill="#19150f"/>
+<text x="32" y="50" font-family="PingFang SC" font-size="25" fill="#ffeacd" font-weight="600">研究讨论   /   ADAS 与 SICA 的实现差异</text>
+<text x="827" y="50" font-family="PingFang SC" font-size="22" fill="#ffa363" font-weight="600">执行追踪     ·     按分支</text>
+<rect x="30" y="82" width="758" height="595" rx="12" fill="#241e17" stroke="#554533" stroke-width="1.5"/>
+<rect x="810" y="82" width="360" height="595" rx="12" fill="#241e17" stroke="#554533" stroke-width="1.5"/>
+<text x="56" y="125" font-family="PingFang SC" font-size="21" fill="#ffeacd" font-weight="600">研究任务</text>
+<text x="526" y="125" font-family="PingFang SC" font-size="19" fill="#ffa363" font-weight="400">执行结束    ·    3 / 3 项</text>
+<text x="56" y="166" font-family="PingFang SC" font-size="19" fill="#ffa363" font-weight="400">部分核实    ·    1 项待核验    ·    原文证据 27 段</text>
+<text x="56" y="200" font-family="PingFang SC" font-size="17" fill="#c6b9a7" font-weight="400">待核验    两篇论文的实验条件是否可比？</text>
+<rect x="198" y="227" width="420" height="48" rx="8" fill="#2b241b" stroke="#554533" stroke-width="1.5"/>
+<text x="213" y="258" font-family="PingFang SC" font-size="17" fill="#ffeacd" font-weight="600">P     制定计划</text>
+<text x="539" y="258" font-family="PingFang SC" font-size="16" fill="#ffa363" font-weight="400">✓ 完成</text>
+<path d="M408 275 V290 H225 V304 M408 290 H592 V304 M225 352 V369 H592 V352 M408 369 V384" fill="none" stroke="#ffa363" stroke-width="2" stroke-linejoin="round"/>
+<rect x="56" y="304" width="338" height="48" rx="8" fill="#2b241b" stroke="#554533" stroke-width="1.5"/>
+<text x="71" y="335" font-family="PingFang SC" font-size="17" fill="#ffeacd" font-weight="600">A     ADAS 机制取证</text>
+<text x="315" y="335" font-family="PingFang SC" font-size="16" fill="#ffa363" font-weight="400">✓ 完成</text>
+<rect x="421" y="304" width="338" height="48" rx="8" fill="#2b241b" stroke="#554533" stroke-width="1.5"/>
+<text x="436" y="335" font-family="PingFang SC" font-size="17" fill="#ffeacd" font-weight="600">B     SICA 机制取证</text>
+<text x="680" y="335" font-family="PingFang SC" font-size="16" fill="#ffa363" font-weight="400">✓ 完成</text>
+<rect x="198" y="384" width="420" height="48" rx="8" fill="#2b241b" stroke="#554533" stroke-width="1.5"/>
+<text x="213" y="415" font-family="PingFang SC" font-size="17" fill="#ffeacd" font-weight="600">C     对照归档与选择规则</text>
+<text x="539" y="415" font-family="PingFang SC" font-size="16" fill="#ffa363" font-weight="400">✓ 完成</text>
+<path d="M408 432 V454 M408 502 V524 M408 572 V594" fill="none" stroke="#ffa363" stroke-width="2" stroke-linejoin="round"/>
+<rect x="198" y="454" width="420" height="48" rx="8" fill="#4b2d20" stroke="#ffa363" stroke-width="1.5"/>
+<text x="213" y="485" font-family="PingFang SC" font-size="17" fill="#ffeacd" font-weight="600">评     核查关键主张</text>
+<text x="539" y="485" font-family="PingFang SC" font-size="16" fill="#ffa363" font-weight="400">↩ 补查</text>
+<rect x="198" y="524" width="420" height="48" rx="8" fill="#2b241b" stroke="#554533" stroke-width="1.5"/>
+<text x="213" y="555" font-family="PingFang SC" font-size="17" fill="#ffeacd" font-weight="600">补     定向补查与复审</text>
+<text x="539" y="555" font-family="PingFang SC" font-size="16" fill="#ffa363" font-weight="400">✓ 完成</text>
+<rect x="198" y="594" width="420" height="48" rx="8" fill="#2b241b" stroke="#554533" stroke-width="1.5"/>
+<text x="213" y="625" font-family="PingFang SC" font-size="17" fill="#ffeacd" font-weight="600">终     综合与交付</text>
+<text x="539" y="625" font-family="PingFang SC" font-size="16" fill="#ffa363" font-weight="400">✓ 完成</text>
+<rect x="827" y="105" width="324" height="48" rx="8" fill="#2b241b" stroke="#554533" stroke-width="1.5"/>
+<text x="842" y="136" font-family="PingFang SC" font-size="17" fill="#ffeacd" font-weight="600">P    制定计划</text>
+<text x="1072" y="136" font-family="PingFang SC" font-size="16" fill="#ffa363" font-weight="400">✓ 完成</text>
+<rect x="845" y="167" width="306" height="48" rx="8" fill="#2b241b" stroke="#554533" stroke-width="1.5"/>
+<text x="860" y="198" font-family="PingFang SC" font-size="17" fill="#ffeacd" font-weight="600">A    ADAS 机制取证</text>
+<text x="1072" y="198" font-family="PingFang SC" font-size="16" fill="#ffa363" font-weight="400">✓ 完成</text>
+<rect x="845" y="229" width="306" height="48" rx="8" fill="#2b241b" stroke="#554533" stroke-width="1.5"/>
+<text x="860" y="260" font-family="PingFang SC" font-size="17" fill="#ffeacd" font-weight="600">B    SICA 机制取证</text>
+<text x="1072" y="260" font-family="PingFang SC" font-size="16" fill="#ffa363" font-weight="400">✓ 完成</text>
+<rect x="827" y="291" width="324" height="48" rx="8" fill="#2b241b" stroke="#554533" stroke-width="1.5"/>
+<text x="842" y="322" font-family="PingFang SC" font-size="17" fill="#ffeacd" font-weight="600">C    对照归档与选择规则</text>
+<text x="1072" y="322" font-family="PingFang SC" font-size="16" fill="#ffa363" font-weight="400">✓ 完成</text>
+<rect x="827" y="353" width="324" height="48" rx="8" fill="#4b2d20" stroke="#ffa363" stroke-width="1.5"/>
+<text x="842" y="384" font-family="PingFang SC" font-size="17" fill="#ffeacd" font-weight="600">评    核查关键主张</text>
+<text x="1072" y="384" font-family="PingFang SC" font-size="16" fill="#ffa363" font-weight="400">↩ 补查</text>
+<path d="M834 166 V253 H845 M834 191 H845" fill="none" stroke="#c6b9a7" stroke-width="2" stroke-linejoin="round"/>
+<text x="842" y="436" font-family="PingFang SC" font-size="17" fill="#c6b9a7" font-weight="400">核查对象    B   /   SICA</text>
+<text x="842" y="467" font-family="PingFang SC" font-size="17" fill="#c6b9a7" font-weight="400">回读原文    E8   ·   归档选择</text>
+<text x="842" y="498" font-family="PingFang SC" font-size="17" fill="#c6b9a7" font-weight="400">补查原因    缺少实验条件</text>
+<rect x="827" y="525" width="324" height="48" rx="8" fill="#2b241b" stroke="#554533" stroke-width="1.5"/>
+<text x="842" y="556" font-family="PingFang SC" font-size="17" fill="#ffeacd" font-weight="600">补    定向补查与复审</text>
+<text x="1072" y="556" font-family="PingFang SC" font-size="16" fill="#ffa363" font-weight="400">✓ 完成</text>
+<rect x="827" y="594" width="324" height="48" rx="8" fill="#2b241b" stroke="#554533" stroke-width="1.5"/>
+<text x="842" y="625" font-family="PingFang SC" font-size="17" fill="#ffeacd" font-weight="600">终    综合与交付</text>
+<text x="1072" y="625" font-family="PingFang SC" font-size="16" fill="#ffa363" font-weight="400">✓ 完成</text>
+<text x="32" y="719" font-family="PingFang SC" font-size="17" fill="#c6b9a7" font-weight="400">主题效果稿    /    模拟数据    ·    结束后可展开详细路径</text>
+</svg>

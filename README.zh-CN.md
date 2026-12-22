@@ -24,11 +24,13 @@ PaperReader 是面向 macOS 和 Windows 的 AI 论文阅读工作台。在同一
 
 ## 研究 Agent 架构
 
-[![研究 Agent 架构：任务分流、证据检索、成果交付与有界 Agent Loop](docs/research_agent/research-mode-architecture.png)](docs/research_agent/research-mode-architecture.svg)
+[![研究 Agent 目标工作流，外层规划课题，内层执行取证，独立审查后发布成果](docs/research_agent/research-mode-architecture.png)](docs/research_agent/research-mode-architecture.svg)
 
-目标架构串联任务协调、本地与外部取证、分析核验及版本化成果。Agent Loop 根据证据缺口继续补查，或在可以交付、需要用户决定、满足退出条件时结束当前轮次。领域技能配置分析工作流，自进化安排在 2.0。
+目标设计采用双层循环。外层根据证据缺口选择问题、调整计划，内层按需检索、阅读、计算和核验。独立审查可以退回具体判断，发布后的简报、报告和证据视图共享同一版本。
 
-本次重构已接入按资料版本匹配的检查点复用、稳定证据标识、运行事件隔离、定义章节检索和多样式报告渲染。计划确认、逐主张语义核验及版本化补查仍待接入。详见[设计与实施进度](docs/research_agent/架构设计说明书.md)。
+当前支持按依赖分批取证、完整段落回读和逐项审查。补查获得新证据后，可以重新分析目标分支与下游任务。研究卡片分别展示执行状态和证据支持情况。参阅[本版执行架构](docs/research_agent/research-evidence-loop.svg)。运行中任意改排和版本化交付仍在设计中。详见 [Harness 执行控制与状态图](docs/research_agent/research-harness-architecture.svg) 和 [架构与实施进度](docs/research_agent/架构设计说明书.md)。
+
+[执行路径与分支追踪设计](docs/research_agent/执行路径与追踪设计.md)用模拟任务展示多路取证如何汇合、审查何时退回补查，以及续跑如何保留原运行记录。
 
 ## 主要功能
 
@@ -52,7 +54,7 @@ PaperReader 是面向 macOS 和 Windows 的 AI 论文阅读工作台。在同一
 
 ### 研究空间
 
-围绕课题组织本地论文和其他来源，让研究任务在同一空间内持续推进。研究讨论、任务进度、引用矩阵、思维脑图、最终结论与执行记录分别展示；点击引用可回看证据，便于追溯结论的来源。
+围绕课题组织本地论文和其他来源，查看研究讨论、任务进度、引用矩阵、思维脑图、研究报告和执行记录。在引用矩阵中展开任务下的「证据与可信度」可核对验收条件和引用。在研究报告的图文正文末尾展开「待探索问题」可继续追问。
 
 ### 学习记录与工作台
 

@@ -1,6 +1,6 @@
 from paperreader.services.lazy import fitz
 from paperreader.services.pdf_raster import rasterize_page_data, rasterize_pdf_file
-from paperreader.ui.selection import column_words, paragraph_words, without_page_folios
+from paperreader.ui.selection import column_words, paragraph_words, selection_flow, without_page_folios
 from paperreader.services.themes import get_theme
 from paperreader.ui.theme import current_theme, theme_color
 from paperreader.ui.work_rail import menu_symbol_icon
@@ -188,7 +188,7 @@ class PageView(QLabel):
             return None
         if self.character_rects is None:
             self.character_rects = [fitz.Rect(char['bbox'])
-                                    for block in self.page.get_text('rawdict')['blocks']
+                                    for block in self.page.get_text('rawdict', flags=fitz.TEXTFLAGS_WORDS)['blocks']
                                     if 'lines' in block
                                     for line in block['lines']
                                     for span in line['spans']
@@ -206,21 +206,27 @@ class PageView(QLabel):
             return self.click_selection
         if self.page is None or self.anchor is None or self.endpoint is None:
             return "", []
-        words = self.words
-        if not words:
+        if not self.words:
             return "", []
-        if self.select_all_columns:
-            words = without_page_folios(words, self.page.cropbox.width, self.page.cropbox.height)
-            if not words:
-                return "", []
         cache_key = (self.anchor.x(), self.anchor.y(), self.scale, self.select_all_columns)
         cached = getattr(self, 'column_cache', None)
         if cached is None or cached[0] != cache_key:
-            if not self.select_all_columns:
+            # Use the same extraction flags as get_text("words") so embedded
+            # images do not shift the block ids used to look up line directions.
+            blocks = self.page.get_text("rawdict", flags=fitz.TEXTFLAGS_WORDS)["blocks"]
+            lines = {(block["number"], i): line for block in blocks
+                     for i, line in enumerate(block.get("lines", []))}
+            directions = {key: line["dir"] for key, line in lines.items()}
+            point = None
+            if 0 <= self.anchor.y() <= self.height():
                 point = fitz.Point(self.anchor.x()/self.scale, self.anchor.y()/self.scale) * self.page.derotation_matrix
+            words, vertical = selection_flow(self.words, directions, point)
+            if self.select_all_columns:
+                words = without_page_folios(words, self.page.cropbox.width, self.page.cropbox.height)
+            elif not vertical and point is not None:
                 words = column_words(words, point, self.page.cropbox.width, self.page.cropbox.height)
-            self.column_cache = (cache_key, words, self.selection_units(words))
-        units = self.column_cache[2]
+            self.column_cache = (cache_key, directions, self.selection_units(words, lines))
+        _, directions, units = self.column_cache
         if not units:
             return "", []
 
@@ -238,7 +244,10 @@ class PageView(QLabel):
                 return dx * dx + dy * dy
             index = min(range(len(units)), key=lambda i: distance(units[i]))
             rect = units[index][1]
-            return index + (point.x >= (rect.x0 + rect.x1) / 2)
+            dx, dy = directions.get(units[index][2], (1, 0))
+            # Measure the half-character boundary along the line's reading axis.
+            offset = (point.x - (rect.x0 + rect.x1) / 2) * dx + (point.y - (rect.y0 + rect.y1) / 2) * dy
+            return index + (offset >= 0)
 
         first, last = sorted((boundary(self.anchor), boundary(self.endpoint)))
         if first == last:
@@ -262,18 +271,14 @@ class PageView(QLabel):
             previous_line, previous_word = line, word_id
         return "".join(fragments), rects
 
-    def selection_units(self, words):
+    def selection_units(self, words, lines):
         """Order the PDF's actual character boxes by the existing column-aware word order."""
-        blocks = self.page.get_text('rawdict')['blocks']
         units = []
         for word_id, word in enumerate(words):
             x0, y0, x1, y1, text, block_id, line_id, _ = word
             line = (block_id, line_id)
-            try:
-                chars = [char for span in blocks[block_id]['lines'][line_id]['spans']
-                         for char in span['chars']]
-            except (IndexError, KeyError):
-                chars = []
+            spans = lines.get(line, {}).get("spans", ())
+            chars = (char for span in spans for char in span["chars"])
             selected = []
             for char in chars:
                 rect = fitz.Rect(char['bbox'])

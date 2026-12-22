@@ -1,0 +1,149 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1824" height="1640" viewBox="0 0 1824 1640" role="img" aria-labelledby="title desc">
+<title id="title">PaperReader 研究 Agent Harness 架构</title>
+<desc id="desc">主 Agent 规划，Harness 校验执行，独立审查可以退回问题。C1 包含研究和执行双层循环，C2 保存状态、证据、版本与检查点。C3 在 2.0 引入离线评测和技能演化。</desc>
+<rect x="0" y="0" width="1824" height="1640" rx="0" fill="#f8faf9" stroke="none" stroke-width="1.6"/>
+<g id="titlebar">
+<rect x="0" y="0" width="1824" height="144" rx="0" fill="#152f39" stroke="none" stroke-width="1.6"/>
+<path d="M57 45 L74 28 L91 45 L74 62 L57 45" fill="none" stroke="#5aded0" stroke-width="3.8" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M69 45 L74 40 L79 45 L74 50 L69 45" fill="none" stroke="#5aded0" stroke-width="3.3" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="107" y="54" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="27" font-weight="600" fill="#82e5d6" text-anchor="start">PaperReader</text>
+<text x="55" y="115" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="45" font-weight="700" fill="#ffffff" text-anchor="start">研究 Agent Harness 架构</text>
+<text x="1768" y="55" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="22" font-weight="500" fill="#b6dad8" text-anchor="end">目标架构    /    执行控制与研究状态</text>
+<text x="1768" y="111" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="23" font-weight="500" fill="#ffffff" text-anchor="end">v0.4   /   2026-12-16</text>
+</g>
+<g id="responsibilities">
+<rect x="56" y="177" width="530" height="116" rx="14" fill="#ffffff" stroke="#c8d8dc" stroke-width="1.6"/>
+<text x="78" y="226" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="26" font-weight="600" fill="#20597a" text-anchor="start">主 Agent  ·  研究决策</text>
+<text x="78" y="262" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="22" font-weight="400" fill="#425e69" text-anchor="start">分析委托，选择任务、工具和验证方法</text>
+<rect x="614" y="177" width="596" height="116" rx="14" fill="#ffffff" stroke="#c8d8dc" stroke-width="1.6"/>
+<text x="636" y="226" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="26" font-weight="600" fill="#006e66" text-anchor="start">Harness  ·  执行控制</text>
+<text x="636" y="262" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="22" font-weight="400" fill="#425e69" text-anchor="start">校验权限和预算，执行动作，保存可恢复状态</text>
+<rect x="1238" y="177" width="530" height="116" rx="14" fill="#ffffff" stroke="#c8d8dc" stroke-width="1.6"/>
+<text x="1260" y="226" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="26" font-weight="600" fill="#a45219" text-anchor="start">独立审查  ·  核查结论</text>
+<text x="1260" y="262" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="22" font-weight="400" fill="#425e69" text-anchor="start">对照研究目标与原文，检查反例和限制</text>
+</g>
+<g id="c1-run">
+<rect x="56" y="328" width="1168" height="862" rx="20" fill="#eaf2f7" stroke="#b9d0df" stroke-width="1.6"/>
+<text x="91" y="383" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="32" font-weight="700" fill="#20597a" text-anchor="start">C1   运行内决策</text>
+<text x="1185" y="380" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="22" font-weight="500" fill="#20597a" text-anchor="end">按缺口调度，所有步骤共享运行预算</text>
+<path d="M943 448 L943 414 L335 414 L335 446" fill="none" stroke="#a45219" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M335 446 L341.0 433.0 L329.0 433.0 Z" fill="#a45219" stroke="#a45219" stroke-width="1.5" stroke-linejoin="round"/>
+<rect x="447.0" y="397" width="388" height="34" rx="5" fill="#eaf2f7" stroke="none" stroke-width="1.6"/>
+<text x="641" y="421" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="20" font-weight="600" fill="#a45219" text-anchor="middle">继续调度，或按审查意见重开任务</text>
+<rect x="92" y="448" width="498" height="136" rx="14" fill="#ffffff" stroke="#c8d8dc" stroke-width="1.6"/>
+<text x="116" y="490" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="26" font-weight="600" fill="#20597a" text-anchor="start">外层  ·  规划和选择问题</text>
+<text x="116" y="525" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="22" font-weight="400" fill="#425e69" text-anchor="start">问题边界、备选解释、预期产物</text>
+<text x="116" y="560" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="22" font-weight="400" fill="#425e69" text-anchor="start">按任务依赖与优先级选择子问题</text>
+<rect x="686" y="448" width="500" height="136" rx="14" fill="#ffffff" stroke="#c8d8dc" stroke-width="1.6"/>
+<text x="710" y="490" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="26" font-weight="600" fill="#20597a" text-anchor="start">外层  ·  评估和独立审查</text>
+<text x="710" y="525" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="22" font-weight="400" fill="#425e69" text-anchor="start">检查覆盖、冲突、信息增益和余量</text>
+<text x="710" y="560" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="22" font-weight="400" fill="#425e69" text-anchor="start">综合草稿，通过审查后发布成果</text>
+<path d="M339 584 L339 655" fill="none" stroke="#20597a" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M339 655 L345.0 642.0 L333.0 642.0 Z" fill="#20597a" stroke="#20597a" stroke-width="1.5" stroke-linejoin="round"/>
+<text x="359" y="627" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="600" fill="#20597a" text-anchor="start">目标、依赖、局部额度</text>
+<path d="M942 657 L942 586" fill="none" stroke="#006e66" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M942 586 L936.0 599.0 L948.0 599.0 Z" fill="#006e66" stroke="#006e66" stroke-width="1.5" stroke-linejoin="round"/>
+<text x="924" y="627" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="600" fill="#006e66" text-anchor="end">发现、缺口、实际用量</text>
+<rect x="92" y="657" width="1094" height="496" rx="18" fill="#dcf3ee" stroke="#a2cfc8" stroke-width="1.6"/>
+<text x="126" y="708" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="28" font-weight="700" fill="#006e66" text-anchor="start">内层  ·  单次行动如何执行</text>
+<text x="1154" y="706" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="500" fill="#006e66" text-anchor="end">拒绝或失败也要记录原因</text>
+<rect x="127" y="746" width="312" height="133" rx="14" fill="#ffffff" stroke="#afcec9" stroke-width="1.6"/>
+<text x="144" y="787" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="600" fill="#006e66" text-anchor="start">01   装配上下文</text>
+<text x="144" y="821" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="400" fill="#425e69" text-anchor="start">读取目标和有效来源</text>
+<text x="144" y="855" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="400" fill="#425e69" text-anchor="start">优先纳入新增证据与反例</text>
+<rect x="483" y="746" width="312" height="133" rx="14" fill="#ffffff" stroke="#afcec9" stroke-width="1.6"/>
+<text x="500" y="787" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="600" fill="#006e66" text-anchor="start">02   选择行动</text>
+<text x="500" y="821" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="400" fill="#425e69" text-anchor="start">指定问题、缺口和工具</text>
+<text x="500" y="855" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="400" fill="#425e69" text-anchor="start">声明参数与预期产物</text>
+<rect x="839" y="746" width="312" height="133" rx="14" fill="#ffffff" stroke="#afcec9" stroke-width="1.6"/>
+<text x="856" y="787" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="600" fill="#006e66" text-anchor="start">03   执行前检查</text>
+<text x="856" y="821" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="400" fill="#425e69" text-anchor="start">权限、预算、版本和依赖</text>
+<text x="856" y="855" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="400" fill="#425e69" text-anchor="start">校验取消信号及参数</text>
+<rect x="839" y="933" width="312" height="133" rx="14" fill="#ffffff" stroke="#afcec9" stroke-width="1.6"/>
+<text x="856" y="974" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="600" fill="#006e66" text-anchor="start">04   调用工具或技能</text>
+<text x="856" y="1008" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="400" fill="#425e69" text-anchor="start">只执行获准的动作</text>
+<text x="856" y="1042" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="400" fill="#425e69" text-anchor="start">限制超时、重试与并发</text>
+<rect x="483" y="933" width="312" height="133" rx="14" fill="#ffffff" stroke="#afcec9" stroke-width="1.6"/>
+<text x="500" y="974" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="600" fill="#006e66" text-anchor="start">05   保存观察</text>
+<text x="500" y="1008" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="400" fill="#425e69" text-anchor="start">核对输出、证据和用量</text>
+<text x="500" y="1042" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="400" fill="#425e69" text-anchor="start">写入检查点，发送事件</text>
+<rect x="127" y="933" width="312" height="133" rx="14" fill="#ffffff" stroke="#afcec9" stroke-width="1.6"/>
+<text x="144" y="974" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="600" fill="#006e66" text-anchor="start">06   核验主张</text>
+<text x="144" y="1008" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="400" fill="#425e69" text-anchor="start">处理支持、反驳和限定</text>
+<text x="144" y="1042" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="400" fill="#425e69" text-anchor="start">评估完成条件与未解项</text>
+<path d="M439 812 L481 812" fill="none" stroke="#006e66" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M481 812 L468.0 806.0 L468.0 818.0 Z" fill="#006e66" stroke="#006e66" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M795 812 L837 812" fill="none" stroke="#006e66" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M837 812 L824.0 806.0 L824.0 818.0 Z" fill="#006e66" stroke="#006e66" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M995 879 L995 931" fill="none" stroke="#006e66" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M995 931 L1001.0 918.0 L989.0 918.0 Z" fill="#006e66" stroke="#006e66" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M839 999 L797 999" fill="none" stroke="#006e66" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M797 999 L810.0 1005.0 L810.0 993.0 Z" fill="#006e66" stroke="#006e66" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M483 999 L441 999" fill="none" stroke="#006e66" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M441 999 L454.0 1005.0 L454.0 993.0 Z" fill="#006e66" stroke="#006e66" stroke-width="1.5" stroke-linejoin="round"/>
+<path d="M283 1066 L283 1111 L109 1111 L109 812 L125 812" fill="none" stroke="#006e66" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M125 812 L112.0 806.0 L112.0 818.0 Z" fill="#006e66" stroke="#006e66" stroke-width="1.5" stroke-linejoin="round"/>
+<text x="310" y="1118" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="600" fill="#006e66" text-anchor="start">继续调查时，按本轮观察重新装配上下文</text>
+<text x="1149" y="1118" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="20" font-weight="500" fill="#006e66" text-anchor="end">局部额度耗尽时交回外层</text>
+</g>
+<g id="c2-state">
+<rect x="1310" y="328" width="458" height="862" rx="20" fill="#eef0f6" stroke="#c9cfdd" stroke-width="1.6"/>
+<text x="1341" y="383" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="30" font-weight="700" fill="#505a7b" text-anchor="start">C2   研究状态与记忆</text>
+<rect x="1336" y="415" width="406" height="135" rx="14" fill="#ffffff" stroke="#d1d7e2" stroke-width="1.6"/>
+<text x="1356" y="457" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="600" fill="#505a7b" text-anchor="start">课题与计划</text>
+<text x="1356" y="491" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="400" fill="#425e69" text-anchor="start">范围快照、任务依赖、修订记录</text>
+<text x="1356" y="525" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="400" fill="#425e69" text-anchor="start">用户决定与未解问题</text>
+<rect x="1336" y="566" width="406" height="135" rx="14" fill="#ffffff" stroke="#d1d7e2" stroke-width="1.6"/>
+<text x="1356" y="608" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="600" fill="#505a7b" text-anchor="start">证据与主张</text>
+<text x="1356" y="642" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="400" fill="#425e69" text-anchor="start">来源版本、原文位置、核验关系</text>
+<text x="1356" y="676" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="400" fill="#425e69" text-anchor="start">新反例使相关判断待复核</text>
+<rect x="1336" y="717" width="406" height="135" rx="14" fill="#ffffff" stroke="#d1d7e2" stroke-width="1.6"/>
+<text x="1356" y="759" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="600" fill="#505a7b" text-anchor="start">工作上下文</text>
+<text x="1356" y="793" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="400" fill="#425e69" text-anchor="start">按需回读原文，分批核查材料</text>
+<text x="1356" y="827" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="400" fill="#425e69" text-anchor="start">压缩旧观察，保留关键限制</text>
+<rect x="1336" y="868" width="406" height="135" rx="14" fill="#ffffff" stroke="#d1d7e2" stroke-width="1.6"/>
+<text x="1356" y="910" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="600" fill="#505a7b" text-anchor="start">检查点与恢复</text>
+<text x="1356" y="944" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="400" fill="#425e69" text-anchor="start">动作、尝试、用量和恢复位置</text>
+<text x="1356" y="978" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="400" fill="#425e69" text-anchor="start">校验版本，去重并隔离迟到结果</text>
+<rect x="1336" y="1019" width="406" height="135" rx="14" fill="#ffffff" stroke="#d1d7e2" stroke-width="1.6"/>
+<text x="1356" y="1061" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="24" font-weight="600" fill="#505a7b" text-anchor="start">成果与历史</text>
+<text x="1356" y="1095" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="400" fill="#425e69" text-anchor="start">保存主张、引用和父版本差异</text>
+<text x="1356" y="1129" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="400" fill="#425e69" text-anchor="start">视图共用版本，旧版可独立导出</text>
+<path d="M1310 719 L1188 719" fill="none" stroke="#505a7b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="9 8"/>
+<path d="M1188 719 L1201.0 725.0 L1201.0 713.0 Z" fill="#505a7b" stroke="#505a7b" stroke-width="1.5" stroke-linejoin="round"/>
+<rect x="1233.0" y="680" width="66" height="34" rx="5" fill="#f8faf9" stroke="none" stroke-width="1.6"/>
+<text x="1266" y="704" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="19" font-weight="600" fill="#505a7b" text-anchor="middle">读取</text>
+<path d="M1186 940 L1308 940" fill="none" stroke="#505a7b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="9 8"/>
+<path d="M1308 940 L1295.0 934.0 L1295.0 946.0 Z" fill="#505a7b" stroke="#505a7b" stroke-width="1.5" stroke-linejoin="round"/>
+<rect x="1233.0" y="901" width="66" height="34" rx="5" fill="#f8faf9" stroke="none" stroke-width="1.6"/>
+<text x="1266" y="925" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="19" font-weight="600" fill="#505a7b" text-anchor="middle">写入</text>
+</g>
+<g id="registered-capabilities">
+<rect x="56" y="1225" width="1712" height="233" rx="18" fill="#ffffff" stroke="#c8d8dc" stroke-width="1.6"/>
+<text x="87" y="1276" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="28" font-weight="700" fill="#152f39" text-anchor="start">工具注册与技能运行</text>
+<text x="1736" y="1273" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="500" fill="#425e69" text-anchor="end">技能声明研究方法和验收条件，每个工具调用都经过 Harness 校验</text>
+<path d="M87 1298 L1737 1298" fill="none" stroke="#c8d8dc" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="88" y="1348" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="25" font-weight="600" fill="#20597a" text-anchor="start">资料发现</text>
+<text x="88" y="1386" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="400" fill="#425e69" text-anchor="start">本地课题或获准的整个论文库</text>
+<text x="88" y="1419" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="400" fill="#425e69" text-anchor="start">Crossref 题录、公开网页</text>
+<path d="M489 1320 L489 1433" fill="none" stroke="#c8d8dc" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="515" y="1348" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="25" font-weight="600" fill="#20597a" text-anchor="start">阅读取证</text>
+<text x="515" y="1386" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="400" fill="#425e69" text-anchor="start">章节、附录、表格与图像</text>
+<text x="515" y="1419" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="400" fill="#425e69" text-anchor="start">返回位置、摘录及读取级别</text>
+<path d="M916 1320 L916 1433" fill="none" stroke="#c8d8dc" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="942" y="1348" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="25" font-weight="600" fill="#20597a" text-anchor="start">分析与验证</text>
+<text x="942" y="1386" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="400" fill="#425e69" text-anchor="start">实验对照、条件核查与重算</text>
+<text x="942" y="1419" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="400" fill="#425e69" text-anchor="start">记录输入、单位和计算依据</text>
+<path d="M1343 1320 L1343 1433" fill="none" stroke="#c8d8dc" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+<text x="1369" y="1348" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="25" font-weight="600" fill="#20597a" text-anchor="start">成果呈现</text>
+<text x="1369" y="1386" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="400" fill="#425e69" text-anchor="start">简报、技术报告、证据与方案</text>
+<text x="1369" y="1419" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="400" fill="#425e69" text-anchor="start">按需制图，离线导出 Markdown</text>
+</g>
+<g id="c3-evolution">
+<rect x="56" y="1492" width="1712" height="108" rx="16" fill="#152f39" stroke="none" stroke-width="1.6"/>
+<text x="86" y="1555" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="28" font-weight="700" fill="#82e5d6" text-anchor="start">C3   跨任务演化</text>
+<rect x="325" y="1524" width="148" height="44" rx="9" fill="#254c56" stroke="none" stroke-width="1.6"/>
+<text x="399" y="1554" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="21" font-weight="600" fill="#bbefea" text-anchor="middle">2.0 预留</text>
+<text x="509" y="1554" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="23" font-weight="500" fill="#ffffff" text-anchor="start">执行轨迹与用户纠正    →    候选策略    →    固定案例回放评测    →    人工审阅    →    发布或回滚</text>
+</g>
+</svg>

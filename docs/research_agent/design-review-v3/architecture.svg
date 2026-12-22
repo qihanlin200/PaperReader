@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1090" viewBox="0 0 1500 1090" role="img" aria-labelledby="title desc">
+<title id="title">PaperReader 研究与学习闭环</title>
+<desc id="desc">主 Agent 核对用户原话与研究状态，按证据缺口选择自行处理或委派。结果回到状态，草稿经独立审查，发布前复验关键反例和控制权。已审成果经收录判断进入数字实验室，学习问题可返回研究。</desc>
+<defs>
+<marker id="head" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0 0L6 3L0 6" fill="none" stroke="#efa766" stroke-width="1.2"/></marker>
+<style>text{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}.serif{font-family:"Songti SC","Noto Serif CJK SC",serif}</style>
+</defs><rect width="1500" height="1090" rx="20" fill="#191611"/>
+<text x="44" y="54" font-size="20" font-weight="600" fill="#ffad69" text-anchor="start" class="">PaperReader    /    研究模式</text>
+<text x="1454" y="54" font-size="18" font-weight="500" fill="#c6b69e" text-anchor="end" class="">设计评审    03      ·      2026.12</text>
+<text x="44" y="112" font-size="38" font-weight="700" fill="#f8ead2" text-anchor="start" class="serif">主 Agent 如何决定继续调查，还是交付？</text>
+<text x="1454" y="109" font-size="17" font-weight="400" fill="#c6b69e" text-anchor="end" class="">实线表示执行　 ·　 虚线表示反馈与复核</text>
+<path d="M44,141L1454,141" fill="none" stroke="#59452f" stroke-width="1.5"/>
+<text x="44" y="183" font-size="22" font-weight="600" fill="#ffad69" text-anchor="start">01　研究决策</text>
+<text x="247" y="183" font-size="18" font-weight="400" fill="#c6b69e" text-anchor="start">简单问题直接回答。研究任务按目标和关键发现调整路径。</text>
+<text x="1454" y="183" font-size="18" font-weight="500" fill="#ffad69" text-anchor="end">用户可随时追问、改向或停止</text>
+<path d="M941 242V220Q941 212 933 212H587Q579 212 579 220V240" fill="none" stroke="#efa766" stroke-width="2" marker-end="url(#head)" stroke-dasharray="6 5"/>
+<rect x="645" y="195" width="230" height="34" rx="0" fill="#191611" stroke="#191611" stroke-width="1.5"/>
+<text x="760" y="219" font-size="17" font-weight="500" fill="#ffad69" text-anchor="middle">退回或新反例 · 局部重审</text>
+<rect x="44" y="246" width="306" height="166" rx="13" fill="#2b241c" stroke="#554535" stroke-width="1.5"/>
+<text x="66" y="283" font-size="23" font-weight="600" fill="#f8ead2" text-anchor="start">研究状态</text>
+<text x="66" y="321" font-size="18" font-weight="400" fill="#c6b69e" text-anchor="start">用户原话、修订与验收项</text>
+<text x="66" y="353" font-size="18" font-weight="400" fill="#c6b69e" text-anchor="start">证据、假设、冲突与缺口</text>
+<text x="66" y="385" font-size="18" font-weight="400" fill="#c6b69e" text-anchor="start">尝试、权限、预算与期限</text>
+<path d="M358 329h44" fill="none" stroke="#efa766" stroke-width="2" marker-end="url(#head)"/>
+<rect x="412" y="246" width="306" height="166" rx="13" fill="#3a281d" stroke="#9f673e" stroke-width="1.5"/>
+<text x="434" y="283" font-size="23" font-weight="600" fill="#ffad69" text-anchor="start">主 Agent 决策</text>
+<text x="434" y="321" font-size="18" font-weight="400" fill="#c6b69e" text-anchor="start">先检查遗漏和阻塞</text>
+<text x="434" y="353" font-size="18" font-weight="400" fill="#c6b69e" text-anchor="start">有价值的缺口才继续调查</text>
+<text x="434" y="385" font-size="18" font-weight="400" fill="#c6b69e" text-anchor="start">满足目标或无法推进时收尾</text>
+<path d="M726 329h44" fill="none" stroke="#efa766" stroke-width="2" marker-end="url(#head)"/>
+<rect x="780" y="246" width="306" height="166" rx="13" fill="#2b241c" stroke="#554535" stroke-width="1.5"/>
+<text x="802" y="283" font-size="23" font-weight="600" fill="#f8ead2" text-anchor="start">独立审查</text>
+<text x="802" y="321" font-size="18" font-weight="400" fill="#c6b69e" text-anchor="start">核对原始需求、草稿和反例</text>
+<text x="802" y="353" font-size="18" font-weight="400" fill="#c6b69e" text-anchor="start">按主张固定证据快照</text>
+<text x="802" y="385" font-size="18" font-weight="400" fill="#c6b69e" text-anchor="start">通过、限定交付或退回</text>
+<path d="M1094 329h44" fill="none" stroke="#efa766" stroke-width="2" marker-end="url(#head)"/>
+<rect x="1148" y="246" width="306" height="166" rx="13" fill="#292d21" stroke="#67714f" stroke-width="1.5"/>
+<text x="1170" y="283" font-size="23" font-weight="600" fill="#bfd49f" text-anchor="start">发布前复核</text>
+<text x="1170" y="321" font-size="18" font-weight="400" fill="#c6b69e" text-anchor="start">当前运行拥有交付权</text>
+<text x="1170" y="353" font-size="18" font-weight="400" fill="#c6b69e" text-anchor="start">证据、目标与权限仍有效</text>
+<text x="1170" y="385" font-size="18" font-weight="400" fill="#c6b69e" text-anchor="start">只发布已审范围，保留缺口</text>
+<path d="M565 420V477" fill="none" stroke="#efa766" stroke-width="2" marker-end="url(#head)"/>
+<path d="M187 480V422" fill="none" stroke="#efa766" stroke-width="2" marker-end="url(#head)" stroke-dasharray="6 5"/>
+<text x="202" y="454" font-size="17" font-weight="500" fill="#ffad69" text-anchor="start">提交发现</text>
+<text x="581" y="454" font-size="17" font-weight="500" fill="#ffad69" text-anchor="start">按需调查</text>
+<text x="1120" y="457" font-size="18" font-weight="500" fill="#ffad69" text-anchor="middle">全局授权　∩　课题范围　∩　本次限制　∩　分支委派</text>
+<rect x="44" y="486" width="674" height="156" rx="13" fill="#211e18" stroke="#59452f" stroke-width="1.5"/>
+<text x="66" y="521" font-size="21" font-weight="600" fill="#f8ead2" text-anchor="start">自行处理或委派专项 Agent</text>
+<rect x="66" y="541" width="202" height="43" rx="7" fill="#322a20" stroke="#4c3e2d" stroke-width="1.5"/>
+<text x="167" y="569" font-size="18" font-weight="500" fill="#f8ead2" text-anchor="middle">核对原文与条件</text>
+<rect x="280" y="541" width="202" height="43" rx="7" fill="#322a20" stroke="#4c3e2d" stroke-width="1.5"/>
+<text x="381" y="569" font-size="18" font-weight="500" fill="#f8ead2" text-anchor="middle">定位版本和实现</text>
+<rect x="494" y="541" width="202" height="43" rx="7" fill="#322a20" stroke="#4c3e2d" stroke-width="1.5"/>
+<text x="595" y="569" font-size="18" font-weight="500" fill="#f8ead2" text-anchor="middle">查找相反证据</text>
+<text x="66" y="618" font-size="17" font-weight="400" fill="#c6b69e" text-anchor="start">同一调查只交给一位负责人。出现分歧时，先对齐概念、版本与条件。</text>
+<rect x="780" y="486" width="674" height="156" rx="13" fill="#211e18" stroke="#59452f" stroke-width="1.5"/>
+<text x="802" y="521" font-size="21" font-weight="600" fill="#f8ead2" text-anchor="start">用户配置与能力选择</text>
+<text x="809" y="563" font-size="19" font-weight="600" fill="#ffad69" text-anchor="start">Skills</text>
+<text x="809" y="602" font-size="18" font-weight="400" fill="#c6b69e" text-anchor="start">选择研究方法</text>
+<path d="M1004 541v79" fill="none" stroke="#59452f" stroke-width="1.5"/>
+<text x="1023" y="563" font-size="19" font-weight="600" fill="#ffad69" text-anchor="start">Tools</text>
+<text x="1023" y="602" font-size="18" font-weight="400" fill="#c6b69e" text-anchor="start">限制操作和费用</text>
+<path d="M1218 541v79" fill="none" stroke="#59452f" stroke-width="1.5"/>
+<text x="1237" y="563" font-size="19" font-weight="600" fill="#ffad69" text-anchor="start">MCP</text>
+<text x="1237" y="602" font-size="18" font-weight="400" fill="#c6b69e" text-anchor="start">逐个授权服务工具</text>
+<path d="M772 564H728" fill="none" stroke="#efa766" stroke-width="2" marker-end="url(#head)"/>
+<rect x="44" y="670" width="1410" height="121" rx="13" fill="#25201b" stroke="#59452f" stroke-width="1.5"/>
+<text x="65" y="716" font-size="21" font-weight="600" fill="#ffad69" text-anchor="start">02　执行控制</text>
+<text x="65" y="754" font-size="17" font-weight="400" fill="#c6b69e" text-anchor="start">每次调用都检查</text>
+<path d="M268 689v83" fill="none" stroke="#59452f" stroke-width="1.5"/>
+<text x="290" y="716" font-size="20" font-weight="600" fill="#f8ead2" text-anchor="start">控制指令优先</text>
+<text x="290" y="754" font-size="17" font-weight="400" fill="#c6b69e" text-anchor="start">暂停、撤权立即生效</text>
+<path d="M564 689v83" fill="none" stroke="#59452f" stroke-width="1.5"/>
+<text x="586" y="716" font-size="20" font-weight="600" fill="#f8ead2" text-anchor="start">调度与等待</text>
+<text x="586" y="754" font-size="17" font-weight="400" fill="#c6b69e" text-anchor="start">检查循环依赖与重复派发</text>
+<path d="M860 689v83" fill="none" stroke="#59452f" stroke-width="1.5"/>
+<text x="882" y="716" font-size="20" font-weight="600" fill="#f8ead2" text-anchor="start">资源与恢复</text>
+<text x="882" y="754" font-size="17" font-weight="400" fill="#c6b69e" text-anchor="start">原子预留、失败重试有上限</text>
+<path d="M1156 689v83" fill="none" stroke="#59452f" stroke-width="1.5"/>
+<text x="1178" y="716" font-size="20" font-weight="600" fill="#f8ead2" text-anchor="start">关联运行交接</text>
+<text x="1178" y="754" font-size="17" font-weight="400" fill="#c6b69e" text-anchor="start">单一发布者，迟到只对账</text>
+<g transform="translate(0 157)">
+<text x="44" y="707" font-size="22" font-weight="600" fill="#ffad69" text-anchor="start" class="">03    研究与学习</text>
+<text x="253" y="707" font-size="18" font-weight="400" fill="#c6b69e" text-anchor="start" class="">研究结论、个人笔记与掌握程度分开维护。</text>
+<rect x="44" y="735" width="246" height="104" rx="13" fill="#2b241c" stroke="#554535" stroke-width="1.5"/>
+<text x="62" y="776" font-size="21" font-weight="600" fill="#f8ead2" text-anchor="start" class="">已审成果</text>
+<text x="62" y="811" font-size="16" font-weight="400" fill="#c6b69e" text-anchor="start" class="">来源、条件与局限</text>
+<path d="M290 787h41" fill="none" stroke="#efa766" stroke-width="2"  marker-end="url(#head)"/>
+<rect x="335" y="735" width="246" height="104" rx="13" fill="#2b241c" stroke="#554535" stroke-width="1.5"/>
+<text x="353" y="776" font-size="21" font-weight="600" fill="#f8ead2" text-anchor="start" class="">收录判断</text>
+<text x="353" y="811" font-size="16" font-weight="400" fill="#c6b69e" text-anchor="start" class="">自动或手动，冲突待确认</text>
+<path d="M581 787h41" fill="none" stroke="#efa766" stroke-width="2"  marker-end="url(#head)"/>
+<rect x="626" y="735" width="246" height="104" rx="13" fill="#323325" stroke="#687952" stroke-width="1.5"/>
+<text x="644" y="776" font-size="21" font-weight="600" fill="#bfd49f" text-anchor="start" class="">数字实验室</text>
+<text x="644" y="811" font-size="16" font-weight="400" fill="#c6b69e" text-anchor="start" class="">先修概念与当前活动</text>
+<path d="M872 787h41" fill="none" stroke="#efa766" stroke-width="2"  marker-end="url(#head)"/>
+<rect x="917" y="735" width="246" height="104" rx="13" fill="#2b241c" stroke="#554535" stroke-width="1.5"/>
+<text x="935" y="776" font-size="21" font-weight="600" fill="#f8ead2" text-anchor="start" class="">教学与验证</text>
+<text x="935" y="811" font-size="16" font-weight="400" fill="#c6b69e" text-anchor="start" class="">预测、对照、解释、迁移</text>
+<path d="M1163 787h41" fill="none" stroke="#efa766" stroke-width="2"  marker-end="url(#head)"/>
+<rect x="1208" y="735" width="246" height="104" rx="13" fill="#2b241c" stroke="#554535" stroke-width="1.5"/>
+<text x="1226" y="776" font-size="21" font-weight="600" fill="#f8ead2" text-anchor="start" class="">新问题</text>
+<text x="1226" y="811" font-size="16" font-weight="400" fill="#c6b69e" text-anchor="start" class="">定位缺口与受影响活动</text>
+<path d="M1331 839V866Q1331 879 1318 879H179Q166 879 166 866V843" fill="none" stroke="#efa766" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#head)"/>
+<rect x="390" y="856" width="720" height="44" rx="1" fill="#191611" stroke="#191611" stroke-width="1.5"/>
+<text x="750" y="885" font-size="18" font-weight="500" fill="#ffad69" text-anchor="middle" class="">用户带问题发起关联补查，经 01 形成新版本，返回原活动并复测</text>
+</g>
+</svg>
+

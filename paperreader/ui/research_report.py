@@ -1,10 +1,92 @@
 """Research report content with full-width tables and content-sized height."""
 import re
 
-from PySide6.QtCore import QTimer, Qt
+from PySide6.QtCore import QTimer, Qt, QUrl
 from PySide6.QtGui import QTextLength, QTextTable
-from PySide6.QtWidgets import QFrame
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 from paperreader.ui.markdown import MarkdownBrowser
+from paperreader.ui.research_cards import ResearchConclusions
+from paperreader.ui.research_overview import OverviewButton, WrappedOverviewLabel, label
+from paperreader.ui.work_rail import menu_symbol_icon
+
+
+class ReportFold(QWidget):
+    def __init__(self, title, symbol, summary):
+        super().__init__()
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        self.toggle = OverviewButton()
+        self.toggle.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.toggle.setObjectName("ResearchReportFold")
+        self.toggle.setAccessibleName(title)
+        self.toggle.setCheckable(True)
+        self.toggle.setCursor(Qt.CursorShape.PointingHandCursor)
+        row = QHBoxLayout(self.toggle)
+        row.setContentsMargins(10, 10, 12, 10)
+        icon = label("")
+        icon.setPixmap(menu_symbol_icon(symbol, color="#66ddda").pixmap(18, 18))
+        row.addWidget(icon)
+        row.addWidget(label(title, "PanelTitle"), 1)
+        row.addWidget(label(summary, "ResearchOverviewMuted"))
+        arrow = label("▾", "ResearchOverviewMuted")
+        row.addWidget(arrow)
+        layout.addWidget(self.toggle)
+        self.content = QWidget()
+        self.items = QVBoxLayout(self.content)
+        self.items.setContentsMargins(6, 2, 6, 8)
+        self.items.setSpacing(10)
+        layout.addWidget(self.content)
+        self.content.hide()
+        self.toggle.toggled.connect(self.content.setVisible)
+        self.toggle.toggled.connect(lambda opened: arrow.setText("▴" if opened else "▾"))
+
+
+def report_note(title, markup, open_detail):
+    frame = QFrame()
+    frame.setObjectName("ResearchResultCard")
+    body = QVBoxLayout(frame)
+    body.setContentsMargins(12, 10, 12, 10)
+    if title:
+        body.addWidget(label(title, "PanelTitle", wrap=True))
+    text = WrappedOverviewLabel()
+    text.setTextFormat(Qt.TextFormat.RichText)
+    text.setWordWrap(True)
+    text.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+    text.linkActivated.connect(lambda url: open_detail(QUrl(url)))
+    text.setText(markup)
+    body.addWidget(text)
+    return frame
+
+
+class ReportPage(QWidget):
+    def __init__(self, question, status, question_count, open_detail):
+        super().__init__()
+        self.open_detail = open_detail
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(10, 6, 10, 18)
+        layout.setSpacing(9)
+        layout.setAlignment(Qt.AlignmentFlag.AlignTop)
+        layout.addWidget(label(question, "ResearchOverviewTitle", wrap=True))
+        layout.addWidget(label(status, "ResearchOverviewMuted", wrap=True))
+        self.semantic_layout = QVBoxLayout()
+        self.semantic_layout.setSpacing(12)
+        layout.addLayout(self.semantic_layout)
+        self.questions = ReportFold("待探索问题", "question", f"{question_count} 组" if question_count else "暂无")
+        layout.addWidget(self.questions)
+
+    def add_markdown(self, markdown, scroll_area):
+        # Keep incremental table and formula rendering for records without a layout.
+        browser = ResearchConclusions(line_height=170)
+        browser.viewport().installEventFilter(scroll_area)
+        browser.setObjectName("ResearchConversation")
+        browser.setStyleSheet("QTextBrowser { padding: 0; }")
+        browser.anchorClicked.connect(self.open_detail)
+        browser.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        browser.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        browser.document().documentLayout().documentSizeChanged.connect(
+            lambda size: browser.setFixedHeight(int(size.height()) + 8))
+        self.semantic_layout.addWidget(browser)
+        browser.show_cards([("", markdown, True, "", "", False)])
 
 
 class ResearchReportBrowser(MarkdownBrowser):
@@ -13,6 +95,8 @@ class ResearchReportBrowser(MarkdownBrowser):
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setStyleSheet("QTextBrowser { border: 0; background: transparent; padding: 0; }")
         self.setMinimumWidth(0)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self._size_timer = QTimer(self)
         self._size_timer.setSingleShot(True)
         self._size_timer.timeout.connect(self._fit_content)
@@ -27,10 +111,14 @@ class ResearchReportBrowser(MarkdownBrowser):
         self._schedule_size()
 
     def _fit_content(self):
-        self.document().setTextWidth(max(100, self.viewport().width()))
-        height = min(640, max(64, int(self.document().size().height()) + 8))
+        # Leave room for Qt rounding percentage widths across table columns.
+        self.document().setTextWidth(max(100, self.viewport().width() - 2))
+        # Only the surrounding report scrolls, including over long tables.
+        height = max(64, int(self.document().size().height()) + 8)
         if self.height() != height:
             self.setFixedHeight(height)
+        # Qt can retain the previous wrap width's range after a splitter resize.
+        self.verticalScrollBar().setRange(0, 0)
 
     def _replace_html(self, text):
         super()._replace_html(text)

@@ -1,14 +1,19 @@
 # Build on macOS using: python -m PyInstaller --noconfirm PaperReader.spec
 from pathlib import Path
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules, copy_metadata
 from runpy import run_path
 root = Path(SPECPATH)
+tool_data = (copy_metadata("trafilatura") + collect_data_files("trafilatura")
+             + collect_data_files("justext"))
 version = run_path(str(root / "paperreader" / "__init__.py"))["__version__"]
 a = Analysis([str(root / 'paperreader' / '__main__.py')], pathex=[str(root)],
-    binaries=[], datas=[(str(root/'paperreader'/'assets'), 'paperreader/assets'),
+    binaries=[], datas=tool_data + [(str(root/'paperreader'/'assets'), 'paperreader/assets'),
                         (str(root/'paperreader'/'themes'), 'paperreader/themes'),
+                        (str(root/'paperreader'/'research_agent'/'bundled_skills'),
+                         'paperreader/research_agent/bundled_skills'),
                         (str(root/'paperreader'/'research_agent'/'domain_skills'),
                          'paperreader/research_agent/domain_skills')],
-    hiddenimports=['keyring', 'keyring.backends.macOS', 'fitz', 'httpx', 'PySide6.QtWebEngineWidgets'],
+    hiddenimports=collect_submodules('rapidfuzz') + ['keyring', 'keyring.backends.macOS', 'fitz', 'httpx', 'PySide6.QtWebEngineWidgets'],
     excludes=['PySide6.QtWebEngineQuick', 'tkinter'],
     hookspath=[], hooksconfig={'matplotlib': {'backends': ['Agg']}}, runtime_hooks=[], noarchive=False)
 pyz = PYZ(a.pure)

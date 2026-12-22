@@ -36,7 +36,8 @@ def read_knowledge_file(path):
             return collect_text(sheet_lines(
                 (sheet.name, (sheet.row_values(index) for index in range(sheet.nrows)))
                 for sheet in book.sheets()))
-    if suffix in (".txt", ".md", ".markdown", ".json", ".rst", ".csv", ".tsv", ".log"):
+    if suffix in (".txt", ".md", ".markdown", ".json", ".rst", ".csv", ".tsv", ".log",
+                  ".html", ".htm", ".bib", ".mmd", ".mermaid"):
         with path.open("rb") as source:
             data = source.read(TEXT_LIMIT + 1)
         if len(data) > TEXT_LIMIT:

@@ -3,10 +3,12 @@ import json
 from html import escape
 from threading import Event
 
-from PySide6.QtWidgets import QLabel, QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QListView, QListWidget, QMessageBox, QTabWidget, QStackedWidget, QComboBox, QFrame
+from PySide6.QtWidgets import QLabel, QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QListWidget, QMessageBox, QTabWidget, QStackedWidget, QFrame
 from PySide6.QtCore import Qt, Signal
 
+from paperreader.ui.dropdown import Dropdown
 from paperreader.ui.markdown import MarkdownBrowser, MarkdownEditor, link_analysis_pages
+from paperreader.ui.reading_report import ReadingReportBrowser
 from paperreader.ui.paper_figures import FIGURE_REFERENCE, FIGURE_INSERT, figure_index, figure_excerpt, insert_figure_markers
 from paperreader.ui.figure_preview import FigurePreview
 from paperreader.ui.close_button import CloseButton
@@ -36,16 +38,11 @@ class WorkbenchColumnMixin:
         workspace = QWidget(); workspace.setObjectName("WorkspacePanel")
         wl = QVBoxLayout(workspace); wl.setContentsMargins(0, 0, 0, 0); wl.setSpacing(0)
         head, row = header("学习工作台")
-        self.analysis_mode = QComboBox(); self.analysis_mode.addItem("快读模式", "quick"); self.analysis_mode.addItem("精读模式", "deep")
+        self.analysis_mode = Dropdown()
+        for label, mode in (("快速阅读", "quick"), ("全文精读", "full"), ("分段精读", "deep")):
+            self.analysis_mode.addItem(label, mode)
         self.analysis_mode.setObjectName("AnalysisMode")
         self.analysis_mode.setFixedHeight(36)
-        mode_view = QListView(self.analysis_mode)
-        mode_view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.analysis_mode.setView(mode_view)
-        mode_view.ensurePolished()
-        # Qt's popup margins can otherwise clip the last row in the compact control.
-        rows_height = sum(mode_view.sizeHintForRow(i) for i in range(self.analysis_mode.count()))
-        mode_view.setMinimumHeight(rows_height + 2 * mode_view.frameWidth())
         self.analysis_mode.currentIndexChanged.connect(lambda _: self.refresh_analysis())
         row.addWidget(self.analysis_mode)
         self.read_button = button("阅读", self.toggle_reading, "Primary")
@@ -84,8 +81,9 @@ class WorkbenchColumnMixin:
         self.analysis_browsers = {}
         self.analysis_status = RequestStatus()
         self.analysis_status.finished.connect(self.save_analysis_request_status)
-        for mode in ("quick", "deep", "deep_segments"):
-            browser = MarkdownBrowser(reading_style=True, allow_followup=True)
+        for mode in ("quick", "full", "full_segments", "deep", "deep_segments"):
+            browser_class = MarkdownBrowser if mode == "quick" else ReadingReportBrowser
+            browser = browser_class(reading_style=True, allow_followup=True)
             browser.setObjectName("AnalysisOutput")
             browser.setFrameShape(QFrame.Shape.NoFrame)
             browser.document().setDocumentMargin(7)
@@ -150,8 +148,8 @@ class WorkbenchColumnMixin:
         if not self.paper:
             return
         mode = self.analysis_mode.currentData()
-        self.deep_view_bar.setVisible(mode == "deep")
-        browser_key = "deep_segments" if mode == "deep" and self.deep_view == "segments" else mode
+        self.deep_view_bar.setVisible(mode in ("full", "deep"))
+        browser_key = mode + "_segments" if mode in ("full", "deep") and self.deep_view == "segments" else mode
         self.summary = self.analysis_browsers[browser_key]
         self.analysis_status.browser = self.summary
         self.analysis_status.set_context((self.paper['id'], mode))
@@ -160,7 +158,7 @@ class WorkbenchColumnMixin:
         if mode == "quick" and saved is None: saved = self.paper["summary"]
         draft = self.summary_drafts.get(self.paper["id"]+":"+mode)
         self.analysis_frame.set_active(self.analysis_cancel is not None and draft is not None)
-        if mode == "deep":
+        if mode in ("full", "deep"):
             if isinstance(draft, dict):
                 text = draft[self.deep_view]
             elif record.get("report") is not None or record.get("segments_text") is not None:
@@ -171,9 +169,9 @@ class WorkbenchColumnMixin:
                 text = parts[0] if self.deep_view == "report" else (
                     parts[1] if len(parts) > 1 else "这份旧报告没有单独保存分段记录。")
             else:
-                text = "选择精读模式后点击“阅读”开始分析。"
+                text = "选择全文精读或分段精读后点击“阅读”开始分析。"
         else:
-            text = draft or saved or "选择快读模式后点击“阅读”开始分析。"
+            text = draft or saved or "选择快速阅读后点击“阅读”开始分析。"
         footer = ""
         if not draft and record.get("resume") and not record.get("complete"):
             footer = '<hr><p align="left" style="-qt-block-indent:0;"><a href="paperreader-analysis:continue">继续阅读</a></p>'
@@ -194,7 +192,7 @@ class WorkbenchColumnMixin:
                         f'原文图 {number} · 第 {page_number} 页页面节选（点击查看原页）', href)
             return source, cards
 
-        streaming_segments = (mode == 'deep' and self.deep_view == 'segments' and
+        streaming_segments = (mode in ('full', 'deep') and self.deep_view == 'segments' and
                               isinstance(draft, dict) and 'segments_stable' in draft)
         if streaming_segments:
             stable = draft['segments_stable']
@@ -246,7 +244,7 @@ class WorkbenchColumnMixin:
         if url.toString() == "paperreader-analysis:continue":
             self.analyze(resume_reading=True)
 
-    def analyze(self, *, mode=None, resume_reading=False, paper=None):
+    def analyze(self, *, mode=None, resume_reading=False, paper=None, instruction='', previous_report=''):
         paper = paper if paper is not None else self.paper
         if not paper or self.paper_runtime(paper).get('busy'): return
         state = self.paper_runtime(paper)
@@ -256,16 +254,16 @@ class WorkbenchColumnMixin:
         status.set_context((paper['id'], mode))
         progress_widget, progress_label, progress_bar, progress_state = self.progress_for(paper)
         if self.paper is paper:
-            self.analysis_mode.setCurrentIndex(0 if mode == 'quick' else 1)
+            self.analysis_mode.setCurrentIndex(self.analysis_mode.findData(mode))
         record = paper.get('analyses', {}).get(mode, {})
         previous = record.get('text')
         if mode == 'quick' and not previous: previous = paper['summary']
-        label = '快读模式' if mode == 'quick' else '精读模式'
-        other_label = '精读模式' if mode == 'quick' else '快读模式'
+        label = {'quick': '快速阅读', 'full': '全文精读', 'deep': '分段精读'}[mode]
+        other_label = '其他阅读模式'
         resume = record.get('resume') if resume_reading and not record.get('complete') else None
         if resume_reading and resume is None:
             return
-        if previous and not resume_reading and not record.get('stopped'):
+        if previous and not resume_reading and not record.get('stopped') and not instruction:
             dialog = QMessageBox(self)
             dialog.setWindowTitle(f'重新阅读 · {label}')
             dialog.setTextFormat(Qt.TextFormat.RichText)
@@ -284,6 +282,13 @@ class WorkbenchColumnMixin:
             self.error("继续阅读需要原来的模型配置。也可重新发起分析。")
             return
         checkpoint_profile = resume['profile'] if resume else profile
+        if resume:
+            instruction = resume.get('instruction', '')
+            previous_report = resume.get('previous_report', '')
+        elif mode == 'deep' and not previous_report:
+            full_record = paper.get('analyses', {}).get('full', {})
+            if full_record.get('complete'):
+                previous_report = full_record.get('report', '')
         pack = get_theme(record['theme_id'] if resume else self.profile_config["theme"])
         try: key = window_module.keyring.get_password('PaperReader', config.get('key_account','api')) or ''
         except Exception as exc: self.error(str(exc)); return
@@ -299,7 +304,7 @@ class WorkbenchColumnMixin:
         completed = list(resume['completed']) if resume else []
         title = resume['title'] if resume else ""
         partial = resume['partial'] if resume else ""
-        active_plan = resume.get('plan') if resume else ('v7' if mode == 'deep' else 'v5')
+        active_plan = resume.get('plan') if resume else ('v7' if mode == 'deep' else 'full-v1' if mode == 'full' else 'v5')
         progress_total = 1
         progress_phase = 'segments'
         segment_total = 1
@@ -373,12 +378,12 @@ class WorkbenchColumnMixin:
             return header + "\n\n".join(sections)
 
         def deep_draft():
-            if active_plan in ('v3', 'v5'):
+            if active_plan in ('full-v1', 'v3', 'v5'):
                 output = partial or (completed[-1]['text'] if completed else '')
                 report, segments = split_deep_response(output)
                 return {
                     'report': header + (report or '正在读取论文原文…'),
-                    'segments': '# 分段报告\n\n' + (segments or '模型生成分段报告时将在这里显示。'),
+                    'segments': '# 分段报告\n\n' + (segments or ('全文精读直接分析原文，无逐段记录。需要时可选择分段精读。' if mode == 'full' else '模型生成分段报告时将在这里显示。')),
                 }
             parts = completed + ([{"title": title, "text": partial}] if title else [])
             segments = [f"## {part['title']}\n\n{visible_segment(part['text'])}" for part in parts
@@ -400,8 +405,8 @@ class WorkbenchColumnMixin:
             self.summary_drafts[draft_key] = draft
             if self.paper is paper and self.analysis_mode.currentData() == mode:
                 self.refresh_analysis()
-        if mode == 'deep' and self.paper is paper:
-            self.select_deep_view('segments')
+        if mode in ('full', 'deep') and self.paper is paper:
+            self.select_deep_view('report' if mode == 'full' else 'segments')
         render_timer = self.stream_render_timer(self.summary, display_draft)
         self.summary_drafts[draft_key] = (analysis_text() + '\n\n等待模型响应…'
                                           if mode == 'quick' else deep_draft())
@@ -409,7 +414,7 @@ class WorkbenchColumnMixin:
 
         def save_partial(*, stopped=False):
             status = '已停止阅读' if stopped else '阅读未完成'
-            deep_parts = deep_draft() if mode == 'deep' else {}
+            deep_parts = deep_draft() if mode in ('full', 'deep') else {}
             paper.setdefault('analyses', {})[mode] = dict(
                 text=f'**{status}**\n\n'+analysis_text(), complete=False, stopped=stopped,
                 **({'report': deep_parts['report'],
@@ -418,7 +423,7 @@ class WorkbenchColumnMixin:
                 interrupted_at=datetime.now(timezone.utc).isoformat(),
                 resume=dict(completed=completed.copy(), title=title, partial=partial,
                             profile=checkpoint_profile,
-                            plan=active_plan),
+                            plan=active_plan, instruction=instruction, previous_report=previous_report),
             )
             self.library.save(paper)
         def progress(serialized):
@@ -490,9 +495,10 @@ class WorkbenchColumnMixin:
                 text = header+'分析范围：'+result['scope']+'\n\n'+result['text']
                 paper.setdefault('analyses', {})[mode] = dict(
                     text=text, complete=True, model=config['model'], segments=result['segments'],
+                    instruction=instruction, based_on_full_report=bool(previous_report),
                     **({'report': header+'分析范围：'+result['scope']+'\n\n'+result['report'],
                         'segments_text': '# 分段报告\n\n'+result['segments_text'],
-                        'evidence_index': result.get('evidence_index')} if mode == 'deep' else {}),
+                        'evidence_index': result.get('evidence_index')} if mode in ('full', 'deep') else {}),
                     theme_id=pack.identifier, assistant_name=pack.assistant_name,
                 )
                 if mode == 'quick': paper['summary'] = text
@@ -524,7 +530,7 @@ class WorkbenchColumnMixin:
             self.set_send_button_running()
         if not self.task(
             lambda emit: window_module.run_analysis(pages, config, key, mode, window_module.complete, emit, theme=pack.identifier,
-                                      cancel=cancel, resume=resume),
+                                      cancel=cancel, resume=resume, instruction=instruction, previous_report=previous_report),
             done, progress, failed, request_status=status, request_label=label,
             cancel=cancel, on_stop=stopped, paper=paper,
         ):

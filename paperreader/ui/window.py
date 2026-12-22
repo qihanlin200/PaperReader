@@ -103,11 +103,12 @@ class Window(
         self.research_rail_button = WorkRailButton("research", "研究模式")
         self.research_rail_button.clicked.connect(self.toggle_research)
         rail_layout.addWidget(self.research_rail_button)
-        self.skills_rail_button = WorkRailButton("skills", "技能库")
+        self.skills_rail_button = WorkRailButton("skills", "能力库")
         self.skills_rail_button.clicked.connect(self.toggle_skills)
         rail_layout.addWidget(self.skills_rail_button)
         self.research_workspace = None
         self.skill_library = None
+        self.settings_page = None
         rail_layout.addStretch()
         self.settings_rail_button = WorkRailButton("settings", "系统设置")
         self.settings_rail_button.clicked.connect(self.settings)
@@ -120,11 +121,23 @@ class Window(
         self.reading_content.addWidget(self.reading_splitter)
         self.workspace_stack = QStackedWidget()
         self.workspace_stack.addWidget(split)
+        self.workspace_stack.currentChanged.connect(self.sync_workspace_rail)
         body_row.addWidget(self.workspace_stack, 1)
         layout.addWidget(body, 1)
         split.splitterMoved.connect(self.sync_library_rail)
         split.paneToggled.connect(self.sync_library_rail)
         self.build_reading_page(button, header)
+
+    def sync_workspace_rail(self):
+        current = self.workspace_stack.currentWidget()
+        self.research_rail_button.set_active(current is self.research_workspace)
+        self.skills_rail_button.set_active(current is self.skill_library)
+        self.settings_rail_button.set_active(current is self.settings_page)
+        if current is self.splitter:
+            self.sync_library_rail()
+        else:
+            self.library_rail_button.set_active(False)
+            self.library_rail_button.setToolTip("返回论文阅读")
 
     def error(self, text):
         log.warning("界面操作失败：{}", text)
@@ -144,11 +157,10 @@ class Window(
             self.research_workspace.clear_pdf()
             if self.research_workspace.pdf_downloader is not None:
                 self.research_workspace.pdf_downloader.shutdown()
+        if self.skill_library and self.skill_library.openalex_attempt:
+            self.skill_library.openalex_attempt.cancel.set()
         self.dock_pdf(restore_mode=False)
         self.save_notes(); self.position_timer.stop()
         self.view.clear_document()
         if self.doc: self.doc.close(); self.doc = None
-        settings_dialog = getattr(self, "_settings_dialog", None)
-        if settings_dialog is not None:
-            settings_dialog.close()
         event.accept()

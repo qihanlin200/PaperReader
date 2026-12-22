@@ -475,8 +475,8 @@ class PapersMixin:
         self.sync_paper_task_ui()
         state = self.paper_runtime()
         with QSignalBlocker(self.analysis_mode):
-            self.analysis_mode.setCurrentIndex(1 if state.get('mode') == 'deep' else 0)
-        self.deep_view = state.get('deep_view', 'segments')
+            self.analysis_mode.setCurrentIndex(max(0, self.analysis_mode.findData(state.get('mode', 'quick'))))
+        self.deep_view = state.get('deep_view', 'report')
         for name, control in self.deep_view_buttons.items():
             control.setChecked(name == self.deep_view)
         metadata['title'] = self.paper['title']

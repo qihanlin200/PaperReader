@@ -1,0 +1,51 @@
+.layout{grid-template-columns:238px minmax(0,1fr) 318px}
+nav{gap:25px}.content{padding:21px 24px 25px}
+.run{padding:17px 19px}.run h2{margin:12px 0 6px;font-size:24px}
+.run .quiet{padding:5px 11px}
+.panel h2{letter-spacing:.25px}
+.stat{font-size:13px;padding:3px 8px;border-radius:5px;color:#ffb687;background:#432c1e}
+.meta{gap:15px;flex-wrap:wrap;color:var(--sub);font-size:14px}
+.graph{margin:12px -3px 10px;background:radial-gradient(#46382866 .8px,transparent 1px) 0 0/16px 16px,#1c1814;border:1px solid #3b3129;border-radius:10px;padding:0 9px}
+.graphinner{height:275px;min-width:795px}
+.node{height:73px;gap:3px;padding:10px;box-shadow:0 3px 7px #120e0b70}
+.node .line{font-size:14px;font-weight:500}
+.node small{font-size:12px}
+.node.live{border-color:#cd844c}.node.rejected,.tag.rejected{border-color:#cd6246;color:#ffab91;background:#44251c}
+.node.on{box-shadow:0 0 0 2px #e69755,inset 0 0 0 1px #2d1b10;border-color:#452410}
+.node.on.wait{border-style:solid;color:var(--fg)}
+.node .green{color:#bfd498}.node.pass{background:#303526;border-color:#5d6c41}
+.spin{stroke-linecap:round;stroke-dasharray:3 60}
+.trail{min-height:47px;padding:11px 14px}.trail span{min-width:0}
+.previewbar{margin:13px 0 17px;padding:0 1px;flex-wrap:wrap}
+.previewbar .primary,.previewbar .quiet{padding:7px 13px}
+.chat{margin:12px 0}.chat p{padding:10px 14px}.chat .avatar{width:34px;height:34px}
+.composer{margin-top:15px;padding:11px 14px}.composer .spread{margin-top:10px}
+textarea{font:inherit;color:var(--fg);font-size:15px;width:100%;min-height:42px;resize:vertical;vertical-align:top;outline:none;background:transparent;border:0}
+textarea::placeholder{color:#ac9b85}.composer:focus-within{border-color:#f6a668}
+dialog textarea{border:1px solid var(--stroke);padding:10px;background:#181510;border-radius:9px;margin:0 0 11px}
+.rack{gap:16px;padding:19px}.tree .branch{padding:8px 11px}.trace{border-left:1px solid #815335;padding-left:11px;color:#d7c7b1}
+.tree .small{margin:11px 0 8px}.tree .branch.rejected{color:#ffb19b;border-color:#a45138}
+.tree .branch.selected{border-style:solid}.feed section{margin:0 0 17px}.rack .tip{margin-top:auto}.rack .composer{margin-top:auto}
+.notice{border-left:3px solid #dd764e;padding:13px 16px;background:#37241d;border-radius:3px 10px 10px 3px;font-size:14px;margin:14px 0;line-height:1.8}
+.notice b{color:#ffc19b}.notice.good{background:#262c21;border-color:#8b9c70}.notice.good b{color:#c5d7a4}
+.change .eyebrow{font-size:12px}.feed small{line-height:1.6}
+.checklist{margin-top:14px;display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.checklist button{display:block;text-align:left;padding:13px 16px;white-space:normal}
+.checklist h3{margin:8px 0 3px;font:600 16px "PingFang SC",sans-serif}
+.checklist small{display:block;line-height:1.6}
+.panel.choiceSet{padding:15px 18px;margin-top:15px}
+.choiceSet .line{margin-top:10px}.choiceSet .choice{border-color:#674831;min-height:44px}
+.discussion{margin-top:18px}.discussion p{font-size:14px}
+.task .line .choice{padding:7px}.bodycopy{font-size:14px}.strategy{padding:13px 16px}.strategy .kept{margin:9px 0}
+.stepbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.panel .link,.link{white-space:normal;text-align:left}.buttons{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+button:disabled{opacity:.55;cursor:default}
+.tag{letter-spacing:.2px}.note{font-size:14px}.labhead{margin:6px 0 0}.labhead .small{margin-top:5px}
+#mt{font-size:22px}dialog{max-height:88vh;overflow:auto}
+dialog p{margin:16px 0;font-size:15px}dialog .line{flex-wrap:wrap}
+.gap{margin-top:16px}.sm{font-size:13px}
+#msg{z-index:12}.barline{height:3px;background:#493f35;border-radius:3px;margin-top:12px}.barline div{height:100%;background:#efa060}
+@media(max-width:1370px){.layout{grid-template-columns:211px minmax(0,1fr) 298px}.content{padding:19px 16px}nav{gap:17px;padding:0 17px}nav a{font-size:14px}.rack{padding:14px}.run h2{font-size:22px}}
+@media(max-width:1190px){.layout{grid-template-columns:minmax(0,1fr) 300px}}
+@media(max-width:960px){.layout{display:block}.content{padding:16px 12px}.checklist{gap:7px}.previewbar{gap:10px}}
+@media(max-width:670px){.checklist{grid-template-columns:1fr}.run{padding:12px}.line,.spread{flex-wrap:wrap}.roleTitle{font-size:12px}nav .line,header .line,.graphinner .line,.graphinner .spread{flex-wrap:nowrap}.checklist button{padding:11px}.rack{min-height:680px}.right{max-width:100vw}.trail span{flex:auto}.run h2{font-size:20px}.choiceSet .choice,.task .choice{flex-basis:100%}.path{padding:14px 4px}.buttons{gap:6px}.chat p{word-break:break-word;min-width:0}.run>.spread{gap:8px}h2{font-size:19px}.topright .gold{display:flex;font-size:13px}.topright{gap:6px}.topright .avatar{display:none}}

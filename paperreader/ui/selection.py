@@ -27,6 +27,26 @@ def without_page_folios(words, page_width, page_height):
     return kept
 
 
+def selection_flow(words, directions, anchor):
+    """Return words in the anchor's orientation and whether they run vertically."""
+    vertical = {key for key, (dx, dy) in directions.items() if abs(dy) > abs(dx)}
+    if not vertical:
+        return words, False
+
+    # Synthetic page-edge anchors in a cross-page selection have no text under
+    # them. Use the main flow on that page instead of the nearest margin stamp.
+    select_vertical = len(vertical) > len(directions) / 2
+    if anchor is not None:
+        for word in words:
+            if word[0] <= anchor.x <= word[2] and word[1] <= anchor.y <= word[3]:
+                select_vertical = word[5:7] in vertical
+                break
+    if select_vertical:
+        # Top-to-bottom page sorting reverses words in bottom-to-top labels.
+        return sorted((w for w in words if w[5:7] in vertical), key=lambda w: w[5:8]), True
+    return [w for w in words if w[5:7] not in vertical], False
+
+
 def column_words(words, anchor, page_width, page_height):
     if len(words) < 8: return words
     # Detect whitespace gutters from nearby lines, rather than assuming a fixed page midpoint.

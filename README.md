@@ -24,11 +24,13 @@ For follow-up questions, PaperReader retrieves passages from the PDF and combine
 
 ## Research Agent architecture
 
-[![Research Agent architecture with intent routing, evidence retrieval, result delivery and a bounded Agent Loop](docs/research_agent/research-mode-architecture-en.png)](docs/research_agent/research-mode-architecture-en.svg)
+[![Proposed research workflow with nested research and execution loops, independent review and versioned results](docs/research_agent/research-mode-architecture-en.png)](docs/research_agent/research-mode-architecture-en.svg)
 
-The target architecture connects task coordination, local and external evidence retrieval, analysis, verification, and versioned results. The Agent Loop revisits evidence gaps until it can deliver findings, needs a user decision, or reaches a stopping condition. Domain skills configure analysis workflows; strategy evolution is planned for 2.0.
+The proposed research loop chooses questions and revises the plan as evidence changes. The execution loop selects the next search, reading, calculation, or verification step. An independent review can reopen a specific claim. Briefs, reports, and evidence views share one published revision.
 
-This refactor introduces version-aware checkpoint reuse, stable evidence identifiers, isolated run events, section-aware definition retrieval, and richer report rendering. Plan approval, claim-level semantic verification, and versioned follow-up remain planned. See the [design and implementation status](docs/research_agent/架构设计说明书.md).
+The app schedules research tasks by dependency. A separate review call checks claims against whole passages. A targeted search can reopen one finding and its dependents. The UI separates run progress from evidence support. See the [current workflow](docs/research_agent/research-evidence-loop.svg) in Chinese. Live plan editing and versioned publication remain design goals. See the [runtime diagram](docs/research_agent/research-harness-architecture.svg) and [design and implementation status](docs/research_agent/架构设计说明书.md) in Chinese.
+
+The proposed [execution graph and branch trace](docs/research_agent/执行路径与追踪设计.md) use a simulated task to show how parallel work converges, how review reopens one question, and how a resumed run links to its history.
 
 ## Highlights
 
@@ -52,7 +54,7 @@ Each paper can have multiple independent conversations. Revisit earlier question
 
 ### Research workspace
 
-Bring local papers and other sources together around a topic and continue work in one place. Separate views show the research discussion, task progress, evidence matrix, mind map, final conclusions, and execution trace. Open a citation to inspect the evidence behind a finding.
+Bring local papers and other sources together around a topic. Follow the discussion and task progress, explore the evidence matrix and mind map, or review the research report and execution trace. Expand Evidence and Credibility under a task in the evidence matrix to check its acceptance criteria and citations. Expand Open Questions at the end of the illustrated report to ask a follow-up.
 
 ### Study records and workspace
 

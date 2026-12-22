@@ -32,6 +32,8 @@ def card(label, body, *, meta="", actions="", accent=False, icon=""):
 
 
 def position(source):
+    if source.get("level") == "题名":
+        return "题名"
     if source["kind"] == "academic":
         return "学术 · " + source.get("level", "题录")
     if source["kind"] == "web":
@@ -100,18 +102,72 @@ def draw_mindmap(mindmap, width, scale=2):
 
 BATCH_CHARS = 8000
 BATCH_CARDS = 8
+TABLE_DIVIDER = re.compile(r"\s*\|?\s*:?-+:?(?:\s*\|\s*:?-+:?)+\s*\|?\s*")
+
+
+def _table_spans(text):
+    """Locate pipe tables in the original string, excluding fenced examples."""
+    fence = ""
+    header = table = None
+    offset = 0
+    for line in text.splitlines(keepends=True):
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        if marker:
+            if not fence:
+                fence = marker[1]
+            elif marker[1].startswith(fence) and not line[marker.end():].strip():
+                fence = ""
+        if fence or marker or "|" not in line:
+            if table is not None:
+                yield table, offset
+            header = table = None
+        elif table is None:
+            if header is not None and TABLE_DIVIDER.fullmatch(line):
+                table = header
+            header = offset
+        offset += len(line)
+    if table is not None:
+        yield table, offset
+
+
+def _table_chunks(table, budget):
+    # Allow a standalone table a little more room to preserve column widths.
+    # Very large tables still load incrementally, one complete row at a time.
+    if len(table) <= 2 * budget:
+        yield table
+        return
+    lines = table.splitlines(keepends=True)
+    header = lines[0] + lines[1]
+    page = header
+    for row in lines[2:]:
+        if page != header and len(page) + len(row) > budget:
+            yield page
+            page = header
+        page += row
+    yield page
 
 
 def text_chunks(text, *, markdown, batch_chars=BATCH_CHARS):
-    """Prefer paragraph boundaries and keep fenced code open across pages."""
+    """Prefer paragraph boundaries, protecting Markdown tables and code fences."""
     fence = ""
     start = 0
+    tables = _table_spans(text) if markdown and len(text) > batch_chars and "|" in text else iter(())
+    table = next(tables, None)
     while len(text) - start > batch_chars:
         boundary = start + batch_chars
         end = text.rfind("\n\n", start + batch_chars // 2, boundary)
         if end < 0:
             end = text.rfind("\n", start + batch_chars // 2, boundary)
         end = boundary if end < 0 else end + 1
+        while table and table[1] <= end:
+            table = next(tables, None)
+        if table and table[0] < end:
+            if table[0] == start:
+                yield from _table_chunks(text[start:table[1]], batch_chars)
+                start = table[1]
+                table = next(tables, None)
+                continue
+            end = table[0]
         piece = text[start:end]
         start = end
         prefix = fence + "\n" if fence else ""
@@ -124,7 +180,8 @@ def text_chunks(text, *, markdown, batch_chars=BATCH_CHARS):
                     fence = ""
         closing = "\n" + fence[0] * (len(fence) - len(fence.lstrip(fence[0]))) if fence else ""
         yield prefix + piece + closing
-    yield (fence + "\n" if fence else "") + text[start:]
+    if start < len(text) or not text:
+        yield (fence + "\n" if fence else "") + text[start:]
 
 
 class ResearchCards(MarkdownBrowser):
@@ -226,12 +283,18 @@ class ResearchCards(MarkdownBrowser):
         batch, size = [], 0
         for label, body, markdown, meta, actions, accent in blocks:
             chunks = text_chunks(body, markdown=markdown, batch_chars=self.batch_chars) if isinstance(body, str) and markdown else (body,)
+            first = True
             for part in chunks:
+                if markdown and isinstance(part, str) and not part.strip():
+                    continue
                 cost = len(part) if isinstance(part, str) else BATCH_CHARS
                 if batch and (size + cost > self.batch_chars or len(batch) >= BATCH_CARDS):
                     self.batches.append(batch)
                     batch, size = [], 0
-                batch.append((label, part, markdown, meta, actions, accent))
+                # Pagination continues the same section, without another title or actions.
+                batch.append((label, part, markdown, meta, actions, accent) if first else
+                             ("", part, markdown, "", "", False))
+                first = False
                 size += cost
         if batch:
             self.batches.append(batch)
@@ -360,8 +423,12 @@ class ResearchConclusions(ResearchCards):
         result = []
         for label, body, markdown, meta, actions, accent in self.batches[batch_index]:
             if markdown:
-                result.append(card(label, "", meta=meta, actions=actions, accent=accent))
+                if label or meta or actions:
+                    result.append(card(label, "", meta=meta, actions=actions, accent=accent))
                 fragment = MarkdownBrowser.html_fragment(self, body)
+                # Qt can round the sum of column widths up by a pixel and
+                # expose a horizontal scrollbar across the whole report.
+                fragment = fragment.replace('<table ', '<table width="99%" ')
                 if self.line_height:
                     fragment = re.sub(r'<(p|li)(?=[\s>])(\s+style=")?',
                                       lambda match: f'<{match[1]} style="line-height:{self.line_height}%;' +

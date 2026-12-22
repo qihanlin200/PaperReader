@@ -6,11 +6,12 @@ import os
 import tempfile
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QSignalBlocker, QTimer
+from PySide6.QtCore import Qt, QPointF, QRectF, QSignalBlocker, QSize
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame,
-    QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListView, QListWidget,
-    QMessageBox, QPushButton, QScrollArea, QSpinBox, QStackedWidget,
+    QAbstractButton, QButtonGroup, QDialogButtonBox, QFileDialog, QFormLayout, QFrame,
+    QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+    QMessageBox, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QStackedWidget,
     QVBoxLayout, QWidget,
 )
 
@@ -21,110 +22,177 @@ from paperreader.services.profiles import (
     active_profile, export_profiles, import_profiles, new_profile,
 )
 from paperreader.services.themes import THEMES
+from paperreader.ui.dropdown import Dropdown
 from paperreader.ui.markdown import MarkdownBrowser
+from paperreader.ui.theme import theme_color
+from paperreader.ui.work_rail import menu_symbol_icon
 from paperreader.ui.typography import FONT_OPTIONS, SIZE_OPTIONS
 
 
-class SettingsDialog(QDialog):
-    """Keep settings open while a connection test is running."""
+class ThemeChoice(QAbstractButton):
+    """A selectable preview using the installed theme's own artwork."""
 
-    testing = False
+    def __init__(self, pack):
+        super().__init__()
+        self.setObjectName("ThemeChoice")
+        self.setProperty("theme", pack.identifier)
+        self.setText(pack.name.removesuffix("主题"))
+        self.setAccessibleName(pack.name)
+        self.setCheckable(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        image = pack.preview or pack.workspace_background or pack.banner or pack.avatar
+        self.art = QPixmap(str(image)) if image else QPixmap()
+        self.crop_anchor = 0.76 if image in (pack.preview, pack.banner) else 0.5
+        self.background = QColor(pack.banner_background)
 
-    def reject(self):
-        if not self.testing:
-            super().reject()
+    def sizeHint(self):
+        return QSize(150, 116 + self.fontMetrics().height())
 
-    def closeEvent(self, event):
-        if self.testing:
-            event.ignore()
-        else:
-            super().closeEvent(event)
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform)
+        frame = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        path = QPainterPath()
+        path.addRoundedRect(frame, 11, 11)
+        painter.setClipPath(path)
+        painter.fillPath(path, QColor(theme_color("#162130")))
+        cover = QRectF(frame.left(), frame.top(), frame.width(), 92)
+        painter.fillRect(cover, self.background)
+        if not self.art.isNull():
+            source = QRectF(self.art.rect())
+            scale = max(cover.width() / source.width(), cover.height() / source.height())
+            crop = QRectF(0, 0, cover.width() / scale, cover.height() / scale)
+            crop.moveCenter(source.center())
+            crop.moveLeft((source.width() - crop.width()) * self.crop_anchor)
+            painter.drawPixmap(cover, self.art, crop)
+        painter.setClipping(False)
+        accent = QColor(theme_color("#66ddda"))
+        muted = QColor(theme_color("#8294ab"))
+        border = muted if self.underMouse() or self.hasFocus() else QColor(theme_color("#344b62"))
+        painter.setPen(QPen(accent if self.isChecked() else border, 2 if self.isChecked() else 1))
+        painter.drawPath(path)
+        caption = frame.adjusted(13, cover.height(), -36, 0)
+        painter.setPen(accent if self.isChecked() else QColor(theme_color("#e4ebf5")))
+        text = self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, int(caption.width()))
+        painter.drawText(caption, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, text)
+        painter.translate(frame.right() - 20, caption.center().y())
+        painter.setPen(muted if not self.isChecked() else accent)
+        if self.isChecked():
+            painter.setBrush(accent)
+        painter.drawEllipse(QPointF(), 7, 7)
+        if self.isChecked():
+            painter.setPen(QPen(QColor(theme_color("#092426")), 1.7))
+            painter.drawLine(-4, 0, -1, 3)
+            painter.drawLine(-1, 3, 4, -3)
+        painter.end()
 
 
 def open_settings(window):
-    """Show general settings and lazily build the model editor."""
+    stack = window.workspace_stack
+    current = stack.currentWidget()
+    if current is window.settings_page:
+        return current
+    if current is window.skill_library and not current.confirm_leave():
+        return None
+    if window.settings_page is None:
+        window.settings_page = build_settings(window)
+        stack.addWidget(window.settings_page)
+    page = window.settings_page
+    page.previous_workspace = current
+    destination = ("能力库" if current is window.skill_library else
+                   "研究空间" if current is window.research_workspace else "阅读")
+    page.back.setText("←   返回" + destination)
+    stack.setCurrentWidget(page)
+    return page
 
-    existing = getattr(window, "_settings_dialog", None)
-    if existing is not None and existing.isVisible():
-        existing.raise_()
-        existing.activateWindow()
-        return existing
 
-    dialog = SettingsDialog()
-    window._settings_dialog = dialog
-    dialog.setWindowTitle("系统设置")
-    dialog.resize(940, 700)
-    resize_settings_dialog(dialog, window.profile_config["font_size"])
-    dialog.setMinimumWidth(820)
-    layout = QHBoxLayout(dialog)
+def settings_page(title_text, description="", *, autosave=False):
+    scroll = QScrollArea()
+    scroll.setObjectName("SettingsScroll")
+    scroll.setFrameShape(QFrame.Shape.NoFrame)
+    scroll.setWidgetResizable(True)
+    content = QWidget()
+    content.setObjectName("SettingsScrollContent")
+    row = QHBoxLayout(content)
+    row.setContentsMargins(34, 26, 34, 24)
+    cards = QWidget()
+    cards.setMaximumWidth(920)
+    layout = QVBoxLayout(cards)
     layout.setContentsMargins(0, 0, 0, 0)
-    layout.setSpacing(0)
-    navigation = QListWidget()
-    navigation.setObjectName("SettingsNavigation")
-    navigation.setFixedWidth(166)
-    navigation.addItems(["常规设置", "模型设置", "搜索 API"])
-    layout.addWidget(navigation)
-    pages = QStackedWidget()
-    layout.addWidget(pages, 1)
-
-    def settings_page(title_text, description):
-        page = QWidget()
-        page_layout = QVBoxLayout(page)
-        page_layout.setContentsMargins(26, 24, 26, 20)
-        page_layout.setSpacing(14)
-        title = settings_heading(title_text)
-        title.setObjectName("SettingsPageTitle")
-        page_layout.addWidget(title)
+    layout.setSpacing(20)
+    header = QHBoxLayout()
+    title = QLabel(title_text)
+    title.setObjectName("SettingsPageTitle")
+    header.addWidget(title, 1)
+    if autosave:
+        hint = QLabel("✓  更改自动保存")
+        hint.setObjectName("SettingsAutosave")
+        header.addWidget(hint)
+    layout.addLayout(header)
+    if description:
         intro = QLabel(description)
         intro.setObjectName("SettingsPageSubtitle")
         intro.setWordWrap(True)
-        page_layout.addWidget(intro)
-        scroll = QScrollArea()
-        scroll.setObjectName("SettingsScroll")
-        scroll.setFrameShape(QFrame.Shape.NoFrame)
-        scroll.setWidgetResizable(True)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll_content = QWidget()
-        scroll_content.setObjectName("SettingsScrollContent")
-        scroll_row = QHBoxLayout(scroll_content)
-        scroll_row.setContentsMargins(0, 4, 0, 4)
-        scroll_row.addStretch(1)
-        cards = QWidget()
-        cards.setObjectName("SettingsCards")
-        cards.setMaximumWidth(690)
-        card_layout = QVBoxLayout(cards)
-        card_layout.setContentsMargins(0, 0, 0, 0)
-        card_layout.setSpacing(14)
-        scroll_row.addWidget(cards, 20)
-        scroll_row.addStretch(1)
-        scroll.setWidget(scroll_content)
-        page_layout.addWidget(scroll, 1)
-        return page, page_layout, card_layout
+        layout.addWidget(intro)
+    row.addWidget(cards)
+    scroll.setWidget(content)
+    return scroll, layout
 
-    def settings_card(target_layout, title_text, description):
-        card = QFrame()
-        card.setObjectName("SettingsCard")
-        content = QVBoxLayout(card)
-        content.setContentsMargins(20, 18, 20, 18)
-        content.setSpacing(11)
-        heading = QLabel(title_text)
-        heading.setObjectName("SettingsCardTitle")
-        content.addWidget(heading)
-        if description:
-            detail = QLabel(description)
-            detail.setObjectName("SettingsCardDescription")
-            detail.setWordWrap(True)
-            content.addWidget(detail)
-        grid = QGridLayout()
-        grid.setContentsMargins(0, 5, 0, 0)
-        grid.setHorizontalSpacing(22)
-        grid.setVerticalSpacing(13)
-        grid.setColumnStretch(0, 1)
-        content.addLayout(grid)
-        target_layout.addWidget(card)
-        return content, grid
 
-    def settings_row(grid, row, label_text, detail_text, control):
+def settings_section(layout, title_text, action=None):
+    header = QHBoxLayout()
+    heading = QLabel(title_text)
+    heading.setObjectName("SettingsCardTitle")
+    header.addWidget(heading, 1)
+    if action:
+        header.addWidget(action)
+    layout.addLayout(header)
+    grid = QGridLayout()
+    grid.setHorizontalSpacing(18)
+    grid.setVerticalSpacing(15)
+    grid.setColumnStretch(0, 1)
+    layout.addLayout(grid)
+    return grid
+
+
+def build_settings(window):
+    panel = QWidget()
+    panel.setObjectName("SettingsWorkspace")
+    panel.setAccessibleName("系统设置")
+    layout = QHBoxLayout(panel)
+    layout.setContentsMargins(0, 0, 0, 0)
+    layout.setSpacing(0)
+    sidebar = QWidget()
+    sidebar.setObjectName("SettingsSidebar")
+    sidebar.setFixedWidth(206)
+    column = QVBoxLayout(sidebar)
+    column.setContentsMargins(13, 26, 13, 18)
+    column.setSpacing(18)
+    heading = QLabel("系统设置")
+    heading.setObjectName("SettingsPageTitle")
+    heading.setIndent(12)
+    column.addWidget(heading)
+    navigation = QListWidget()
+    navigation.setObjectName("SettingsNavigation")
+    navigation.setIconSize(QSize(19, 19))
+    navigation.addItems(["常规设置", "模型设置", "搜索 API"])
+    column.addWidget(navigation, 1)
+    panel.back = QPushButton()
+    panel.back.setObjectName("SettingsBack")
+    panel.back.clicked.connect(lambda: window.workspace_stack.setCurrentWidget(panel.previous_workspace))
+    column.addWidget(panel.back)
+    layout.addWidget(sidebar)
+    pages = QStackedWidget()
+    layout.addWidget(pages, 1)
+
+    def refresh_icons():
+        for index, icon in enumerate(("code-monitor", "flow", "search")):
+            color = "#66ddda" if navigation.currentRow() == index else "#a6b8ce"
+            navigation.item(index).setIcon(menu_symbol_icon(icon, color=color))
+        export_button.setIcon(menu_symbol_icon("download", color="#e4ebf5"))
+
+    def settings_row(grid, row, label_text, detail_text, control, width=226):
         labels = QWidget()
         labels_layout = QVBoxLayout(labels)
         labels_layout.setContentsMargins(0, 0, 0, 0)
@@ -136,55 +204,64 @@ def open_settings(window):
         detail.setObjectName("SettingsFieldDetail")
         detail.setWordWrap(True)
         labels_layout.addWidget(detail)
-        control.setMinimumWidth(250)
-        control.setMaximumWidth(320)
+        control.setMinimumWidth(width)
+        control.setMaximumWidth(width + 100)
         grid.addWidget(labels, row, 0)
-        grid.addWidget(control, row, 1)
+        grid.addWidget(control, row, 1, Qt.AlignmentFlag.AlignRight)
 
-    general, general_layout, card_layout = settings_page(
-        "常规设置", "调整阅读工作台的外观与本地日志。")
-    _, appearance = settings_card(card_layout, "外观", "字体与字号作用于界面和 AI 内容；PDF 原文保留论文自身排版。")
-    theme_picker = QComboBox()
-    theme_picker.setObjectName("ThemePicker")
-    theme_view = QListView(theme_picker)
-    theme_view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-    theme_picker.setView(theme_view)
-    for pack in THEMES.values():
-        theme_picker.addItem(pack.name, pack.identifier)
-    theme_view.ensurePolished()
-    # Include the styled row padding in Qt's popup height.
-    rows_height = sum(theme_view.sizeHintForRow(i) for i in range(theme_picker.count()))
-    theme_view.setMinimumHeight(rows_height + 2 * theme_view.frameWidth())
-    theme_picker.setCurrentIndex(theme_picker.findData(window.profile_config["theme"]))
-    settings_row(appearance, 0, "界面主题", "选择配色和界面风格", theme_picker)
-    font_picker = QComboBox()
+    general, card_layout = settings_page("常规设置", autosave=True)
+    appearance = settings_section(card_layout, "界面主题")
+    themes = QButtonGroup(panel)
+    previews = QGridLayout()
+    previews.setSpacing(14)
+    priority = {"dark": 0, "naruto": 1, "cat": 2}
+    for i, pack in enumerate(sorted(THEMES.values(), key=lambda p: priority.get(p.identifier, 3))):
+        button = ThemeChoice(pack)
+        button.setChecked(pack.identifier == window.profile_config["theme"])
+        themes.addButton(button)
+        previews.addWidget(button, i // 3, i % 3)
+        previews.setColumnStretch(i % 3, 1)
+    appearance.addLayout(previews, 0, 0, 1, 2)
+    font_picker = Dropdown()
     font_picker.setObjectName("FontPicker")
-    font_picker.setView(QListView(font_picker))
-    font_picker.view().setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
     for key, label, _ in FONT_OPTIONS:
         font_picker.addItem(label, key)
     font_picker.setCurrentIndex(font_picker.findData(window.profile_config["font_family"]))
-    settings_row(appearance, 1, "字体", "默认跟随操作系统", font_picker)
-    size_picker = QComboBox()
+    settings_row(appearance, 1, "界面字体", "应用于界面和 AI 回答", font_picker)
+    size_picker = QFrame()
     size_picker.setObjectName("FontSizePicker")
-    size_picker.setView(QListView(size_picker))
-    size_picker.view().setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    size_row = QHBoxLayout(size_picker)
+    size_row.setContentsMargins(4, 4, 4, 4)
+    size_row.setSpacing(2)
+    sizes = QButtonGroup(panel)
     for key, label, _ in SIZE_OPTIONS:
-        size_picker.addItem(label, key)
-    size_picker.setCurrentIndex(size_picker.findData(window.profile_config["font_size"]))
-    settings_row(appearance, 2, "字号", "按屏幕尺寸与观看距离选择", size_picker)
-    for picker in (font_picker, size_picker):
-        view = picker.view()
-        view.ensurePolished()
-        height = sum(view.sizeHintForRow(i) for i in range(picker.count()))
-        view.setMinimumHeight(height + 2 * view.frameWidth() + 8)
+        button = QPushButton(label.split(" · ")[0])
+        button.setObjectName("FontSizeChoice")
+        button.setProperty("sizeKey", key)
+        button.setToolTip(label)
+        button.setCheckable(True)
+        button.setChecked(key == window.profile_config["font_size"])
+        sizes.addButton(button)
+        size_row.addWidget(button, 1)
+    settings_row(appearance, 3, "文字大小", "保留 PDF 原文排版", size_picker)
+
+    def divider(grid, row):
+        line = QFrame()
+        line.setObjectName("SettingsDivider")
+        line.setFixedHeight(1)
+        grid.addWidget(line, row, 0, 1, 2)
+
+    divider(appearance, 2)
+    divider(appearance, 4)
     stored_logs = window.library.config()
     try:
         initial_size, initial_days = limits(stored_logs.get("log_size_mb", 10),
                                             stored_logs.get("log_retention_days", 14))
     except ValueError:
         initial_size, initial_days = 10, 14
-    log_content, log_form = settings_card(card_layout, "日志", "控制本地诊断日志的占用空间与保留时间。")
+    export_button = QPushButton("导出全部日志")
+    export_button.setAutoDefault(False)
+    log_form = settings_section(card_layout, "本地日志", export_button)
     log_size = QSpinBox()
     log_size.setObjectName("LogSizeMb")
     log_size.setRange(1, 100)
@@ -195,29 +272,48 @@ def open_settings(window):
     log_days.setRange(1, 90)
     log_days.setSuffix(" 天")
     log_days.setValue(initial_days)
-    settings_row(log_form, 0, "总大小上限", "超过上限后清理较早记录", log_size)
-    settings_row(log_form, 1, "保留周期", "到期后自动清理", log_days)
-    actions = QHBoxLayout()
-    save_logs = QPushButton("保存设置")
-    save_logs.setObjectName("SettingsSaveButton")
-    export_button = QPushButton("导出全部日志")
-    actions.addStretch()
-    actions.addWidget(export_button)
-    actions.addWidget(save_logs)
-    log_content.addLayout(actions)
+    settings_row(log_form, 0, "存储上限", "超出后清理较早的记录", log_size)
+    divider(log_form, 1)
+    settings_row(log_form, 2, "保留时间", "到期后自动清理", log_days)
 
-    def save_log_settings():
+    saved_limits = applied_limits = (initial_size, initial_days)
+
+    def apply_log_settings():
+        nonlocal applied_limits
+        if saved_limits == applied_limits:
+            return
         try:
-            size_mb, days = limits(log_size.value(), log_days.value())
-            window.library.save_config(dict(window.library.config(), log_size_mb=size_mb,
-                                            log_retention_days=days))
+            size_mb, days = saved_limits
             configure_logging(window.library.root, size_mb=size_mb, retention_days=days)
-            window.statusBar().showMessage("日志设置已保存", 3000)
+            applied_limits = saved_limits
         except (OSError, ValueError) as exc:
+            window.error("日志设置已保存，但应用失败：" + str(exc))
+
+    def save_log_settings(control):
+        nonlocal saved_limits
+        values = log_size.value(), log_days.value()
+        if values == saved_limits:
+            return
+        try:
+            size_mb, days = limits(*values)
+            changes = dict(log_size_mb=size_mb, log_retention_days=days)
+            window.library.save_config(dict(window.library.config(), **changes))
+        except (OSError, ValueError) as exc:
+            with QSignalBlocker(log_size), QSignalBlocker(log_days):
+                log_size.setValue(saved_limits[0])
+                log_days.setValue(saved_limits[1])
             window.error("日志设置保存失败：" + str(exc))
+            return
+        saved_limits = values
+        window.profile_config.update(changes)
+        window.statusBar().showMessage("日志设置已保存", 3000)
+        # Reconfiguring prunes files. Never prune on the first digit of a typed limit.
+        if not control.findChild(QLineEdit).isModified():
+            apply_log_settings()
 
     def export_all_logs():
-        path, _ = QFileDialog.getSaveFileName(dialog, "导出全部日志", "PaperReader-日志.zip", "ZIP 文件 (*.zip)")
+        apply_log_settings()
+        path, _ = QFileDialog.getSaveFileName(panel, "导出全部日志", "PaperReader-日志.zip", "ZIP 文件 (*.zip)")
         if not path:
             return
         try:
@@ -226,21 +322,17 @@ def open_settings(window):
         except (OSError, ValueError, RuntimeError) as exc:
             window.error("日志导出失败：" + str(exc))
 
-    save_logs.clicked.connect(save_log_settings)
+    for control in (log_size, log_days):
+        control.valueChanged.connect(lambda value, field=control: save_log_settings(field))
+        control.editingFinished.connect(apply_log_settings)
+    window.workspace_stack.currentChanged.connect(apply_log_settings)
     export_button.clicked.connect(export_all_logs)
     card_layout.addStretch()
-    close = QPushButton("关闭")
-    close.setObjectName("SettingsCloseButton")
-    close.clicked.connect(dialog.reject)
-    footer = QHBoxLayout()
-    footer.addStretch()
-    footer.addWidget(close)
-    general_layout.addLayout(footer)
     pages.addWidget(general)
 
-    models, _, model_cards = settings_page(
-        "模型设置", "管理模型连接；API Key 保存在系统密钥库，保存时才写入修改。")
-    _, model_grid = settings_card(model_cards, "模型配置", "")
+    models, model_cards = settings_page(
+        "模型设置", "点击「保存配置」后生效。API Key 保存在系统密钥库中。")
+    model_grid = settings_section(model_cards, "模型配置")
     model_cards.addStretch()
     pages.addWidget(models)
 
@@ -248,16 +340,17 @@ def open_settings(window):
         BRIGHTDATA_ZONE_ACCOUNT, SEARCH_ACCOUNTS, SEARCH_ENGINES, brightdata_zone, search_key,
     )
 
-    search, search_layout, search_cards = settings_page(
-        "搜索 API", "配置研究空间使用的外部网页搜索；论文检索使用 Crossref，无需在此设置。")
-    _, search_form = settings_card(search_cards, "网页搜索 · Bright Data",
-                                   "设置 API Key、SERP Zone 和搜索引擎；密钥与 Zone 分别保存。")
-    search_fields = [(provider + " API Key", account, search_key(provider), True)
+    search, search_cards = settings_page(
+        "搜索 API", "为研究空间配置网页搜索。API Key 和 SERP Zone 需分别保存，搜索引擎更改后自动保存。")
+    search_form = settings_section(search_cards, "Bright Data")
+    search_fields = [(provider + " API Key", account, provider, True)
                      for provider, account in SEARCH_ACCOUNTS.items()]
     search_fields.insert(1, ("Bright Data SERP Zone", BRIGHTDATA_ZONE_ACCOUNT,
-                             brightdata_zone(), False))
-    for index, (label, account, value, secret_field) in enumerate(search_fields):
-        field = QLineEdit(value)
+                             None, False))
+    pending_search_fields = []
+    for index, (label, account, provider, secret_field) in enumerate(search_fields):
+        field = QLineEdit()
+        pending_search_fields.append((field, provider))
         field.setObjectName("SearchKey" if secret_field else "SearchZone")
         if secret_field:
             field.setEchoMode(QLineEdit.EchoMode.Password)
@@ -271,7 +364,7 @@ def open_settings(window):
         row.addWidget(field, 1)
         row.addWidget(save_key)
         settings_row(search_form, index, label,
-                     "用于网页搜索" if secret_field else "请求区名称，由 Bright Data 提供", control)
+                     "用于网页搜索" if secret_field else "在 Bright Data 控制台中查看区域名称", control, width=320)
 
         def save_search_key(checked=False, field=field, account=account):
             try:
@@ -288,12 +381,12 @@ def open_settings(window):
                 window.error("无法保存搜索 API Key，请检查系统密钥环。")
 
         save_key.clicked.connect(save_search_key)
-    engine_picker = QComboBox()
+    engine_picker = Dropdown()
     engine_picker.setObjectName("BrightDataEnginePicker")
     for identifier, label in SEARCH_ENGINES.items():
         engine_picker.addItem(label, identifier)
     engine_picker.setCurrentIndex(engine_picker.findData(window.profile_config.get("brightdata_engine", "bing")))
-    settings_row(search_form, len(search_fields), "搜索引擎", "选择 Bing 或 Google", engine_picker)
+    settings_row(search_form, len(search_fields), "搜索引擎", "选择 Bing 或 Google", engine_picker, width=320)
 
     def save_search_engine(index):
         engine = engine_picker.itemData(index)
@@ -312,127 +405,56 @@ def open_settings(window):
 
     engine_picker.currentIndexChanged.connect(save_search_engine)
     search_cards.addStretch()
-    close_search = QPushButton("关闭")
-    close_search.setObjectName("SettingsCloseButton")
-    close_search.clicked.connect(dialog.reject)
-    search_footer = QHBoxLayout()
-    search_footer.addStretch()
-    search_footer.addWidget(close_search)
-    search_layout.addLayout(search_footer)
     pages.addWidget(search)
 
-    save_model = None
+    model_ready = False
 
     def show_page(index):
-        nonlocal save_model
-        if index == 1 and save_model is None:
+        nonlocal model_ready
+        if index == 1 and not model_ready:
             if window.busy:
                 navigation.setCurrentRow(0)
                 window.error("已有后台任务，请等待完成后设置模型。")
                 return
             form = QFormLayout()
-            save_model = window.build_model_settings(dialog, form)
-            if save_model is None:
+            if window.build_model_settings(panel, form) is None:
                 navigation.setCurrentRow(0)
                 return
             model_grid.addLayout(form, 0, 0, 1, 2)
+            model_ready = True
+        if index == 2 and pending_search_fields:
+            for field, provider in pending_search_fields:
+                field.setText(search_key(provider) if provider else brightdata_zone())
+            pending_search_fields.clear()
         pages.setCurrentIndex(index)
+        refresh_icons()
 
-    def choose_theme():
-        if not window.change_theme(theme_picker.currentData()):
-            with QSignalBlocker(theme_picker):
-                theme_picker.setCurrentIndex(theme_picker.findData(window.profile_config["theme"]))
-
-    theme_picker.currentIndexChanged.connect(choose_theme)
-    typography_pending = False
+    def choose_theme(choice):
+        if window.change_theme(choice.property("theme")):
+            refresh_icons()
+        else:
+            for button in themes.buttons():
+                if button.property("theme") == window.profile_config["theme"]:
+                    button.setChecked(True)
 
     def choose_typography():
-        nonlocal typography_pending
-        if typography_pending:
-            return
-        font_key, size_key = font_picker.currentData(), size_picker.currentData()
-        if (font_key, size_key) == (window.profile_config["font_family"],
-                                    window.profile_config["font_size"]):
-            return
-        typography_pending = True
-        overlay = QFrame(dialog)
-        overlay.setObjectName("TypographyOverlay")
-        overlay.setGeometry(dialog.rect())
-        overlay_layout = QVBoxLayout(overlay)
-        message = QLabel("正在应用字体与字号…")
-        message.setObjectName("TypographyOverlayMessage")
-        message.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        overlay_layout.addWidget(message)
-        overlay.show()
-        overlay.raise_()
-        overlay.repaint()
+        size = sizes.checkedButton().property("sizeKey")
+        if not window.change_typography(font_picker.currentData(), size):
+            with QSignalBlocker(font_picker):
+                font_picker.setCurrentIndex(font_picker.findData(window.profile_config["font_family"]))
+            for button in sizes.buttons():
+                if button.property("sizeKey") == window.profile_config["font_size"]:
+                    button.setChecked(True)
 
-        def apply_selection():
-            nonlocal typography_pending
-            try:
-                if not window.change_typography(font_key, size_key):
-                    with QSignalBlocker(font_picker), QSignalBlocker(size_picker):
-                        font_picker.setCurrentIndex(font_picker.findData(window.profile_config["font_family"]))
-                        size_picker.setCurrentIndex(size_picker.findData(window.profile_config["font_size"]))
-                resize_settings_dialog(dialog, window.profile_config["font_size"])
-                overlay.setGeometry(dialog.rect())
-            finally:
-                def finish_overlay():
-                    nonlocal typography_pending
-                    overlay.hide()
-                    overlay.deleteLater()
-                    typography_pending = False
-                    if (font_picker.currentData(), size_picker.currentData()) != (
-                            window.profile_config["font_family"], window.profile_config["font_size"]):
-                        QTimer.singleShot(0, choose_typography)
-
-                QTimer.singleShot(0, finish_overlay)
-
-        QTimer.singleShot(0, apply_selection)
-
+    themes.buttonClicked.connect(choose_theme)
     font_picker.currentIndexChanged.connect(choose_typography)
-    size_picker.currentIndexChanged.connect(choose_typography)
+    sizes.buttonClicked.connect(choose_typography)
     navigation.currentRowChanged.connect(show_page)
     navigation.setCurrentRow(0)
-
-    def finish(result):
-        try:
-            if result and save_model:
-                save_model()
-        finally:
-            if getattr(window, "_settings_dialog", None) is dialog:
-                window._settings_dialog = None
-            dialog.deleteLater()
-
-    dialog.finished.connect(finish)
-    dialog.show()
-    return dialog
+    return panel
 
 
-def settings_heading(text):
-    label = QLabel(text)
-    label.setObjectName("SettingsHeading")
-    return label
-
-
-def resize_settings_dialog(dialog, size_key):
-    """Use more space for larger text when the current display provides it."""
-    dimensions = {
-        "standard": (940, 700),
-        "medium": (980, 750),
-        "large": (1040, 810),
-        "extra-large": (1120, 880),
-    }
-    width, height = dimensions.get(size_key, dimensions["standard"])
-    screen = dialog.screen()
-    if screen is not None:
-        available = screen.availableGeometry()
-        if available.width() >= width + 32 and available.height() >= height + 32:
-            dialog.resize(width, height)
-
-
-
-def build_model_settings(window, dialog, form, job_type):
+def build_model_settings(window, panel, form, job_type):
     """Build an editable profile draft; return its save callback."""
 
     form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
@@ -446,12 +468,11 @@ def build_model_settings(window, dialog, form, job_type):
     draft = copy.deepcopy(window.profile_config)
     secrets = {window.config["id"]: key.text()}
     selected = [next(i for i, p in enumerate(draft["profiles"]) if p["id"] == draft["active_id"])]
-    picker = QComboBox(); picker.addItems([p["name"] for p in draft["profiles"]]); picker.setCurrentIndex(selected[0])
+    picker = Dropdown(); picker.addItems([p["name"] for p in draft["profiles"]]); picker.setCurrentIndex(selected[0])
     name = QLineEdit(window.config["name"]); name.setObjectName("ProfileName")
     actions = QHBoxLayout(); add = QPushButton("新增配置"); remove = QPushButton("删除配置")
     actions.setContentsMargins(0, 0, 0, 0)
     actions.setSpacing(7)
-    add.setMaximumWidth(92); remove.setMaximumWidth(92)
     actions.addWidget(picker, 1); actions.addWidget(add); actions.addWidget(remove)
     form.addRow("已保存模型", actions); form.addRow("配置名称", name)
     form.addRow("API 基础地址（包含 /v1）", endpoint); form.addRow("模型名称", model); form.addRow("API Key", key)
@@ -459,24 +480,34 @@ def build_model_settings(window, dialog, form, job_type):
     buttons.button(QDialogButtonBox.StandardButton.Save).setText("保存配置")
     buttons.button(QDialogButtonBox.StandardButton.Save).setObjectName("SettingsSaveButton")
     buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("取消")
-    buttons.accepted.connect(dialog.accept); buttons.rejected.connect(dialog.reject)
     import_button = QPushButton("导入配置"); import_button.setObjectName("ImportModelConfig")
     export_button = QPushButton("导出配置"); export_button.setObjectName("ExportModelConfig")
-    footer = QHBoxLayout(); footer.addWidget(import_button); footer.addWidget(export_button)
+    footer = QHBoxLayout(); footer.setSpacing(8)
+    footer.addWidget(import_button); footer.addWidget(export_button)
     footer.addStretch(1); footer.addWidget(buttons)
-    form.addRow(footer)
     test = QPushButton("测试模型连接")
-    test.setMaximumWidth(150)
+    test.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
     status = MarkdownBrowser(); status.setMinimumHeight(110); status.setMaximumHeight(150)
     status.setObjectName("SettingsConnectionStatus")
     status.set_markdown("使用当前输入测试，无需先保存；会向 /chat/completions 发送一条简短的流式请求，可能产生少量费用。")
     form.addRow("连接测试", test); form.addRow(status)
+    form.addRow(footer)
+    dirty = False
+
+    def mark_dirty():
+        nonlocal dirty
+        dirty = True
+
+    for field in (name, endpoint, model, key):
+        field.textChanged.connect(mark_dirty)
+
     def stash():
         profile = draft["profiles"][selected[0]]
         profile.update(name=name.text().strip() or "未命名模型", endpoint=endpoint.text().strip(), model=model.text().strip())
         secrets[profile["id"]] = key.text()
         picker.setItemText(selected[0], profile["name"])
     def show_profile(index):
+        mark_dirty()
         selected[0] = index; profile = draft["profiles"][index]
         name.setText(profile["name"]); endpoint.setText(profile["endpoint"]); model.setText(profile["model"])
         try:
@@ -501,7 +532,7 @@ def build_model_settings(window, dialog, form, job_type):
         show_profile(selected[0])
     add.clicked.connect(add_profile); remove.clicked.connect(remove_profile)
     def import_config():
-        path, _ = QFileDialog.getOpenFileName(dialog, "导入模型配置", "", "JSON 文件 (*.json)")
+        path, _ = QFileDialog.getOpenFileName(panel, "导入模型配置", "", "JSON 文件 (*.json)")
         if not path: return
         try:
             source = Path(path)
@@ -519,7 +550,7 @@ def build_model_settings(window, dialog, form, job_type):
             window.error("导入配置失败：" + str(exc))
     def export_config():
         stash()
-        prompt = QMessageBox(dialog)
+        prompt = QMessageBox(panel)
         prompt.setWindowTitle("导出模型配置")
         prompt.setText("导出的配置文件是否包含 API Key？")
         prompt.setInformativeText("包含密钥时，文件会以明文保存 API Key。建议只在安全的本地位置保存。")
@@ -530,7 +561,7 @@ def build_model_settings(window, dialog, form, job_type):
         prompt.exec()
         choice = prompt.clickedButton()
         if choice not in (without_key, with_key): return
-        path, _ = QFileDialog.getSaveFileName(dialog, "导出模型配置", "PaperReader-模型配置.json", "JSON 文件 (*.json)")
+        path, _ = QFileDialog.getSaveFileName(panel, "导出模型配置", "PaperReader-模型配置.json", "JSON 文件 (*.json)")
         if not path: return
         try:
             included = {}
@@ -557,7 +588,7 @@ def build_model_settings(window, dialog, form, job_type):
     def test_connection():
         config = {"endpoint": endpoint.text().strip(), "model": model.text().strip()}
         secret = key.text()
-        test.setEnabled(False); buttons.setEnabled(False); dialog.testing = True
+        test.setEnabled(False); buttons.setEnabled(False); panel.testing = True
         for widget in (picker, add, remove, import_button, export_button, name, endpoint, model, key): widget.setEnabled(False)
         status.set_markdown("正在测试流式 Chat Completions 接口…")
         job = job_type(lambda emit: complete(config, secret, [{"role": "user", "content": "Reply only OK."}], on_chunk=emit), streaming=True)
@@ -565,9 +596,9 @@ def build_model_settings(window, dialog, form, job_type):
         def progress(text):
             chunks.append(text); status.set_markdown("正在测试流式 Chat Completions 接口…\n\n" + "".join(chunks))
         job.signals.chunk.connect(progress)
-        dialog.test_job = job
+        panel.test_job = job
         def finished(message):
-            test.setEnabled(True); buttons.setEnabled(True); dialog.testing = False
+            test.setEnabled(True); buttons.setEnabled(True); panel.testing = False
             for widget in (picker, add, remove, import_button, export_button, name, endpoint, model, key): widget.setEnabled(True)
             status.set_markdown(message)
         job.signals.done.connect(lambda text: finished("**连接成功**：模型已返回流式文本响应。\n\n" + text))
@@ -575,6 +606,7 @@ def build_model_settings(window, dialog, form, job_type):
         window.pool.start(job)
     test.clicked.connect(test_connection)
     def save():
+        nonlocal dirty
         try:
             stash()
             draft["active_id"] = draft["profiles"][selected[0]]["id"]
@@ -586,10 +618,36 @@ def build_model_settings(window, dialog, form, job_type):
                           if key not in ('profiles', 'active_id', 'endpoint', 'model', 'theme', 'max_input_chars')})
             window.library.save_config(draft)
             old_profiles = window.profile_config["profiles"]
-            window.profile_config = draft; window.config = active_profile(draft); window.refresh_models()
+            window.profile_config = copy.deepcopy(draft)
+            window.config = active_profile(window.profile_config)
+            window.refresh_models()
             for old in old_profiles:
                 if old["id"] not in [p["id"] for p in draft["profiles"]]:
                     try: keyring.delete_password("PaperReader", old["key_account"])
                     except keyring.errors.PasswordDeleteError: pass
+            dirty = False
+            window.statusBar().showMessage("模型配置已保存", 3000)
         except Exception as exc: window.error("配置保存失败：" + str(exc))
+
+    def reset_draft():
+        nonlocal draft, dirty
+        draft = copy.deepcopy(window.profile_config)
+        secrets.clear()
+        index = next(i for i, p in enumerate(draft["profiles"]) if p["id"] == draft["active_id"])
+        with QSignalBlocker(picker):
+            picker.clear()
+            picker.addItems([profile["name"] for profile in draft["profiles"]])
+            picker.setCurrentIndex(index)
+        show_profile(index)
+        dirty = False
+
+    def sync_active_profile():
+        # The reader can change the active profile while the settings page is hidden.
+        if (window.workspace_stack.currentWidget() is panel and not dirty
+                and test.isEnabled() and draft["active_id"] != window.profile_config["active_id"]):
+            reset_draft()
+
+    window.workspace_stack.currentChanged.connect(sync_active_profile)
+    buttons.accepted.connect(save)
+    buttons.rejected.connect(reset_draft)
     return save

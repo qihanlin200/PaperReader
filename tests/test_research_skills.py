@@ -13,6 +13,7 @@ from paperreader.research_agent.nodes.plan import plan_node
 from paperreader.research_agent.nodes.subtask import subtask_node
 from paperreader.research_agent.nodes.summarize import summarize_node
 from paperreader.research_agent.operations import RunLimit, answer_question
+from paperreader.research_agent.service import prepare_run
 from paperreader.research_agent.skills import POSTPROCESS_SKILLS, SKILLS, WORKFLOW_SKILLS, should_layout
 from paperreader.research_agent.workflow import execute
 from paperreader.ui.research import ResearchWorkspace
@@ -27,6 +28,55 @@ class ResearchSkillTests(unittest.TestCase):
                              emit=lambda *args: None, call=lambda *args: json.dumps(decision),
                              sources=list(sources))
         return result, state
+
+    def test_catalog_uses_all_titles_without_reading_papers_or_calling_models(self):
+        sources = [dict(id=str(i), kind="paper", title=f"文献 {i}") for i in range(1, 28)]
+        run = prepare_run({"id": "space"}, sources, "当前我的知识库有哪些资料？", {},
+                          paper_search=True, web_search=True)
+        events = []
+
+        def unexpected(*args, **kwargs):
+            self.fail("目录查询不应调用模型或外部检索")
+
+        status, answer = execute(run, sources, {}, "", "dark", RunLimit(),
+                                 lambda *args: events.append(args), model=unexpected, academic=unexpected)
+        self.assertEqual(status, "已完成")
+        self.assertIn("27 份资料", answer)
+        self.assertEqual(answer.splitlines()[1:], [f"{i}. 文献 {i}" for i in range(1, 28)])
+        self.assertFalse(any(kind == "checkpoint" for kind, _ in events))
+        self.assertEqual(run["workflow"]["mode"], "catalog")
+
+    def test_empty_catalog_and_content_question_are_distinct(self):
+        for question in ("列出当前资料库里的所有论文", "知识库有多少份资料？", "知识库清单"):
+            result, _ = self.classify(question, {})
+            self.assertIn("暂时为空", result["result"][1])
+        result, state = self.classify("知识库里有哪些论文提到了 SkillRL？",
+                                      {"mode": "lookup", "source": "library"},
+                                      [{"id": "p", "title": "论文"}])
+        self.assertEqual(result["route"], "skill")
+        self.assertEqual(state["mode"], "lookup")
+
+    def test_library_resolves_string_numbers_and_recovers_a_unique_named_paper(self):
+        sources = [{"id": str(i), "title": f"文章 {i}"} for i in range(1, 11)]
+        sources.append({"id": "paper", "title": "SkillRL: Evolving Agents"})
+        for question, documents in (("如何进行SkillRL", [999]), ("如何进行 SkillRL", ["SkillRL"]),
+                                    ("知识库里这篇论文的结论？", ["11"]), ("读这篇文章", 11)):
+            result, state = self.classify(question, {"mode": "lookup", "source": "library",
+                                                     "documents": documents}, sources)
+            self.assertEqual(result["route"], "skill")
+            self.assertEqual(state["documents"], ["paper"])
+
+    def test_invalid_selection_does_not_claim_empty_or_widen_scope(self):
+        sources = [{"id": "a", "title": "SkillRL: Method"}, {"id": "b", "title": "SkillRL: Results"}]
+        _, state = self.classify("阅读《SkillRL: Method》", {"mode": "lookup", "source": "library",
+                                                       "documents": [0]}, sources)
+        self.assertEqual(state["documents"], ["a"])
+        for question in ("如何进行SkillRL", "如何进行MoreSkillRL", "阅读指定论文"):
+            result, _ = self.classify(question, {"mode": "lookup", "source": "library",
+                                                  "documents": [False, 99]}, sources)
+            self.assertEqual(result["result"][0], "等待补充")
+            self.assertIn("已有 2 份资料", result["result"][1])
+            self.assertNotIn("导入", result["result"][1])
 
     def test_library_question_uses_bounded_library_skill(self):
         sources = [{"id": "paper-1", "title": "第一篇文章"}]
@@ -276,7 +326,7 @@ class ResearchSkillTests(unittest.TestCase):
         def model(config, key, messages, on_chunk=None, *, cancel=None):
             system = messages[0]["content"]
             prompts.append(system)
-            if "domain_skills（" in system:
+            if "判断用户当前的意图" in system:
                 return '{"mode":"chat","source":"model","domain_skills":["medicine"]}'
             return "需要核查研究设计与研究人群。"
 
@@ -305,7 +355,7 @@ class ResearchSkillTests(unittest.TestCase):
                                 state=state, evidence=[{"text": "方法证据", "level": "原文"}],
                                 publish=lambda _: None, emit=lambda *args: None,
                                 call=lambda system, user, *args: captured.append(system) or "总结【E1】")
-        self.assertEqual(result["route"], "overview_map")
+        self.assertEqual(result["route"], "review")
         self.assertIn("不同文章的证据不得互相代用", captured[0])
 
     def test_library_without_matching_evidence_does_not_use_model_memory(self):
@@ -353,13 +403,15 @@ class ResearchSkillTests(unittest.TestCase):
         sources = [{"kind": "text", "id": "paper-1", "title": "文章甲", "text": "unrelated"}]
 
         def model(config, key, messages, on_chunk=None, *, cancel=None):
-            self.assertIn("library_qa", messages[0]["content"])
+            self.assertIn("判断用户当前的意图", messages[0]["content"])
+            self.assertNotIn("library_qa", messages[0]["content"])
             return '{"mode":"lookup","source":"library","documents":[1],"skill":"library_qa"}'
 
         status, answer = execute(run, sources, {"model": "fake"}, "", "dark", RunLimit(),
                                  lambda kind, value: events.append((kind, value)), model=model)
         self.assertEqual(status, "已完成")
         self.assertIn("未在指定知识库资料中找到", answer)
+        self.assertIn("本次检索范围为 1 份资料", answer)
         self.assertTrue(any(kind == "trace" and "加载 Skill · library_qa" in value
                             for kind, value in events))
 

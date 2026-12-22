@@ -65,6 +65,31 @@ class ResearchServiceTests(unittest.TestCase):
             self.assertEqual(store.load(), migrated)
             self.assertEqual(path.with_suffix(".v1.bak").read_text(), original)
 
+    def test_checkpoints_freeze_the_active_run_and_cannot_overwrite_newer_saves(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "spaces.json"
+            store = ResearchStore(path)
+            run = dict(id="r", status="运行中", trace=[])
+            spaces = [dict(id="topic", runs=[dict(id="old", status="已完成"), run]),
+                      dict(id="other", runs=[])]
+            store.save(spaces)
+            run["trace"].append("开始")
+            stale = store.checkpoint(run)
+            run["trace"].append("取证")
+            with patch.object(json, "dumps", wraps=json.dumps) as dumps:
+                newest = store.checkpoint(run)
+                self.assertIs(dumps.call_args.args[0], run)
+            frozen = json.loads(json.dumps(spaces))
+            run["trace"].append("审查")
+            newest()
+            stale()
+            self.assertEqual(json.loads(path.read_text()), frozen)
+            pending = store.checkpoint(run)
+            run["status"] = "已完成"
+            store.save(spaces)
+            pending()
+            self.assertEqual(json.loads(path.read_text()), spaces)
+
     def test_failed_save_preserves_previous_file_and_cleans_temporary(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "research-spaces.json"
@@ -82,6 +107,10 @@ class ResearchServiceTests(unittest.TestCase):
         other = self.prepare()
         other["evidence"] = [{"id": "source", "text": "original", "line": 1}]
         identify_evidence(other)
+        self.assertEqual(run["citation_map"], other["citation_map"])
+        other.pop("citation_map")
+        with patch("paperreader.research_agent.storage.content_id", side_effect=AssertionError("重复计算证据标识")):
+            identify_evidence(other)
         self.assertEqual(run["citation_map"], other["citation_map"])
 
     def test_worker_events_are_independent_sequenced_and_omit_request_bodies(self):

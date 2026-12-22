@@ -1,0 +1,11 @@
+{
+  "id": "paper_implementation_check",
+  "description": "论文与软件实现核对。逐项区分论文陈述、源码行为与实测结果，找出差异后给出可验证的接入步骤。",
+  "when": "用户要求对照一篇计算机论文及其项目源码、检查实现差异、定位实验入口或指导接入时使用。纯概念解释和知识库目录查询不选。",
+  "workflow": {
+    "min_tasks": 1,
+    "max_tasks": 3,
+    "max_supplements": 1,
+    "default_external_source": "academic"
+  }
+}

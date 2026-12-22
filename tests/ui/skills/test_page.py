@@ -8,9 +8,9 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
+from PySide6.QtWidgets import QApplication, QFileDialog, QInputDialog, QMessageBox
 
-from paperreader.research_agent import domain_registry
+from paperreader.research_agent import domain_registry, skill_packages
 from paperreader.services.library import Library
 from paperreader.ui.skill_library import SkillLibrary
 from paperreader.ui.window import Window
@@ -43,6 +43,7 @@ class SkillLibraryUITests(unittest.TestCase):
             editor.setPlainText(f"{stage} 先核对资料")
         self.widget.save_current()
         self.assertEqual(self.widget.current_data["id"], "local_study")
+        self.assertEqual(self.widget.catalog.currentRow(), 0)
         self.assertIn("local_study", domain_registry.discover_domain_skills())
 
         self.widget.edit_current()
@@ -55,7 +56,7 @@ class SkillLibraryUITests(unittest.TestCase):
             self.widget.export_current()
         self.assertTrue(archive.is_file())
 
-        with patch.object(QMessageBox, "question", return_value=QMessageBox.StandardButton.Yes):
+        with patch.object(self.widget, "confirm_removal", return_value=True):
             self.widget.delete_current()
         self.assertNotIn("local_study", domain_registry.discover_domain_skills())
 
@@ -63,6 +64,33 @@ class SkillLibraryUITests(unittest.TestCase):
             self.widget.import_skill()
         self.assertEqual(self.widget.current_data["id"], "local_study")
         self.assertIn("local_study", domain_registry.discover_domain_skills())
+
+    def test_standard_skill_import_and_complete_review_copy(self):
+        p = self.widget
+        package = self.root / "original" / "my-check"
+        package.mkdir(parents=True)
+        doc = package / "SKILL.md"
+        doc.write_text("---\nname: my-check\ndescription: Verify evidence.\n---\nCheck the evidence.")
+        with patch.object(QFileDialog, "getOpenFileName", return_value=(str(doc), "")):
+            p.import_skill()
+        self.assertEqual(p.current_key, ("domain", "my-check"))
+        self.assertEqual(p.catalog.currentRow(), 0)
+        self.assertFalse(p.options(p.items["my-check"])["enabled"])
+        self.assertEqual(p.current_files()[1]["SKILL.md"], doc.read_bytes())
+        p.reload(preferred=("entry", "method.review"))
+        name, files = p.current_files()
+        self.assertEqual(name, "literature-review")
+        self.assertEqual(len(files), 13)
+        with patch.object(QInputDialog, "getText", return_value=("my-review", True)):
+            p.copy_upstream_package()
+        self.assertEqual(p.current_key, ("domain", "my-review"))
+        self.assertEqual(p.catalog.currentRow(), 0)
+        target = self.root / "my-review.zip"
+        with patch.object(QFileDialog, "getSaveFileName", return_value=(str(target), "")):
+            p.export_current()
+        copied = skill_packages.unpack(target)
+        self.assertEqual(set(copied), set(files))
+        self.assertEqual(copied["scripts/verify_citations.py"], files["scripts/verify_citations.py"])
 
     def test_builtin_domain_disable_and_restore_from_ui(self):
         self.widget.reload(preferred=("domain", "game"))
@@ -82,6 +110,8 @@ class SkillLibraryUITests(unittest.TestCase):
         self.widget.edit_current()
         self.widget.description.setPlainText("未保存的文字")
         self.widget.cancel_edit()
+        self.assertIs(self.widget.pages.currentWidget(), self.widget.panel)
+        self.widget.edit_current()
         self.assertEqual(self.widget.description.toPlainText(), original)
         self.assertEqual(domain_registry.load_domain_skill("medicine").description, original)
 
