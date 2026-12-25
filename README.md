@@ -24,13 +24,15 @@ For follow-up questions, PaperReader retrieves passages from the PDF and combine
 
 ## Research Agent architecture
 
-[![PaperReader v1.1.0 research agent architecture from routing and skill selection to evidence review and delivery](docs/research_agent/research-agent-architecture-en.png)](docs/research_agent/research-agent-architecture-en.svg)
+[![PaperReader v1.2.0 research agent architecture from routing and skill selection to evidence review and delivery](docs/research_agent/research-agent-architecture-en.png)](docs/research_agent/research-agent-architecture-en.svg)
 
 The main agent can answer directly, look up a fact, or select enabled skills for a multi-step investigation. Independent tasks can run in parallel. Downstream tasks inherit findings and citations. The app checks permissions and remaining budgets before each call.
 
-The library includes 12 built-in tools and six [MCP services](docs/research_agent/MCP.md). With deep search enabled, the Bright Data SERP API finds web pages. The optional Bright Data MCP service reads up to three results per search. A public URL in the question can skip search. If retrieval fails, snippets remain labeled as snippets.
+The library includes 14 built-in tools and six [MCP services](docs/research_agent/MCP.md). With deep search enabled, the Bright Data SERP API finds web pages. The optional Bright Data MCP service reads up to three results per search. A public URL in the question can skip search. If retrieval fails, snippets remain labeled as snippets.
 
-The agent checks individual claims and can look for missing evidence, then revisit affected tasks. A separate review of the draft can request revisions, approve the full report, release only verified passages, or withhold the report and explain why.
+When a claim needs more evidence, the agent can read more passages and reassess the result. If the new material affects an analysis, it revisits that task and its dependents. An independent review can send the draft back for edits, approve all or part of it, or withhold publication and explain why.
+
+You can also [import read-only OpenAPI tools](docs/research_agent/OpenAPI.md). Each public HTTPS GET operation has its own permissions and starts disabled.
 
 See the [evidence example](docs/research_agent/research-evidence-loop.svg), [proposed workflow](docs/research_agent/research-mode-architecture-en.svg), [runtime design](docs/research_agent/research-harness-architecture.svg) and [implementation status](docs/research_agent/架构设计说明书.md).
 
@@ -58,7 +60,11 @@ Each paper can have multiple independent conversations. Revisit earlier question
 
 ### Research workspace
 
-Bring local papers and other sources together around a topic. Follow the discussion and task progress, explore the evidence matrix and mind map, or review the research report and execution trace. Expand Evidence and Credibility under a task in the evidence matrix to check its acceptance criteria and citations. Expand Open Questions at the end of the illustrated report to ask a follow-up.
+Bring local papers and other sources together around a topic. Follow the discussion and task progress, explore the evidence matrix, or review the research report and execution trace. Expand Evidence and Credibility under a task in the evidence matrix to check its acceptance criteria and citations. Expand Open Questions at the end of the illustrated report to ask a follow-up.
+
+Type `/mindmap` in the discussion to map the latest answer, or `/mindmap your text` to map supplied material. The interactive map appears only in that reply.
+
+Reports use Mermaid for workflows and sequences, and Visual Explainer bar charts for comparable metrics and citation counts. Search for each tool by name in the capability library to test or disable it. Export to Markdown or offline HTML. For longer reports, [Quarto](https://quarto.org/docs/download/) can generate the table of contents and section numbers. It is a separate installation. If it is unavailable, the app builds the contents itself.
 
 ### Study records and workspace
 

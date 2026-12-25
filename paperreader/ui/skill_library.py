@@ -59,7 +59,7 @@ class SkillLibrary(CapabilityPage, QWidget):
         heading.addWidget(separator)
         heading.addWidget(subtitle)
         heading.addStretch()
-        self.import_button = self._button("导入技能", self.import_skill)
+        self.import_button = self._button("导入技能", lambda: self.import_tools() if self.section == "tool" else self.import_skill())
         self.setup_library(parent, root, heading)
 
         body = QHBoxLayout(); body.setSpacing(14)
@@ -322,8 +322,9 @@ class SkillLibrary(CapabilityPage, QWidget):
         self._update_actions()
         self.show_card(self.items[identifier])
 
-    def domain_panel(self, body, heading):
-        data = self.current_data
+    def domain_panel(self, body, heading, data=None):
+        if data is None:
+            data = self.current_data
         rows = []
         for index, (key, title) in enumerate(STAGES, 1):
             full = data["instructions"][key]
@@ -384,7 +385,7 @@ class SkillLibrary(CapabilityPage, QWidget):
                        *self.stage_edits.values()):
             widget.setReadOnly(not editing)
         self.skill_id.setReadOnly(not self.creating)
-        for control in [self.scope_picker, self.filters, self.advanced, *self.sections.values()]:
+        for control in [self.scope_picker, self.filters, *self.sections.values()]:
             control.setEnabled(not editing)
         self.catalog.setEnabled(not editing)
         self.search.setEnabled(not editing)

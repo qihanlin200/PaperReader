@@ -2,26 +2,66 @@
 import re
 
 from .evidence_context import citations, evidence_number
-from .operations import CITATION
+from .local_tools import request_calculation
+from .citation_format import CITATION, UNVERIFIED
 
 
 class ReviewFormatError(ValueError):
     """Metadata can be corrected without rewriting the answer."""
 
 
+class ConflictFormatError(ReviewFormatError):
+    """Only the conflict decisions may be repaired."""
+
+
+class GoalMappingError(ReviewFormatError):
+    def __init__(self, goal, message):
+        super().__init__(message)
+        self.goal = goal
+
+
 def block_number(value):
-    if isinstance(value, str) and re.fullmatch(r"B[1-9][0-9]{0,8}", value):
-        return int(value[1:])
+    """Decode only in a paragraph field. Never coerce evidence or issue IDs."""
+    if type(value) is int:
+        return value if value > 0 else None
+    if isinstance(value, str):
+        match = re.fullmatch(r"B?([1-9][0-9]{0,8})", value.strip())
+        if match:
+            return int(match[1])
     return None
 
 
-def block_ids(values, count, *, legacy=False):
+def block_ids(values, count):
     if not isinstance(values, list):
         raise ReviewFormatError("缺少段落编号列表。")
-    numbers = [v if legacy and type(v) is int else block_number(v) for v in values]
-    if any(n is None or not 1 <= n <= count for n in numbers) or len(set(numbers)) != len(numbers):
-        raise ReviewFormatError("段落编号重复或越界，请使用 B 编号。")
+    numbers = [block_number(v) for v in values]
+    if any(n is None or n > count for n in numbers) or len(set(numbers)) != len(numbers):
+        raise ReviewFormatError(f"段落编号应在 1 至 {count} 之间，且不得重复。")
     return numbers
+
+
+def normalize_check_blocks(result, count):
+    """Canonicalize explicit block fields only. Never infer which blocks answer a goal."""
+    checks = result.get("checks")
+    if not isinstance(checks, list):
+        return result
+    fixed = []
+    for check in checks:
+        if not isinstance(check, dict) or "blocks" not in check or "refs" in check:
+            fixed.append(check)
+            continue
+        values = check["blocks"]
+        if isinstance(values, str) or type(values) is int:
+            values = [values]
+        if not isinstance(values, list) or not values:
+            fixed.append(check)
+            continue
+        try:
+            numbers = block_ids(values, count)
+        except ReviewFormatError:
+            return result
+        fixed.append(dict(check, blocks=[f"B{n}" for n in numbers]))
+    return dict(result, checks=fixed) if fixed != checks else result
 
 
 def normalize_partition(result, blocks, originals):
@@ -46,6 +86,10 @@ def normalize_partition(result, blocks, originals):
 
 
 def _resolved_conflicts(result, conflicts, approved, refs, originals):
+    # The local conflict ledger determines whether there is anything to close.
+    # A reviewer may repeat a resolved editing issue (I…) in this optional field.
+    if not conflicts:
+        return {}
     decisions = result.get("resolutions", [])
     if not isinstance(decisions, list):
         raise ReviewFormatError("冲突核验记录格式错误。")
@@ -69,7 +113,14 @@ def _resolved_conflicts(result, conflicts, approved, refs, originals):
     return closed
 
 
-def release(result, goals, blocks, originals, conflicts):
+def invalid_citation_blocks(blocks, originals):
+    """Use the same rules before semantic review and at the publication boundary."""
+    return {i for i, block in enumerate(blocks, 1)
+            if not set(citations(block)) <= originals or UNVERIFIED in block
+            or re.search(r"【[EB][^】]*】", CITATION.sub("", block))}
+
+
+def release(result, goals, blocks, originals, conflicts, *, application=False, request=""):
     """Return the exact text and goal checks allowed to cross the publication boundary."""
     verdict, entries = result.get("verdict"), result.get("checks")
     if verdict not in ("PASS", "LIMITED") or not isinstance(entries, list):
@@ -85,17 +136,19 @@ def release(result, goals, blocks, originals, conflicts):
     required = {g["id"]: g.get("kind") for g in goals}
     refs = {i: citations(text) for i, text in enumerate(blocks, 1)}
     mapped = any(isinstance(c, dict) and "blocks" in c for c in entries)
-    approved = set(refs) if full else set(block_ids(result.get("approved_blocks"), len(blocks), legacy=not mapped))
+    approved = set(refs) if full else set(block_ids(result.get("approved_blocks"), len(blocks)))
     if full and result.get("approved_blocks"):
-        declared = block_ids(result["approved_blocks"], len(blocks), legacy=True)
+        declared = block_ids(result["approved_blocks"], len(blocks))
         if set(declared) != approved:
             raise ValueError("全文通过与指定的获准段落范围不一致。")
-    invalid = {i for i in approved if not set(refs[i]) <= originals
-               or "〔引用待验证〕" in blocks[i-1] or re.search(r"【[EB][^】]*】", CITATION.sub("", blocks[i-1]))}
-    closed = _resolved_conflicts(result, conflicts or [], approved, refs, originals)
+    invalid = approved & invalid_citation_blocks(blocks, originals)
+    try:
+        closed = _resolved_conflicts(result, conflicts or [], approved, refs, originals)
+    except ReviewFormatError as exc:
+        raise ConflictFormatError(str(exc)) from exc
     pending = [c for c in conflicts or [] if not isinstance(c, dict) or c.get("id") not in closed]
     if pending and full and "resolutions" not in result:
-        raise ReviewFormatError("缺少历史冲突的逐项核验记录。")
+        raise ConflictFormatError("缺少历史冲突的逐项核验记录。")
     disputed = {n for c in pending if isinstance(c, dict) for n in c["refs"]}
     blocked = invalid | {i for i in approved if disputed.intersection(refs[i])}
     # A PASS is not blanket permission to splice the draft into a new answer.
@@ -125,9 +178,12 @@ def release(result, goals, blocks, originals, conflicts):
         if status == "missing" and (full or item.get("refs") or item.get("blocks")):
             raise ValueError(f"目标 {n} 的核验状态与引用不符。")
         if mapped:
-            ids = block_ids(item.get("blocks", []), len(blocks))
+            try:
+                ids = block_ids(item.get("blocks", []), len(blocks))
+            except ReviewFormatError as exc:
+                raise GoalMappingError(n, f"目标 {n} 的{exc}") from exc
             if status == "met" and not ids:
-                raise ReviewFormatError(f"目标 {n} 缺少对应段落。")
+                raise GoalMappingError(n, f"目标 {n} 缺少对应段落。")
             selected = [i for i in ids if i in approved]
             numbers = list(dict.fromkeys(ref for i in selected for ref in refs[i]))
             if limited and len(selected) < len(ids):
@@ -140,9 +196,21 @@ def release(result, goals, blocks, originals, conflicts):
             numbers = [evidence_number(r) for r in raw]
             if any(type(r) is not int or r not in originals for r in numbers):
                 raise ReviewFormatError(f"目标 {n} 的引用编号无效，或引用未能回读的原文。")
-        if status == "met" and not numbers:
-            raise ReviewFormatError(f"目标 {n} 缺少原文依据。")
+        if required[n] == "followup" and status == "met" and not mapped:
+            raise ReviewFormatError(f"新增问题 {n} 必须定位到答案段落。")
+        # A reviewed design can refer to a worked example in its own paragraphs.
+        # Paper claims and the report as a whole still need verified sources.
+        design = application and mapped and not limited and required[n] == "implementation"
+        calculation = None
+        if status == "met" and not numbers and required[n] != "followup" and not design:
+            if application and mapped and not limited and request:
+                goal = next(g for g in goals if g["id"] == n)
+                calculation = request_calculation(request, goal, (blocks[i-1] for i in selected))
+            if not calculation:
+                raise GoalMappingError(n, f"目标 {n} 缺少原文依据。")
         checked[n] = dict(status={"met": "已满足", "partial": "部分满足", "missing": "缺证"}[status], refs=numbers)
+        if calculation:
+            checked[n]["request_calculations"] = calculation
         if mapped:
             checked[n]["blocks"] = [f"B{i}" for i in selected]
     if set(checked) != set(required):

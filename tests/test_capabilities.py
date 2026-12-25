@@ -14,6 +14,28 @@ from paperreader.research_agent.workflow import execute
 
 
 class CapabilityTests(unittest.TestCase):
+    def test_runtime_capabilities_are_listed(self):
+        # OpenAPI is a transport. Imported operations have individual catalog cards.
+        self.assertEqual(len(cap.CATALOG), len(cap.BUILTINS))
+        self.assertEqual({path.parent for path in cap.agent_skills.BUNDLED.glob("*/SKILL.md")},
+                         {cap.method_folder(a.id) for a in cap.BUILTINS if a.skill})
+        self.assertEqual((cap.LIVE_TOOLS - {"openapi"}) | set(cap.SYSTEM_CATEGORIES),
+                         {a.id for a in cap.BUILTINS if a.system or (not a.skill and not a.preview)})
+        for entry in cap.BUILTINS:
+            self.assertFalse(set(entry.deps.split()) - cap.CATALOG.keys(), entry.id)
+        self.assertEqual(set(cap.CATALOG["answer_layout"].deps.split()), set(cap.REPORT_TOOLS))
+
+    def test_report_tools_respect_approval_and_project_restrictions(self):
+        self.global_settings["local.quarto"] = dict(ask=True)
+        self.topic["local.visual_explainer"] = dict(enabled=False)
+        settings = cap.runtime_settings(self.config, "p", {"local.visual_explainer": dict(enabled=True)})
+        requests = []
+        policy = cap.authorize_run(settings, resolve(), [], False, False, lambda a: requests.append(a.id))
+        self.assertEqual(requests, ["local.quarto"])
+        self.assertEqual(cap.report_tools(policy), {"local.mer"})
+        self.assertEqual(cap.report_access(self.config, "p", resolve()), {"local.mer", "local.quarto"})
+        self.assertEqual(cap.report_access(self.config, "p", resolve({"local_tools": []})), set())
+
     def setUp(self):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -115,6 +137,8 @@ class CapabilityTests(unittest.TestCase):
         path = self.root / "grid.pdf"
         with fitz.open() as doc:
             page = doc.new_page()
+            page.insert_text((50, 48), "Table 1: response time (ms)")
+            page.insert_text((50, 202), "Note: median across runs.")
             for x in (50, 150, 250):
                 page.draw_line((x, 60), (x, 180))
             for y in (60, 100, 140, 180):
@@ -131,6 +155,8 @@ class CapabilityTests(unittest.TestCase):
         self.assertTrue(row["table"])
         self.assertEqual(row["page"], 0)
         self.assertIn("A\t15", row["text"])
+        self.assertTrue(row["text"].startswith("Table 1: response time (ms)"))
+        self.assertTrue(row["text"].endswith("Note: median across runs."))
         self.assertEqual(len(row["rects"][0]), 4)
 
     def test_unrelated_new_grant_does_not_stop_or_expand_active_run(self):

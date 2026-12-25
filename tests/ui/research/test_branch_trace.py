@@ -35,31 +35,50 @@ class BranchTraceTests(WindowTestCase):
         w.refresh_pending_trace()
         self.app.processEvents()
 
+    def show_trace(self):
+        self.w.select_detail_tab(self.w.trace)
+        self.app.processEvents()
+
     def event(self, kind, value, node="plan"):
         self.w.on_event("run_event", dict(project_id=self.space["id"], run_id=self.run["id"],
                                           sequence=self.run.get("event_sequence", 0)+1,
                                           node_id=node, kind=kind, value=value))
 
+    def test_workflow_clock_picks_up_first_event_after_panel_opens(self):
+        timer = self.w.workflow_panel.duration
+        run = dict(status="运行中", trace=[])
+        timer.bind(run)
+        self.assertEqual(timer.display.text(), "00:00")
+        run["trace"].append(["2020-01-01T00:00:00", "任务规划"])
+        timer.tick()
+        self.assertNotEqual(timer.display.text(), "00:00")
+        run["trace"].append(["2020-01-01T00:01:20", "已完成"])
+        run["status"] = "已完成"
+        timer.bind(run)
+        self.assertEqual(timer.display.text(), "01:20")
+        self.assertFalse(timer.clock.isActive())
+
     def test_burst_updates_graph_immediately_and_reuses_surrounding_rows(self):
         from unittest.mock import patch
         w = self.w
-        first = w.subtask_overview.body.itemAt(0).widget()
+        self.show_trace()
+        first = w.turn_rows[self.run["id"]][-1].thinking.rows[0]
         row = w.trace.rows[0]
         with patch.object(w, "render", wraps=w.render) as render, \
-                patch.object(w, "update_task_header", wraps=w.update_task_header) as header:
+                patch.object(w, "render_chat", wraps=w.render_chat) as chat:
             self.event("trace_usage", {"prompt_tokens": 17}, "task-1")
             for status in ("已完成", "执行中", "已完成"):
                 self.state["tasks"][0]["status"] = status
                 self.event("workflow", (deepcopy(self.state), []))
                 self.assertEqual(w.graph.buttons["task-1"].node["status"], status)
             render.assert_not_called()
-            header.assert_not_called()
             QTest.qWait(60)
-            header.assert_called_once()
-        self.assertIs(w.subtask_overview.body.itemAt(0).widget(), first)
+            chat.assert_not_called()
+        self.assertIs(w.turn_rows[self.run["id"]][-1].thinking.rows[0], first)
         self.assertIs(w.trace.rows[0], row)
 
     def test_siblings_usage_selection_and_themes(self):
+        self.show_trace()
         w = self.w
         self.assertEqual(len(w.trace.running_rows), 3)
         self.event("trace_usage", {"prompt_tokens": 17}, "task-1")
@@ -74,7 +93,7 @@ class BranchTraceTests(WindowTestCase):
         self.assertTrue(w.trace.by_time.isChecked())
         w.trace.rows[2].tile.clicked.emit()
         self.assertTrue(w.graph.buttons["task-3"].selected)
-        self.assertEqual(w.evidence_overview.count.text(), "分支 C")
+        self.assertEqual(w.trace.path_focus, "task-3")
         w.trace.by_branch.click()
         self.addCleanup(apply_theme, current_theme())
         for theme, width in [("cat", 1420), ("dark", 1190), ("naruto", 1050)]:
@@ -88,7 +107,213 @@ class BranchTraceTests(WindowTestCase):
             self.assertFalse(w.graph.grab().isNull())
             self.assertTrue(w.trace.headers["task-3"].selected)
 
+    def test_interleaved_streams_fold_and_resume_without_polluting_report(self):
+        w = self.w
+        _, reply, _, _, card = w.turn_rows[self.run["id"]]
+        thinking = card.thinking
+        self.event("task_chunk", "甲", "task-1")
+        self.event("task_chunk", "乙", "task-2")
+        self.event("task_chunk", "【E1】", "task-1")
+        self.event("trace_model", dict(messages=[], response="内部模型记录"), "task-1")
+        QTest.qWait(70)
+        self.assertEqual([r.body.text() for r in thinking.rows[-2:]], ["甲【E1】 ▍", "乙 ▍"])
+        self.assertFalse(reply.isVisible())
+        thinking.toggle.click()
+        self.event("task_chunk", "继续", "task-2")
+        self.event("trace", "子任务结果 · 已完成", "task-1")
+        self.state["tasks"][0].update(answer="甲【E2】", status="已完成")
+        self.event("workflow", (deepcopy(self.state), []))
+        QTest.qWait(70)
+        self.assertTrue(thinking.body.isHidden())
+        thinking.toggle.click()
+        self.assertEqual([r.body.text() for r in thinking.rows[-2:]], ["甲【E2】", "乙继续 ▍"])
+        self.assertNotIn("stream_answer", self.run)
+        self.event("done", ("已停止", ""))
+        self.assertFalse(thinking.toggle.isChecked())
+        self.assertNotIn("结论报告", reply.text())
+        thinking.toggle.click()
+        self.assertTrue(any("甲【E2】" in r.body.text() for r in thinking.rows))
+        self.assertFalse(any("乙继续" in r.body.text() or "内部模型记录" in r.body.text()
+                             for r in thinking.rows))
+        self.assertEqual(self.run["answer"], "")
+
+    def test_live_tool_results_follow_until_reader_scrolls_and_restore_from_history(self):
+        from paperreader.research_agent.execution_path import trace_payload
+        w = self.w
+        w.show_sent_message(self.run)
+        self.event("trace", "调用工具 · GET · 查询文献 · example.org", "task-1")
+        self.event("trace", "工具结果 · 查询文献 · 返回 8 字符", "task-1")
+        source = dict(kind="web", id="get", title="查询文献", tool="get", text="返回值 <b>原文</b>")
+        self.state["tasks"][0].update(checkpoint=dict(evidence=[source]))
+        self.event("workflow", (deepcopy(self.state), []))
+        for i in range(24):
+            self.event("trace", f"读取证据 · 本地文献 {i} · 2 段", "task-2")
+        QTest.qWait(120)
+        thinking = w.turn_rows[self.run["id"]][-1].thinking
+        self.assertTrue(any(source["text"] in row.body.text() for row in thinking.rows))
+        self.assertNotIn(source["text"], str(trace_payload(self.run)))
+        bar = thinking.body.verticalScrollBar()
+        self.assertGreater(bar.maximum(), 0)
+        self.assertEqual(bar.value(), bar.maximum())
+        bar.triggerAction(bar.SliderAction.SliderPageStepSub)
+        position = bar.value()
+        self.event("task_chunk", "增量内容" * 150, "task-2")
+        QTest.qWait(100)
+        self.assertEqual(position, bar.value())
+        self.state["tasks"][0].pop("checkpoint")
+        self.state["tasks"][0].update(status="已完成", refs=[1], answer="返回结果【E1】")
+        self.event("workflow", (deepcopy(self.state), [source]))
+        self.event("done", ("已完成", "最终答复【E1】"))
+        w.render_discussion(None)
+        w.render_discussion(self.space)
+        _, reply, _, _, card = w.turn_rows[self.run["id"]]
+        self.assertFalse(card.thinking.toggle.isChecked())
+        self.assertIn("最终答复", reply.text())
+        card.thinking.toggle.click()
+        self.assertTrue(any(source["text"] in row.body.text() for row in card.thinking.rows))
+        self.assertFalse(any("增量内容" in row.body.text() for row in card.thinking.rows))
+
+    def test_discussion_footer_follows_sidebar_and_the_selected_run(self):
+        w = self.w
+        _, _, flow, trace, card = w.turn_rows[self.run["id"]]
+        self.assertTrue(card.actions.isVisible())
+        self.assertTrue(flow.isChecked())
+        self.assertEqual((flow.text(), trace.text()), ("工作流", "执行追踪"))
+        self.assertFalse(flow.icon().isNull() or trace.icon().isNull())
+        trace.click()
+        self.assertIs(w.tabs.currentWidget(), w.trace)
+        self.assertTrue(trace.isChecked())
+        self.assertFalse(flow.isChecked())
+        w.sidebar_toggle.click()
+        self.assertFalse(trace.isChecked())
+        flow.click()
+        self.assertTrue(w.detail_slot.isVisible())
+        self.assertIs(w.tabs.currentWidget(), w.workflow_panel)
+        self.assertTrue(flow.isChecked())
+        w.select_detail_tab(w.content)
+        self.assertFalse(flow.isChecked() or trace.isChecked())
+        other = dict(self.run, id="second", status="已完成", answer="第二轮")
+        self.space["runs"].append(other)
+        w.render_discussion(self.space)
+        other_trace = w.turn_rows[other["id"]][3]
+        other_trace.click()
+        self.assertIs(w.detail_run[0], other)
+        self.assertTrue(other_trace.isChecked())
+        self.assertFalse(trace.isChecked())
+        trace.click()
+        self.assertIs(w.detail_run[0], self.run)
+        self.assertFalse(other_trace.isChecked())
+        self.assertTrue(trace.isChecked())
+
+    def test_long_stream_ends_at_footer_after_reflow_and_collapse(self):
+        w = self.w
+        w.show_sent_message(self.run)
+        area = w.discussion_space
+        bar = area.verticalScrollBar()
+        _, _, _, trace, card = w.turn_rows[self.run["id"]]
+        paragraph = ("记录历史版本并核验执行反馈，比较更新前后的上下文。"
+                     "保留 BaseMemoryProvider 的 Encode / Store / Retrieve / Manage 接口【E43】。\n\n")
+        for task in self.state["tasks"][:2]:
+            task.update(status="已复用", answer=paragraph*14)
+        self.event("workflow", (deepcopy(self.state), []))
+        self.event("task_chunk", paragraph*12, "task-3")
+
+        timeline = card.thinking.body
+        inner = timeline.verticalScrollBar()
+
+        def check_end():
+            QTest.qWait(150)
+            self.assertEqual(timeline.height(), min(timeline.MAX_HEIGHT, round(area.viewport().height() * .6)))
+            self.assertGreater(inner.maximum(), timeline.height())
+            self.assertEqual(inner.value(), inner.maximum())
+            self.assertEqual(timeline.horizontalScrollBar().maximum(), 0)
+            self.assertEqual(bar.maximum(), 0)
+            end = trace.mapTo(area.viewport(), trace.rect().bottomLeft()).y()
+            self.assertLess(end, area.viewport().height())
+            last = card.thinking.rows[-1]
+            bottom = last.mapTo(timeline.viewport(), last.rect().bottomLeft()).y()
+            self.assertIn(timeline.viewport().height() - bottom, range(1, 12))
+            return inner.maximum()
+
+        narrow = check_end()
+        w.sidebar_toggle.click()
+        self.assertLess(check_end(), narrow)
+        card.thinking.toggle.click()
+        QTest.qWait(120)
+        self.assertEqual(bar.maximum(), 0)
+        card.thinking.toggle.click()
+        check_end()
+        self.event("done", ("已完成", "最终结论"))
+        QTest.qWait(120)
+        self.assertEqual(bar.maximum(), 0)
+        self.assertTrue(timeline.isHidden())
+
+    def test_thinking_rows_keep_independent_fold_state_across_stream_and_result(self):
+        thinking = self.w.turn_rows[self.run["id"]][-1].thinking
+        self.event("task_chunk", "第一条内容", "task-1")
+        self.event("task_chunk", "第二条内容", "task-2")
+        QTest.qWait(100)
+        first, second = thinking.rows[-2:]
+        initial = thinking.body.height()
+        QTest.mouseClick(first.toggle, Qt.MouseButton.LeftButton)
+        QTest.qWait(80)
+        self.assertTrue(first.body.isHidden())
+        self.assertTrue(first.title.isVisible())
+        self.assertTrue(second.body.isVisible())
+        self.assertLess(thinking.body.height(), initial)
+        self.event("trace", "调用工具 · MCP · 文献检索", "task-2")
+        self.event("task_chunk", "继续输出" * 200, "task-1")
+        QTest.qWait(120)
+        first, second = thinking.rows[-2:]
+        self.assertTrue(first.body.isHidden())
+        self.assertFalse(second.body.isHidden())
+        self.assertEqual(thinking.body.verticalScrollBar().maximum(), 0)
+        self.state["tasks"][0].update(answer="已完成的第一条", status="已完成")
+        self.event("workflow", (deepcopy(self.state), []))
+        self.event("trace", "子任务结果 · 已完成", "task-1")
+        QTest.qWait(100)
+        thinking.toggle.click()
+        thinking.toggle.click()
+        first = next(r for r in thinking.rows if r.body.text() == "已完成的第一条")
+        self.assertTrue(first.body.isHidden())
+        QTest.keyClick(first.toggle, Qt.Key.Key_Space)
+        self.assertTrue(first.body.isVisible())
+
+    def test_thinking_wheel_pauses_and_resumes_at_bottom(self):
+        area = self.w.discussion_space
+        thinking = self.w.turn_rows[self.run["id"]][-1].thinking
+        timeline = thinking.body
+        bar = timeline.verticalScrollBar()
+        self.event("task_chunk", "研究资料" * 650, "task-1")
+        QTest.qWait(140)
+        self.assertGreater(bar.value(), 120)
+        start = bar.value()
+        outer = area.verticalScrollBar().value()
+        def wheel(delta):
+            event = QWheelEvent(QPointF(), QPointF(), QPoint(0, delta), QPoint(), Qt.MouseButton.NoButton,
+                                Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.ScrollUpdate, False)
+            self.app.sendEvent(timeline.viewport(), event)
+        wheel(100)
+        self.assertEqual(bar.value(), start - 100)
+        self.assertEqual(area.verticalScrollBar().value(), outer)
+        self.event("task_chunk", "继续" * 120, "task-1")
+        QTest.qWait(110)
+        self.assertEqual(bar.value(), start - 100)
+        self.assertGreater(bar.maximum(), start)
+        wheel(-bar.maximum())
+        self.event("task_chunk", "继续" * 120, "task-1")
+        QTest.qWait(110)
+        self.assertEqual(bar.value(), bar.maximum())
+        area.setFixedHeight(320)
+        QTest.qWait(100)
+        self.assertEqual(timeline.height(), round(area.viewport().height() * .6))
+        self.assertEqual(bar.value(), bar.maximum())
+        area.verticalScrollBar().setValue(0)
+        wheel(-40)
+        self.assertGreater(area.verticalScrollBar().value(), 0)
+
     def test_fold_batch_reopen_from_graph_and_switch_timeline(self):
+        self.show_trace()
         w = self.w
         trace = w.trace
         group = trace.batches[("task-1", "task-2", "task-3")]
@@ -122,6 +347,7 @@ class BranchTraceTests(WindowTestCase):
         self.assertTrue(trace.rows[-1].isVisible())
 
     def test_clicked_branch_and_event_stay_in_place(self):
+        self.show_trace()
         trace = self.w.trace
         for n in (1, 2, 3):
             for i in range(16):
@@ -153,6 +379,7 @@ class BranchTraceTests(WindowTestCase):
         self.assertAlmostEqual(top(trace.rows[index]), before, delta=2)
 
     def test_terminal_state_and_legacy_timeline(self):
+        self.show_trace()
         w = self.w
         self.event("done", ("已停止", ""), "task-2")
         self.assertEqual(w.graph.buttons["task-1"].node["status"], "已停止")
@@ -169,10 +396,10 @@ class BranchTraceTests(WindowTestCase):
         self.assertTrue(all(not row.isHidden() for row in w.trace.rows))
         w.open_detail(QUrl("research-trace:0"))
         self.assertEqual(w.trace.path_run, self.run["id"])
-        self.assertEqual(w.expanded_turn, self.run["id"])
+        self.assertEqual(w.path_view.run_id, self.run["id"])
         self.assertFalse(w.path_view.isHidden())
 
-    def test_compact_delivery_expand_claims_and_export(self):
+    def test_compact_delivery_workflow_and_export(self):
         from pathlib import Path
         from unittest.mock import patch
         w = self.w
@@ -186,25 +413,25 @@ class BranchTraceTests(WindowTestCase):
         self.event("workflow", (self.state, evidence))
         self.event("done", ("已完成", "结论【E1】【E1】"), "result")
         self.app.processEvents()
-        self.assertTrue(w.path_view.isHidden())
-        self.assertTrue(w.discussion_summary_card.isVisible())
-        self.assertIn("部分核实", w.review_info.text())
-        self.assertIn("实验条件待核验", w.review_info.text())
-        w.open_detail(QUrl("research-claims:0"))
-        self.assertIn("research-content:0-1", w.review_info.text())
-        self.assertTrue(w.path_view.isHidden())
-        w.open_detail(QUrl("research-fold:0"))
-        self.assertFalse(w.path_view.isHidden())
+        self.assertIs(w.tabs.currentWidget(), w.workflow_panel)
+        self.assertTrue(w.path_view.isVisible())
+        _, reply, _, _, card = w.turn_rows[self.run["id"]]
+        self.assertFalse(card.thinking.toggle.isChecked())
+        self.assertIn("结论", reply.text())
+        self.assertIn("research-content:0-1", reply.text())
+        self.show_trace()
         self.assertFalse(w.trace.headers["task-3"].node["grouped"])
         self.assertEqual(w.graph.buttons["task-3"].node["depends_on"], ["task-1", "task-2"])
-        w.open_detail(QUrl("research-fold:0"))
         w.trace.headers["task-3"].click()
         self.assertFalse(w.path_view.isHidden())
         self.assertTrue(w.graph.buttons["task-3"].selected)
         self.assertIn("回答引用 1 段", w.evidence_groups(self.space)[0]["subtitle"])
+        self.run["workflow"]["mindmap"] = dict(title="旧脑图", branches=[])
+        self.run["workflow"]["diagram"] = ["旧流程"]
         target = Path(self.temp.name) / "export.md"
         with patch("paperreader.ui.research.QFileDialog.getSaveFileName", return_value=(str(target), "")):
             w.export_report(self.run)
+        self.assertNotIn("脑图", target.read_text())
         for expected in ("主张核验", "部分核实", "直接支持", "实验条件待核验", "【E1】"):
             self.assertIn(expected, target.read_text())
 
@@ -239,24 +466,26 @@ class BranchTraceTests(WindowTestCase):
         def connector_frame(ms, key):
             graph.flow.setCurrentTime(ms)
             rect = graph.buttons[key].geometry()
-            return graph.grab(QRect(rect.right()+1, 0, graph.COLUMN_GAP, graph.height())).toImage()
+            return graph.grab(QRect(rect.x(), rect.bottom()+1, rect.width(), graph.ROW_GAP)).toImage()
 
         self.assertNotEqual(connector_frame(300, "task-1"), connector_frame(900, "task-1"))
         self.assertEqual(connector_frame(300, "plan"), connector_frame(900, "plan"))
         self.assertEqual(connector_frame(300, "task-4"), connector_frame(900, "task-4"))
         graph.buttons["task-4"].click()
-        self.assertGreaterEqual(graph.flow.currentTime(), 900)
-        self.w.work_tabs.setCurrentIndex(1)
         self.assertEqual(graph.flow.state(), stopped)
+        self.w.select_detail_tab(self.w.workflow_panel)
+        self.w.work_tabs.setCurrentIndex(1)
+        self.assertTrue(graph.isVisible())
         self.w.work_tabs.setCurrentIndex(0)
         self.assertEqual(graph.flow.state(), running)
         self.event("done", ("已停止", ""), "task-4")
         self.assertFalse(graph.flow_paths)
         self.assertEqual(graph.flow.state(), stopped)
 
-    def test_horizontal_columns_scroll_and_preserve_dependencies(self):
+    def test_vertical_workflow_scroll_and_preserve_dependencies(self):
         graph = self.w.graph
         view = self.w.path_view
+        view.setFixedHeight(250)
         self.state["tasks"] = [
             dict(title="研究实现路径与可复现证据" * 2, question="测试", depends_on=parents,
                  status=status, refs=[], answer="")
@@ -269,46 +498,170 @@ class BranchTraceTests(WindowTestCase):
         rect = {key: b.geometry() for key, b in graph.buttons.items()}
         self.assertEqual(set(graph.connectors), edges)
         self.assertEqual(len(graph.flow_paths), 2)
-        self.assertEqual(rect["task-2"].left(), rect["task-3"].left())
-        self.assertLess(rect["task-2"].bottom(), rect["task-3"].top())
+        # Two tasks sharing both inputs should join and split on one trunk.
+        for parent in ("task-2", "task-3"):
+            for child in ("task-4", "task-5"):
+                line, _ = graph.connectors[parent, child]
+                middle = line.pointAtPercent(.5)
+                self.assertAlmostEqual(middle.x(), graph.rect().center().x(), delta=1)
+        for a, b in (("task-2", "task-3"), ("task-4", "task-5")):
+            self.assertEqual(rect[a].top(), rect[b].top())
+            self.assertLess(rect[a].right(), rect[b].left())
         self.assertGreaterEqual(min(r.top() for r in rect.values()), 16)
-        self.assertGreaterEqual(view.viewport().height() - max(r.bottom()+1 for r in rect.values()), 16)
-        self.assertTrue(all(rect[parent].right() < rect[child].left() for parent, child in edges))
-        self.assertEqual(view.verticalScrollBar().maximum(), 0)
-        bar = view.horizontalScrollBar()
+        self.assertGreaterEqual(graph.height() - max(r.bottom()+1 for r in rect.values()), 16)
+        self.assertTrue(all(rect[parent].bottom() < rect[child].top() for parent, child in edges))
+        self.assertGreater(view.horizontalScrollBar().maximum(), 0)
+        bar = view.verticalScrollBar()
         self.assertGreater(bar.maximum(), 0)
-        self.assertEqual(bar.value(), 0)
+        view.pan.stop()
+        bar.setValue(0)
         plan = graph.buttons["plan"]
-        QTest.mousePress(plan, Qt.MouseButton.LeftButton, pos=QPoint(112, 20))
-        QTest.mouseMove(plan, QPoint(24, 20))
-        QTest.mouseRelease(plan, Qt.MouseButton.LeftButton, pos=QPoint(24, 20))
+        QTest.mousePress(plan, Qt.MouseButton.LeftButton, pos=QPoint(24, 40))
+        QTest.mouseMove(plan, QPoint(24, -30))
+        QTest.mouseRelease(plan, Qt.MouseButton.LeftButton, pos=QPoint(24, -30))
         self.assertGreater(bar.value(), 0)
         self.assertFalse(plan.selected)
         position = bar.value()
         pointer = QPointF(18, 18)
-        for pixels, expected in ((QPoint(-54, 0), position+54), (QPoint(2, -65), position+54)):
+        for pixels, expected in ((QPoint(0, -54), position+54), (QPoint(2, -65), position+119)):
             wheel = QWheelEvent(pointer, view.viewport().mapToGlobal(pointer), pixels, QPoint(),
                                 Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier,
                                 Qt.ScrollPhase.ScrollUpdate, False)
             self.app.sendEvent(view.viewport(), wheel)
             self.assertTrue(wheel.isAccepted())
             self.assertEqual(bar.value(), expected)
+        self.show_trace()
         self.w.trace.headers["result"].click()
+        self.w.select_detail_tab(self.w.workflow_panel)
         self.app.processEvents()
         result = graph.buttons["result"]
         self.assertTrue(result.selected)
         self.assertTrue(view.viewport().rect().contains(result.mapTo(view.viewport(), result.rect().center())))
         original_height = view.height()
-        view.setFixedWidth(340)
+        view.setFixedWidth(285)
         self.app.processEvents()
         self.assertEqual(view.height(), original_height)
-        self.assertEqual(rect, {key: b.geometry() for key, b in graph.buttons.items()})
+        self.assertGreater(graph.width(), view.viewport().width())
+        self.assertEqual(graph.buttons["plan"].width(), rect["plan"].width())
+
+    def test_three_parallel_cards_fit_a_medium_sidebar_after_resize(self):
+        view = self.w.path_view
+        view.setFixedWidth(535)
+        self.app.processEvents()
+        self.assertEqual(view.horizontalScrollBar().maximum(), 0)
+        row = [self.w.graph.buttons[f"task-{n}"].geometry() for n in (1, 2, 3)]
+        self.assertTrue(all(a.right() < b.left() for a, b in zip(row, row[1:])))
+        self.assertLess(row[-1].right(), view.viewport().width())
+        self.check_connections_avoid_cards()
+
+    def test_four_siblings_share_one_row_and_join_below_even_in_narrow_sidebar(self):
+        graph, view = self.w.graph, self.w.path_view
+        self.state["tasks"] = [
+            dict(title=title, question=title, depends_on=[] if i < 4 else [1, 2, 3, 4],
+                 status="已完成" if i < 4 else "执行中", refs=[], answer="")
+            for i, title in enumerate(["提取 ACE 的上下文增量更新与压缩机制", "提取 SkillOpt 的候选技能门控",
+                                       "核对 Harness² 与 Raven 的可编辑边界", "提取 MUSE-AutoSkill 与 MemEvolve 的记忆管理机制",
+                                       "交叉分析"])
+        ]
+        self.event("workflow", (deepcopy(self.state), []))
+        for width in (340, 285, 420):
+            view.setFixedWidth(width)
+            self.app.processEvents()
+            nodes = [graph.buttons[f"task-{n}"] for n in range(1, 6)]
+            row, join = nodes[:4], nodes[4]
+            self.assertEqual(len({(b.y(), b.height(), b.width()) for b in row}), 1)
+            self.assertTrue(all(a.geometry().right() < b.x() for a, b in zip(row, row[1:])))
+            self.assertTrue(all(graph.buttons["plan"].geometry().bottom() < b.y() and
+                                b.geometry().bottom() < join.y() for b in row))
+            self.assertLessEqual(abs(row[0].x()+row[-1].geometry().right()-2*join.geometry().center().x()), 2)
+            self.assertGreater(view.horizontalScrollBar().maximum(), 0)
+            for button in row:
+                self.assertEqual(button.width(), 222)
+                self.assertIn(button.node["title"], button.accessibleName())
+                self.assertIn(("plan", button.node["id"]), graph.connectors)
+                self.assertIn((button.node["id"], "task-5"), graph.moving_edges)
+            self.check_connections_avoid_cards()
+
+    def test_pan_moves_all_levels_and_navigation_returns_to_live_task(self):
+        w = self.w
+        view, graph = w.path_view, w.graph
+        nav = w.workflow_panel.navigation
+        for task in self.state["tasks"]:
+            task.update(status="已完成", depends_on=[])
+        self.state["tasks"].append(dict(title="分析", question="分析", depends_on=[1, 2, 3],
+                                        status="执行中", refs=[], answer=""))
+        self.event("workflow", (deepcopy(self.state), []))
+        self.app.processEvents()
+        self.assertTrue(nav.isVisible())
+        self.assertEqual([b.text() for b in nav.keys if b.isVisible()], list("ABC"))
+        bar = view.horizontalScrollBar()
+        nav.keys[0].click()
+        self.assertEqual(bar.value(), 0)
+        def positions():
+            return [b.mapTo(view.viewport(), b.rect().center()).x() for b in graph.buttons.values()]
+        start = positions()
+        for pixels, modifier in [(QPoint(-35, 0), Qt.KeyboardModifier.NoModifier),
+                                 (QPoint(0, -35), Qt.KeyboardModifier.ShiftModifier)]:
+            wheel = QWheelEvent(QPointF(), QPointF(), pixels, QPoint(), Qt.MouseButton.NoButton,
+                                modifier, Qt.ScrollPhase.ScrollUpdate, False)
+            self.app.sendEvent(view.viewport(), wheel)
+        self.assertEqual([a-b for a,b in zip(start, positions())], [70]*len(start))
+        self.event("workflow", (deepcopy(self.state), []))
+        self.assertEqual(bar.value(), 70)
+        nav.keys[2].click()
+        self.assertEqual(bar.value(), bar.maximum())
+        nav.locate.click()
+        self.assertLessEqual(abs(bar.value()*2-bar.maximum()), 2)
+        nav.prev.click()
+        self.assertEqual(bar.value(), 0)
+        self.assertFalse(nav.prev.isEnabled())
+        nav.next.click()
+        self.assertGreater(bar.value(), 0)
+        self.assertIs(w.tabs.currentWidget(), w.workflow_panel)
+
+    def test_expanding_detail_preserves_canvas_center_and_restores_split(self):
+        w = self.w
+        sizes = w.split.sizes()
+        w.workflow_panel.navigation.keys[1].click()
+        bar = w.path_view.horizontalScrollBar()
+        w.detail_expand.click()
+        self.app.processEvents()
+        self.assertGreater(w.split.sizes()[2], sizes[2])
+        self.assertLessEqual(abs(bar.value()*2 - bar.maximum()), 2)
+        self.assertTrue(w.tabs.rect().contains(w.detail_expand.mapTo(w.tabs, w.detail_expand.rect().center())))
+        w.detail_expand.click()
+        self.app.processEvents()
+        self.assertEqual(w.split.sizes(), sizes)
+
+    def test_wide_level_scrolls_horizontally_and_follows_active_sibling(self):
+        view = self.w.path_view
+        view.setFixedWidth(320)
+        self.state["tasks"] = [
+            dict(title=f"研究分支 {i}", question="测试", depends_on=[], status="待执行", refs=[], answer="")
+            for i in range(8)]
+        self.event("workflow", (deepcopy(self.state), []))
+        self.app.processEvents()
+        horizontal = view.horizontalScrollBar()
+        self.assertGreater(horizontal.maximum(), 0)
+        self.state["tasks"][-1]["status"] = "执行中"
+        self.event("workflow", (deepcopy(self.state), []))
+        self.app.processEvents()
+        last = self.w.graph.buttons["task-8"]
+        self.assertEqual(last.y(), self.w.graph.buttons["task-1"].y())
+        self.assertTrue(view.viewport().rect().contains(last.mapTo(view.viewport(), last.rect().center())))
+        start = horizontal.value()
+        QTest.mousePress(last, Qt.MouseButton.LeftButton, pos=QPoint(10, 10))
+        QTest.mouseMove(last, QPoint(55, 10))
+        QTest.mouseRelease(last, Qt.MouseButton.LeftButton, pos=QPoint(55, 10))
+        self.assertLess(horizontal.value(), start)
+        self.assertFalse(last.selected)
 
     def test_state_changes_reuse_geometry_and_manual_scroll_interrupts_follow(self):
         from unittest.mock import patch
         w, graph = self.w, self.w.graph
         view = w.path_view
-        bar = view.horizontalScrollBar()
+        view.setFixedHeight(220)
+        bar = view.verticalScrollBar()
         self.state["tasks"] = [
             dict(title=f"任务 {i}", question="测试", depends_on=[i] if i else [],
                  status="执行中" if i == 0 else "待执行", refs=[], answer="")
@@ -339,6 +692,37 @@ class BranchTraceTests(WindowTestCase):
             save.assert_called_once()
             self.assertFalse(w.trace_save.isActive())
 
+    def test_batch_reviews_stay_between_inputs_and_unassigned_descendants(self):
+        graph = self.w.graph
+        self.state.update(tasks=[
+            dict(title=f"任务 {i}", question="研究", depends_on=parents, refs=[], answer="",
+                 status="已完成" if i <= 2 else "待执行")
+            for i, parents in enumerate([[], [], [1, 2], [3]], 1)
+        ], requirements=[dict(id=1, text="方案", status="待核对", refs=[])],
+            path_step="check-1", reviews=[dict(id="check-1", batch=[1, 2])],
+            path_transitions=[dict(target="check-1", sources=["task-1", "task-2"])])
+        for step in (1, 2):
+            if step == 2:
+                self.state["reviews"][0]["next_tasks"] = [3]
+                self.state["tasks"][2]["status"] = "部分完成"
+                self.state["reviews"].append(dict(id="check-2", batch=[3]))
+                self.state["path_step"] = "check-2"
+                self.state["path_transitions"].extend([
+                    dict(target="task-3", sources=["check-1"]), dict(target="check-2", sources=["task-3"])])
+            self.event("workflow", (deepcopy(self.state), []))
+            self.app.processEvents()
+            chain = ["check-1", "task-3"] + (["check-2"] if step == 2 else []) + ["task-4", "draft", "audit", "result"]
+            join = {("task-1", "check-1"), ("task-2", "check-1")}
+            self.assertEqual(set(graph.connectors), {("plan", "task-1"), ("plan", "task-2")} |
+                             join | set(zip(chain, chain[1:])))
+            self.assertEqual(set(graph.moving_edges), join if step == 1 else {("task-3", "check-2")})
+            for (src, dst), (line, _) in graph.connectors.items():
+                a, b = graph.buttons[src].geometry(), graph.buttons[dst].geometry()
+                self.assertLess(a.bottom(), b.top())
+                self.assertLessEqual(b.top() - a.bottom() - 1, graph.BRANCH_GAP)
+                self.assertLessEqual(line.boundingRect().width(), abs(a.center().x() - b.center().x()))
+            self.check_connections_avoid_cards()
+
     def test_cross_column_connections_avoid_cards(self):
         graph = self.w.graph
         self.state["tasks"] = [
@@ -350,10 +734,14 @@ class BranchTraceTests(WindowTestCase):
         self.app.processEvents()
         path, pending = graph.connectors["task-2", "task-3"]
         self.assertFalse(pending)
-        self.assertGreater(path.currentPosition().x(), path.pointAtPercent(0).x())
+        self.assertGreater(path.currentPosition().y(), path.pointAtPercent(0).y())
         self.assertIn(path, [p for p, _ in graph.flow_paths])
         self.assertIn(("task-1", "task-5"), graph.connectors)
         self.assertGreaterEqual(graph.connectors["task-1", "task-5"][0].boundingRect().top(), 16)
+        self.check_connections_avoid_cards()
+
+    def check_connections_avoid_cards(self):
+        graph = self.w.graph
         # Intersect the drawn stroke, since Qt implicitly closes open paths for fill tests.
         stroker = QPainterPathStroker()
         stroker.setWidth(1.5)
@@ -398,10 +786,13 @@ class BranchTraceTests(WindowTestCase):
         self.event("answer_layout", dict(blocks=["原理说明【E1】"], layout=dict(groups=[
             dict(component="Callout", items=[dict(title="核心判断", blocks=[0])])])))
         self.event("done", ("已完成", "原理说明【E1】"), "result")
-        self.assertEqual(w.work_tabs.tabText(3), "研究报告")
-        self.assertNotIn("最终结论", w.discussion_summary.text())
-        self.assertEqual(w.discussion_summary.text().count("research-report:0"), 1)
-        w.discussion_summary.linkActivated.emit("research-report:0")
+        self.assertEqual([w.work_tabs.tabText(i) for i in range(w.work_tabs.count())],
+                         ["研究讨论", "引用矩阵", "研究报告", "执行记录"])
+        _, reply, _, _, card = w.turn_rows[self.run["id"]]
+        self.assertFalse(card.thinking.body.isVisible())
+        self.assertEqual(reply.text().count("research-report:0"), 1)
+        self.assertTrue(any("原理说明" in x.text() for x in card.findChildren(QLabel)))
+        reply.linkActivated.emit("research-report:0")
         self.app.processEvents()
         page = w.report_scroll.widget()
         self.assertTrue(page.isVisible())
@@ -430,14 +821,14 @@ class BranchTraceTests(WindowTestCase):
         self.assertFalse(review.isVisible())
         row["header"].click()
         self.assertTrue(review.content.isVisible())
-        w.work_tabs.setCurrentIndex(3)
+        w.work_tabs.setCurrentIndex(2)
         self.assertFalse(page.questions.content.isVisible())
         page.questions.toggle.click()
         w.render_chat()
         self.assertTrue(page.questions.content.isVisible())
         self.assertTrue(any("仍需环境复测" in x.text() and "research-followup:0-" in x.text()
                             for x in page.questions.content.findChildren(QLabel)))
-        w.reset_turn_tab(3)
+        w.reset_turn_tab(2)
         self.assertTrue(w.report_history.isVisible())
         w.report_history.findChild(QPushButton).click()
         for url in ("research-conclusion:0", "research-report:0"):
@@ -487,7 +878,7 @@ class BranchTraceTests(WindowTestCase):
         w.sidebar_toggle.click()
         QTest.qWait(100)
         self.assertEqual(w.split.sizes(), sizes)
-        self.assertEqual(w.work_tabs.currentIndex(), 3)
+        self.assertEqual(w.work_tabs.currentIndex(), 2)
         w.sidebar_toggle.click()
         w.open_detail(QUrl("research-content:0"))
         self.assertTrue(w.detail_slot.isVisible())
@@ -520,7 +911,7 @@ class BranchTraceTests(WindowTestCase):
         self.event("done", ("未发布", "等待核对"), "audit")
         w.open_detail(QUrl("research-report:0"))
         self.app.processEvents()
-        self.assertEqual(w.work_tabs.currentIndex(), 3)
+        self.assertEqual(w.work_tabs.currentIndex(), 2)
         page = w.report_scroll.widget()
         self.assertFalse(page.questions.content.isVisible())
         self.assertTrue(any("等待核对" in x.text() and x.isVisible() for x in page.findChildren(QLabel)))
@@ -586,7 +977,8 @@ class BranchTraceTests(WindowTestCase):
         self.assertEqual(graph.buttons["task-1"].node["attempt"], 2)
         self.assertIn(("check-1", "extra-1"), graph.connectors)
         path, _ = graph.connectors["extra-1", "task-1"]
-        self.assertLess(path.currentPosition().x(), path.pointAtPercent(0).x())
+        self.check_connections_avoid_cards()
+        self.assertLess(path.currentPosition().y(), path.pointAtPercent(0).y())
         self.assertEqual([p for p, _ in graph.flow_paths], [path])
         self.assertLess(graph.buttons["task-2"].geometry().bottom(), graph.buttons["extra-1"].y())
         graph.buttons["task-1"].click()
@@ -644,8 +1036,8 @@ class BranchTraceTests(WindowTestCase):
             audits.append(dict(verdict="REWORK", reason=f"修改意见 {i}"))
             move("audit", "draft")
             path = graph.connectors["audit", "draft"][0]
-            self.assertLess(path.currentPosition().x(), path.pointAtPercent(0).x())
-            self.assertEqual(path.currentPosition().x(), graph.buttons["draft"].geometry().center().x())
+            self.assertLess(path.currentPosition().y(), path.pointAtPercent(0).y())
+            self.assertEqual(path.currentPosition().y(), graph.buttons["draft"].geometry().center().y())
             pill = graph.buttons["return-draft"]
             self.assertGreaterEqual(graph.height() - path.boundingRect().bottom(), 16)
             self.assertIn(f"第 {i} 次", pill.node["caption"])

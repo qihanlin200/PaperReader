@@ -134,14 +134,14 @@ class SkillLibraryInteractionTests(unittest.TestCase):
 
     def test_system_skills_are_unique_bottom_cards_with_locked_switches(self):
         p = self.widget
-        expected = ["literature_compare", "library_qa", "research_card", "answer_layout"]
+        expected = ["literature_compare", "library_qa", "research_card", "answer_layout", "mindmap"]
 
         def keys():
             return [p.catalog.item(i).data(Qt.ItemDataRole.UserRole)[1] for i in range(p.catalog.count())]
 
-        self.assertEqual(keys()[-4:], expected)
+        self.assertEqual(keys()[-len(expected):], expected)
         self.assertEqual(len(keys()), len(set(keys())))
-        self.assertEqual(len(keys()), 19)
+        self.assertEqual(len(keys()), 20)
         for row, key in enumerate(expected, start=p.catalog.count() - len(expected)):
             p.catalog.setCurrentRow(row)
             self.app.processEvents()
@@ -154,14 +154,14 @@ class SkillLibraryInteractionTests(unittest.TestCase):
             self.assertEqual(p.current_data["id"], key)
             self.assertTrue(any(h.isVisible() for h in p.panel.findChildren(Header)))
         p.filters.setCurrentIndex(1)
-        self.assertEqual(keys()[-4:], expected)
+        self.assertEqual(keys()[-len(expected):], expected)
         p.filters.setCurrentIndex(2)
         self.assertFalse(set(keys()).intersection(expected))
         p.filters.setCurrentIndex(0)
         p.search.setText("research_card")
         self.assertEqual(keys(), ["research_card"])
         p.search.clear()
-        self.assertEqual(keys()[-4:], expected)
+        self.assertEqual(keys()[-len(expected):], expected)
 
     def test_domain_editor_can_collapse_and_expand(self):
         self.widget.reload(preferred=("domain", "game"))

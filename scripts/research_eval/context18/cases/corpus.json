@@ -1,0 +1,114 @@
+{
+  "corpus_id": "context-18-v1",
+  "page_base": 1,
+  "documents": [
+    {
+      "file": "2610.14224.pdf",
+      "sha256": "440be1f694f3b0fdfb8e612e9b2288ff0d8ab38641cfd1064fd77052ba360282",
+      "title": "Harness^2: Recursive Agent Harnessing for an Open World",
+      "pages": 37
+    },
+    {
+      "file": "2609.33439.pdf",
+      "sha256": "a8c7458b1d93669a7f49961a0f01d9b72dfe1e00a0992438a8abc069350556a6",
+      "title": "Raven: The Harness of Harnesses for Composable Agentic Intelligence",
+      "pages": 82
+    },
+    {
+      "file": "2608.05446.pdf",
+      "sha256": "8f7c155297c3801474d0bd1369c79d546b27b3f2a82471879a1231b773daaa4e",
+      "title": "EvoHarness-RL: Learning Runtime Harness Coordination for Self-Evolving Agents",
+      "pages": 38
+    },
+    {
+      "file": "2607.15524.pdf",
+      "sha256": "8043e7f589369be5d59ff8a77100c70846cea3c8de7c0cc676ea5d280789d3d4",
+      "title": "Recursive Harness Self-Improvement",
+      "pages": 88
+    },
+    {
+      "file": "2605.29790.pdf",
+      "sha256": "6ded12c00e8d9f840b8e4cbecbc925e7082bec02f64acbaaa84c607f5025fda7",
+      "title": "Evolve as a Team: Collaborative Self-Evolution for LLM-based Multi-Agent Systems",
+      "pages": 31
+    },
+    {
+      "file": "2605.27366.pdf",
+      "sha256": "be16a9327f3bf6fb7cea476c51e3128825f5698b80cf428464b817360075348d",
+      "title": "MUSE-Autoskill: Self-Evolving Agents via Skill Creation, Memory, Management, and Evaluation",
+      "pages": 30
+    },
+    {
+      "file": "2605.23904.pdf",
+      "sha256": "87f7f0f323b1671e9202b3ebb1596e909e507c71ecd1b360b0075a5ee1727fe3",
+      "title": "SkillOpt: Executive Strategy for Self-Evolving Agent Skills",
+      "pages": 27
+    },
+    {
+      "file": "2605.23899.pdf",
+      "sha256": "a5d88b47f668f7b24f091ff817bc7fade594d09fea6c0f57e2457be37bc51ade",
+      "title": "From Raw Experience to Skill Consumption: A Systematic Study of Model-Generated Agent Skills",
+      "pages": 24
+    },
+    {
+      "file": "2605.10500.pdf",
+      "sha256": "4cdf2a8f80f1b49951952e6678a9b11b314171c597757670bd0111f20c3f3185",
+      "title": "SkillEvolver: Skill Learning as a Meta-Skill",
+      "pages": 20
+    },
+    {
+      "file": "2604.01658.pdf",
+      "sha256": "4462e8e60d73887223559e83e4a66850b515fe92a12aabad7ac9d810b5037894",
+      "title": "CORAL: Towards Autonomous Multi-Agent Evolution for Open-Ended Discovery",
+      "pages": 27
+    },
+    {
+      "file": "2602.08234.pdf",
+      "sha256": "ea284fb1a8809640eb151a6667470ed412b33fd3ae8d77be4a33ca9e38608c77",
+      "title": "SkillRL: Evolving Agents via Recursive Skill-Augmented Reinforcement Learning",
+      "pages": 31
+    },
+    {
+      "file": "2512.18746.pdf",
+      "sha256": "51ca8a0ca349b7ad111b5380148c6dd34fa4d16f933ac58677fc2246b1566dd5",
+      "title": "MemEvolve: Meta-Evolution of Agent Memory Systems",
+      "pages": 22
+    },
+    {
+      "file": "2510.04618.pdf",
+      "sha256": "51050ced82df75c143b151262d5af8763916968ca50374bd8ff778f40552b0ad",
+      "title": "Agentic Context Engineering: Evolving Contexts for Self-Improving Language Models",
+      "pages": 32
+    },
+    {
+      "file": "2508.05004.pdf",
+      "sha256": "5e577e627e4d6501544955922257313ca2cd94fbc3c7715cfa0dd200cfe9d139",
+      "title": "R-Zero: Self-Evolving Reasoning LLM from Zero Data",
+      "pages": 21
+    },
+    {
+      "file": "15-Towards Long-Horizon Agents A Survey.pdf",
+      "sha256": "c62da7e66a4c3f7251ed8b450f51df6500b2f850c7c70853779614e3d780e738",
+      "title": "Towards Long-Horizon Agents: A Survey",
+      "pages": 149
+    },
+    {
+      "file": "16-Self-Improving Agents in the Era of Experie.pdf",
+      "sha256": "8d414b4ce4c8724045a8ff228e466842fb9a43191691a085983f7ee94a7f224f",
+      "title": "Self-Improving Agents in the Era of Experience: A Survey of Self- to Meta-Evolution",
+      "pages": 88
+    },
+    {
+      "file": "17-Agent Harness Engineering A Survey.pdf",
+      "sha256": "ab233178b88cbc8e3a3ad5b5cbebfe5c44a4437622526739a9b4e324d8281a37",
+      "title": "Agent Harness Engineering: A Survey",
+      "pages": 71
+    },
+    {
+      "file": "2609.00006.pdf",
+      "sha256": "e81b5a4855adda8cc5e46db0a05cd69e0d0d542bd49cec6b157c17e6001395d7",
+      "title": "Harness Engineering: Anatomy, Architecture, and Evolution of Coding Agents – A Source-Code Study of Eleven Systems",
+      "pages": 83
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+openapi: 3.1.0
+info:
+  title: Crossref 论文检索
+  version: "1.0"
+servers:
+  - url: https://api.crossref.org
+paths:
+  /works:
+    get:
+      operationId: searchWorks
+      summary: Crossref 标题搜索
+      description: 按论文标题查找题录和 DOI。
+      parameters:
+        - name: query.title
+          in: query
+          required: true
+          description: 论文标题或关键词
+          schema:
+            type: string
+        - name: rows
+          in: query
+          description: 返回条数，建议测试时填 1
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10
+      responses:
+        "200":
+          description: 题录列表
+          content:
+            application/json: {}

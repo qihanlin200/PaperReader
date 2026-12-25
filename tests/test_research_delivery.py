@@ -7,6 +7,7 @@ from unittest.mock import Mock, patch
 from paperreader.research_agent.delivery import expands_scope, delivery_for
 from paperreader.research_agent.nodes.plan import plan_node
 from paperreader.research_agent.operations import RunLimit
+from paperreader.research_agent.publication import release
 from paperreader.research_agent.revisions import patch_draft
 from paperreader.research_agent.service import prepare_run, execute_run
 from paperreader.research_agent.workflow import execute
@@ -113,24 +114,117 @@ class DeliveryTests(TestCase):
 
     def test_implementation_to_publication_without_postprocessing_calls(self):
         run = prepare_run(dict(id="p"), [self.source], "如何实现上下文自进化", self.config,
-                          force_research=True, policy=dict(max_model_calls=6))
+                          force_research=True, policy=dict(max_model_calls=5))
         plan = dict(delivery=dict(kind="implementation", outcome="做出可验证的原型"),
                     goals=[dict(text="更新并检验", verify="有例子", kind="implementation")],
                     tasks=[dict(title="查机制", question="ACE", goals=[1])])
         answer = "## 最小实现\n把反馈写成候选规则【E1】，回放失败则保留旧版本。"
         replies = [[json.dumps(obj) if isinstance(obj, dict) else obj] for obj in [
             dict(source="library", compare=False, subject="基于所给 18 篇论文进行研究"),
-            plan, "反馈【E1】", dict(claims=[dict(task=1, claim="反馈", refs=[1], support="直接支持")]),
+            plan, dict(claims=[dict(task=1, claim="反馈", refs=[1], support="直接支持")]),
             answer, dict(verdict="PASS", covers_request=True, checks=[dict(goal=1, status="met", blocks=["B1"])])]]
         self.assertEqual(self.run_turn(run, [self.source], replies), ("已完成", answer))
         self.assertEqual(run["workflow"]["subject"], run["question"])
-        self.assertEqual(len(self.calls), 6)
-        self.assertIn("最小方案", self.calls[4][0]["content"])
-        self.assertEqual(json.loads(self.calls[5][-1]["content"])["contract"]["delivery"]["kind"], "implementation")
-        self.assertEqual(run["workflow"]["mindmap"]["branches"][0]["label"], "最小实现")
+        self.assertEqual(len(self.calls), 5)
+        self.assertIn("最小方案", self.calls[3][0]["content"])
+        self.assertEqual(json.loads(self.calls[4][-1]["content"])["contract"]["delivery"]["kind"], "implementation")
+        self.assertNotIn("mindmap", run["workflow"])
+        self.assertFalse(any("脑图" in v for k, v in self.events if k == "trace"))
         self.assertTrue(next(v for k, v in self.events if k == "answer_layout"))
         self.assertNotIn("full_mindmap", [k for k, v in self.events])
         self.assertEqual(run["workflow"]["publication"]["verdict"], "PASS")
+
+    def test_walkthrough_is_not_execution_and_can_map_to_design_without_citations(self):
+        run = prepare_run(dict(id="p"), [self.source], "如何实现上下文自进化", self.config,
+                          force_research=True, policy=dict(max_model_calls=5))
+        plan = dict(delivery=dict(kind="implementation", outcome="给出最小方案"),
+                    goals=[dict(text="机制", verify="核对原文", kind="mechanism"),
+                           dict(text="给出最小可运行闭环", verify="用同一示例描述全过程", kind="execution")],
+                    tasks=[dict(title="查机制", question="ACE", goals=[1, 2])])
+        answer = "ACE 使用反馈【E1】。\n\n工程示例：新规则未通过验证时保留旧版本。"
+        replies = [[json.dumps(obj) if isinstance(obj, dict) else obj] for obj in [
+            dict(source="library", purpose="apply"), plan,
+            dict(claims=[dict(task=1, claim="反馈", refs=[1], support="直接支持")]), answer,
+            dict(verdict="PASS", covers_request=True, checks=[
+                dict(goal=1, status="met", blocks=["B1"]), dict(goal=2, status="met", blocks=["B2"])])]]
+        self.assertEqual(self.run_turn(run, [self.source], replies), ("已完成", answer))
+        goal = run["workflow"]["requirements"][1]
+        self.assertEqual((goal["kind"], goal["status"], goal["refs"]), ("implementation", "已满足", []))
+
+    def test_resume_checks_walkthrough_against_user_request(self):
+        for question, expected in [("如何实现上下文自进化", "implementation"),
+                                   ("如何根据执行反馈改进上下文？", "implementation"),
+                                   ("给一个可运行示例，不用实际运行", "implementation"),
+                                   ("请实际运行这个例子并给出日志", "execution"),
+                                   ("请实际执行代码", "execution"),
+                                   ("复现论文指标", "execution")]:
+            with self.subTest(question=question):
+                goal = dict(id=1, text="用例子走完整个流程", verify="说明成败标准", kind="execution")
+                state = dict(purpose="apply", tasks=[dict(title="查机制")], requirements=[goal], goal_version="old")
+                call = Mock()
+                plan_node({}, run=dict(question=question, parent="original"), state=state,
+                          call=call, publish=Mock(), emit=Mock())
+                call.assert_not_called()
+                self.assertEqual(state["contract"]["goals"][0]["kind"], expected)
+                self.assertEqual(state["goal_version"] == "old", expected == "execution")
+
+    def test_design_exception_does_not_waive_source_or_execution_checks(self):
+        result = dict(verdict="PASS", covers_request=True, checks=[
+            dict(goal=1, status="met", blocks=["B1"]), dict(goal=2, status="met", blocks=["B2"])])
+        for kind, application in [("implementation", False), ("mechanism", True), ("execution", True)]:
+            with self.subTest(kind=kind, application=application), self.assertRaises(ValueError):
+                release(result, [dict(id=1, kind="mechanism"), dict(id=2, kind=kind)],
+                        ["原文【E1】", "示例"], {1}, [], application=application)
+
+    def test_explicit_map_uses_published_report_only_and_bypasses_research(self):
+        body = "开头" * 900 + "中间机制" + "结尾" * 900
+        report = dict(id="report", status="已完成", question="原问题", answer=body,
+                      workflow=dict(mode="research", requirements=[{}], publication=dict(verdict="PASS")))
+        private = dict(id="draft", status="已完成", question="草稿", answer="未发布内容",
+                       workflow=dict(mode="research", requirements=[{}]))
+        other = dict(report, id="other", session_id="other", answer="另一个会话")
+        chat = dict(id="chat", status="已完成", question="追问", answer="普通回答")
+        space = dict(id="p", runs=[report, private, other, chat])
+        run = prepare_run(space, [], "请根据上面的报告生成思维脑图", self.config, force_research=True,
+                          paper_search=True, web_search=True, policy=dict(max_model_calls=1))
+        root = dict(label="根", children=[dict(label="思路", children=[dict(label="要点", children=[])])])
+        status, answer = self.run_turn(run, [], [[json.dumps(root)]])
+        self.assertEqual(status, "已完成")
+        self.assertIn("要点", answer)
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(self.calls[0][-1]["content"], body)
+        self.assertEqual(run["workflow"]["mindmap"], root)
+        self.assertNotIn("mindmap", report["workflow"])
+        self.assertFalse(run["force_research"] or run["academic"])
+        self.assertNotIn("publication", run["workflow"])
+
+    def test_map_needs_explicit_request_and_available_material(self):
+        from paperreader.research_agent.mindmap import mindmap_request
+        for question in ("不要生成思维脑图", "如何生成思维脑图？", "取消生成脑图", "请分析思维导图的实现",
+                         "报告里提到 /mindmap", "/mindmapper", "生成研究报告，不要画脑图"):
+            self.assertIsNone(mindmap_request(question), question)
+        for question in ("生成思维脑图", "请帮我画一张思维导图", "/mindmap"):
+            run = prepare_run(dict(id="p"), [], question, self.config)
+            self.assertIn("/mindmap", self.run_turn(run, [], [])[1])
+            self.assertNotIn("mindmap", run["workflow"])
+        run = prepare_run(dict(id="p"), [], "/mindmap 内容", self.config, policy=dict(skills=[]))
+        self.assertEqual(self.run_turn(run, [], [])[0], "失败")
+        self.assertFalse(self.calls)
+
+    def test_map_does_not_reuse_stale_history_or_send_unrelated_turns(self):
+        space = dict(id="p", runs=[])
+        prior = prepare_run(space, [self.source], "原问题", self.config)
+        prior.update(status="已完成", answer="过期的内容", evidence=[dict(id="doc")])
+        space["runs"].append(prior)
+        sources = [dict(self.source, text="内容已更新")]
+        run = prepare_run(space, sources, "/mindmap", self.config, defer_versions=True)
+        self.assertIn("/mindmap", self.run_turn(run, sources, [])[1])
+        self.assertFalse(self.calls)
+        run = prepare_run(space, sources, "/mindmap 输入材料", self.config)
+        self.assertFalse(run["conversation"])
+        root = '{"label":"根","children":[{"label":"思路","children":[{"label":"要点"}]}]}'
+        self.assertEqual(self.run_turn(run, sources, [[root]])[0], "已完成")
+        self.assertEqual(self.calls[0][-1]["content"], "输入材料")
 
     def test_revision_only_sends_local_context_and_shared_citations(self):
         state = dict(contract={}, draft_blocks=["一【E1】", "二", "修改【E1】", "四", "无关内容"],

@@ -204,12 +204,15 @@ SEGMENT_INDEX_FORMAT = (
 )
 
 
-def legacy_direct_limit(config):
-    """A performance guard for old reports that have no compact index."""
+def is_deepseek_flash(config):
     host = urlparse(config.get('endpoint', '')).hostname
     model = config.get('model', '').lower()
-    return 600000 if host == 'api.deepseek.com' and model in (
-        'deepseek-flash', 'deepseek-v4.1-flash') else 100000
+    return host == 'api.deepseek.com' and model in ('deepseek-flash', 'deepseek-v4.1-flash')
+
+
+def legacy_direct_limit(config):
+    """A performance guard for old reports that have no compact index."""
+    return 600000 if is_deepseek_flash(config) else 100000
 
 
 def run_analysis(pages, config, key, mode, complete, emit, *, theme=DEFAULT_THEME_ID,

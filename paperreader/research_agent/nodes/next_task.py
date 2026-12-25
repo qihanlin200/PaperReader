@@ -8,6 +8,6 @@ def next_task(graph_state, *, state):
     reached = False
     for layer in task_layers(tasks, batches=False):
         reached = reached or cursor in layer
-        if reached and any(tasks[i]["status"] != "已完成" for i in layer):
+        if reached and any(tasks[i]["status"] not in ("已完成", "已跳过") for i in layer):
             return {"cursor": layer[0], "route": "subtask"}
     return {"cursor": len(tasks), "route": "summarize"}

@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1220" height="742" viewBox="0 0 1220 742" role="img" aria-labelledby="flow-title flow-desc">
+<title id="flow-title">主 Agent 研究与交付过程</title>
+<desc id="flow-desc">按问题批量阅读，更新判断后继续探索或成文。独立审查发现关键证据缺口时可返回主 Agent，有原文时只局部修订。正式结果经过程序发布校验。</desc>
+<rect width="1220" height="742" rx="24" fill="#f3f6f7"/>
+<g font-family="PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" fill="#153344">
+<text x="39" y="58" text-anchor="start" font-size="30" font-weight="600" fill="#153344">谁决定下一步读什么</text>
+<text x="1181" y="56" text-anchor="end" font-size="15" font-weight="600" fill="#4d6c7a">PAPERREADER     /     RESEARCH AGENT     /     V5</text>
+<rect x="39" y="104" width="263" height="156" rx="15" fill="#ffffff" stroke="#cbd8df" stroke-width="1.6"/>
+<text x="59" y="135" text-anchor="start" font-size="16" font-weight="600" fill="#44627a">01    用户与程序</text>
+<text x="59" y="172" text-anchor="start" font-size="24" font-weight="600" fill="#102f40">锁定本轮要求</text>
+<text x="59" y="209" text-anchor="start" font-size="18" font-weight="400" fill="#395569">原问、目标、授权资料</text>
+<text x="59" y="236" text-anchor="start" font-size="18" font-weight="400" fill="#395569">必答项与覆盖义务</text>
+<rect x="332" y="104" width="263" height="156" rx="15" fill="#e1f3ef" stroke="#98cfc3" stroke-width="1.6"/>
+<text x="352" y="135" text-anchor="start" font-size="16" font-weight="600" fill="#076d63">02    主 Agent</text>
+<text x="352" y="172" text-anchor="start" font-size="24" font-weight="600" fill="#102f40">选择问题和动作</text>
+<text x="352" y="209" text-anchor="start" font-size="18" font-weight="400" fill="#395569">哪条信息会改变判断</text>
+<text x="352" y="236" text-anchor="start" font-size="18" font-weight="400" fill="#395569">先读哪里，找什么反例</text>
+<rect x="625" y="104" width="263" height="156" rx="15" fill="#ffffff" stroke="#cbd8df" stroke-width="1.6"/>
+<text x="645" y="135" text-anchor="start" font-size="16" font-weight="600" fill="#44627a">03    执行程序</text>
+<text x="645" y="172" text-anchor="start" font-size="24" font-weight="600" fill="#102f40">批量读取原文</text>
+<text x="645" y="209" text-anchor="start" font-size="18" font-weight="400" fill="#395569">全文、章节、表格、附录</text>
+<text x="645" y="236" text-anchor="start" font-size="18" font-weight="400" fill="#395569">返回所见、遗漏与位置</text>
+<rect x="918" y="104" width="263" height="156" rx="15" fill="#e1f3ef" stroke="#98cfc3" stroke-width="1.6"/>
+<text x="938" y="135" text-anchor="start" font-size="16" font-weight="600" fill="#076d63">04    主 Agent</text>
+<text x="938" y="172" text-anchor="start" font-size="24" font-weight="600" fill="#102f40">更新判断</text>
+<text x="938" y="209" text-anchor="start" font-size="18" font-weight="400" fill="#395569">新增依据或推翻旧解释</text>
+<text x="938" y="236" text-anchor="start" font-size="18" font-weight="400" fill="#395569">继续、转向还是收尾</text>
+<rect x="918" y="429" width="263" height="156" rx="15" fill="#e1f3ef" stroke="#98cfc3" stroke-width="1.6"/>
+<text x="938" y="460" text-anchor="start" font-size="16" font-weight="600" fill="#076d63">05    主 Agent</text>
+<text x="938" y="497" text-anchor="start" font-size="24" font-weight="600" fill="#102f40">综合成文</text>
+<text x="938" y="534" text-anchor="start" font-size="18" font-weight="400" fill="#395569">先回答，再给依据和边界</text>
+<text x="938" y="561" text-anchor="start" font-size="18" font-weight="400" fill="#395569">区分事实、建议与假设</text>
+<rect x="625" y="429" width="263" height="156" rx="15" fill="#fff2de" stroke="#e6c187" stroke-width="1.6"/>
+<text x="645" y="460" text-anchor="start" font-size="16" font-weight="600" fill="#945016">06    独立审查</text>
+<text x="645" y="497" text-anchor="start" font-size="24" font-weight="600" fill="#102f40">查漏答与误引</text>
+<text x="645" y="534" text-anchor="start" font-size="18" font-weight="400" fill="#395569">从原问核对是否可用</text>
+<text x="645" y="561" text-anchor="start" font-size="18" font-weight="400" fill="#395569">从结论反查原文与条件</text>
+<rect x="332" y="429" width="263" height="156" rx="15" fill="#ffffff" stroke="#cbd8df" stroke-width="1.6"/>
+<text x="352" y="460" text-anchor="start" font-size="16" font-weight="600" fill="#44627a">07    执行程序</text>
+<text x="352" y="497" text-anchor="start" font-size="24" font-weight="600" fill="#102f40">校验发布条件</text>
+<text x="352" y="534" text-anchor="start" font-size="18" font-weight="400" fill="#395569">核对版本、原文和批准</text>
+<text x="352" y="561" text-anchor="start" font-size="18" font-weight="400" fill="#395569">仅交付获准内容</text>
+<rect x="39" y="429" width="263" height="156" rx="15" fill="#e6edfa" stroke="#afc4e0" stroke-width="1.6"/>
+<text x="59" y="460" text-anchor="start" font-size="16" font-weight="600" fill="#345881">08    用户</text>
+<text x="59" y="497" text-anchor="start" font-size="24" font-weight="600" fill="#102f40">查看交付结果</text>
+<text x="59" y="534" text-anchor="start" font-size="18" font-weight="400" fill="#395569">正式报告或限定结果</text>
+<text x="59" y="561" text-anchor="start" font-size="18" font-weight="400" fill="#395569">无法发布时说明缺口</text>
+<path d="M302 182 L331 182" stroke="#637d8c" stroke-width="3" stroke-linejoin="round" fill="none"/><path d="M0 0L-12 -7V7Z" fill="#637d8c" transform="translate(331 182) rotate(0)"/>
+<path d="M332 507 L303 507" stroke="#637d8c" stroke-width="3" stroke-linejoin="round" fill="none"/><path d="M0 0L-12 -7V7Z" fill="#637d8c" transform="translate(303 507) rotate(180)"/>
+<path d="M595 182 L624 182" stroke="#637d8c" stroke-width="3" stroke-linejoin="round" fill="none"/><path d="M0 0L-12 -7V7Z" fill="#637d8c" transform="translate(624 182) rotate(0)"/>
+<path d="M625 507 L596 507" stroke="#637d8c" stroke-width="3" stroke-linejoin="round" fill="none"/><path d="M0 0L-12 -7V7Z" fill="#637d8c" transform="translate(596 507) rotate(180)"/>
+<path d="M888 182 L917 182" stroke="#637d8c" stroke-width="3" stroke-linejoin="round" fill="none"/><path d="M0 0L-12 -7V7Z" fill="#637d8c" transform="translate(917 182) rotate(0)"/>
+<path d="M918 507 L889 507" stroke="#637d8c" stroke-width="3" stroke-linejoin="round" fill="none"/><path d="M0 0L-12 -7V7Z" fill="#637d8c" transform="translate(889 507) rotate(180)"/>
+<path d="M982 260 L982 318 L502 318 L502 262" stroke="#087765" stroke-width="3" stroke-linejoin="round" fill="none"/><path d="M0 0L-12 -7V7Z" fill="#087765" transform="translate(502 262) rotate(-90)"/>
+<text x="742" y="304" text-anchor="middle" font-size="18" font-weight="600" fill="#087765">出现新问题或反例，调整下一批阅读</text>
+<path d="M722 429 L722 386 L390 386 L390 262" stroke="#a6571b" stroke-width="3" stroke-linejoin="round" fill="none"/><path d="M0 0L-12 -7V7Z" fill="#a6571b" transform="translate(390 262) rotate(-90)"/>
+<text x="556" y="371" text-anchor="middle" font-size="17" font-weight="600" fill="#a6571b">关键材料缺失且有额度，最多回流一次</text>
+<path d="M1099 260 L1099 428" stroke="#087765" stroke-width="3" stroke-linejoin="round" fill="none"/><path d="M0 0L-12 -7V7Z" fill="#087765" transform="translate(1099 428) rotate(90)"/>
+<text x="1114" y="349" text-anchor="start" font-size="18" font-weight="600" fill="#087765">收尾</text>
+<path d="M810 585 L810 639 L1046 639 L1046 587" stroke="#a6571b" stroke-width="3" stroke-linejoin="round" fill="none"/><path d="M0 0L-12 -7V7Z" fill="#a6571b" transform="translate(1046 587) rotate(-90)"/>
+<text x="928" y="624" text-anchor="middle" font-size="17" font-weight="600" fill="#a6571b">原文已齐，局部修订</text>
+<text x="40" y="629" text-anchor="start" font-size="18" font-weight="400" fill="#4c6674">补读、反例调查与审查回流共享额度。用户停止后不再发布。</text>
+<rect x="39" y="670" width="1142" height="52" rx="12" fill="#163747"/>
+<text x="610" y="703" text-anchor="middle" font-size="19" font-weight="500" fill="#ffffff">贯穿全程       来源权限     /     目标版本     /     调用与时间预算     /     原文位置     /     检查点与取消</text>
+</g></svg>

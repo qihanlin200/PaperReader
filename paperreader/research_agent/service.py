@@ -4,8 +4,11 @@ from hashlib import sha256
 from pathlib import Path
 from uuid import uuid4
 
+from paperreader.services.analysis import AnalysisStopped
 from .catalog import is_catalog_question
 from .conversation import recent_messages
+from .mindmap import mindmap_request
+from .memory import history_sources, project_leads, validate_history, versions
 from .storage import content_id, ensure_session, format_history, identify_evidence, session_memory
 from .policy import resolve, permitted_sources, PAPER_MCP, WEB_MCP
 from .workflow import execute
@@ -44,9 +47,12 @@ def prepare_run(space, sources, question, config, *, old=None, history=None,
                      {} if turn_policy is None else turn_policy, old.get("policy", {}) if old else {})
     sources = permitted_sources(sources, policy)
     paper_search = paper_search and bool((PAPER_MCP | {"crossref"}).intersection(policy["tools"]))
-    web_search = web_search and bool((WEB_MCP | {"web"}).intersection(policy["tools"]))
+    web_search = web_search and bool((WEB_MCP | {"web", "openapi"}).intersection(policy["tools"]))
     if old:
         force_research = old.get("force_research", False)
+    material = mindmap_request(question)
+    if material is not None:
+        force_research = paper_search = web_search = False
     # A retry needs content hashes now to decide whether checkpoints are valid.
     # New desktop turns wait for a source-consuming route on the worker.
     deferred = defer_versions and not old and bool(sources)
@@ -56,13 +62,24 @@ def prepare_run(space, sources, question, config, *, old=None, history=None,
         scope["deferred"] = True
     if force_research:
         scope["force_research"] = True
-    conversation, memory = [], ""
+    epochs = space.get("source_epochs", {})
+    if epochs:
+        scope["epochs"] = {s["id"]: epochs[s["id"]] for s in sources if s["id"] in epochs}
+    conversation, memory, bindings, leads = [], "", [], []
+    if material:
+        history = ""
     if history is None:
         runs = space.get("runs", [])
         end = next((i for i, item in enumerate(runs) if old and item["id"] == old["id"]), len(runs))
-        memory = session_memory(space)
-        conversation = recent_messages(space, runs[:end], {s["id"] for s in sources})
+        memory = session_memory(space) if material is None else ""
+        allowed = {s["id"] for s in sources}
+        conversation = recent_messages(space, runs[:end], allowed, bindings=bindings,
+                                       live=None if deferred else versions(scope),
+                                       for_map=material == "", report_only=material == "" and "报告" in question)
+        if material is None and sources and (force_research or not is_catalog_question(question)):
+            leads = project_leads(space, runs[:end], allowed, question)
         history = format_history(memory, conversation)
+    scope["history_sources"] = history_sources(bindings)
     scope["policy"] = content_id(policy)
     if capability_version:
         scope["capabilities"] = capability_version
@@ -74,7 +91,7 @@ def prepare_run(space, sources, question, config, *, old=None, history=None,
     workflow = workflow or {"phase": "规划", "tasks": []}
     for field in ("publication", "approval", "final_reviews", "draft", "mindmap", "review_feedback",
                   "withheld", "closing", "active_revisions", "path_transitions", "issue_ledger",
-                  "draft_blocks", "revision_history", "stalled_reviews", "contract"):
+                  "draft_blocks", "revision_history", "stalled_reviews", "contract", "review_read"):
         workflow.pop(field, None)
     if workflow["tasks"]:
         workflow["phase"] = "执行"
@@ -89,7 +106,7 @@ def prepare_run(space, sources, question, config, *, old=None, history=None,
         for task in workflow["tasks"]:
             if task["status"] == "已完成":
                 task["reused_from"] = old["id"]
-            else:
+            elif task["status"] != "已跳过":
                 task["status"] = "待执行"
     run_id = uuid4().hex
     task_id = old.get("task_id", old["id"]) if old else run_id
@@ -99,6 +116,7 @@ def prepare_run(space, sources, question, config, *, old=None, history=None,
         raise ValueError("该任务已有后续运行，请从最新记录续跑")
     return dict(
         conversation=conversation, memory=memory, force_research=force_research,
+        history_versions=bindings if deferred and any(bindings) else [], project_leads=leads,
         session_id=session_id, preferences=preferences, policy=policy, epoch=latest.get("epoch", 1)+1 if latest else 1,
         usage_before=deepcopy(((latest or {}).get("workflow") or {}).get("usage",
                               (latest or {}).get("usage_before", {}))),
@@ -118,6 +136,18 @@ def execute_run(run, sources, config, key, theme, limit, emit, *, include_model_
     node_id = "plan"
     anchors = {}
 
+    def freeze_versions():
+        scope = run.get("scope", {})
+        if not scope.get("deferred"):
+            return
+        limit.before_dispatch()
+        allowed = permitted_sources(sources, run["policy"])
+        scope["sources"] = snapshot(allowed, config, scope["paper_search"], scope["web_search"],
+                                    scope["search_engine"])["sources"]
+        scope.pop("deferred")
+        validate_history(run)
+        forward("source_versions", scope)
+
     def forward(kind, value):
         nonlocal sequence, node_id
         if kind == "trace_scope":
@@ -128,14 +158,8 @@ def execute_run(run, sources, config, key, theme, limit, emit, *, include_model_
             return
         if kind == "workflow":
             run["workflow"], run["evidence"] = deepcopy(value)
-            scope = run.get("scope", {})
-            if scope.get("deferred") and run["workflow"].get("mode") in ("lookup", "research"):
-                limit.before_dispatch()
-                allowed = permitted_sources(sources, run["policy"])
-                versions = snapshot(allowed, config, scope["paper_search"], scope["web_search"], scope["search_engine"])
-                scope["sources"] = versions["sources"]
-                scope.pop("deferred")
-                forward("source_versions", scope)
+            if run["workflow"].get("mode") in ("lookup", "research"):
+                freeze_versions()
             identify_evidence(run)
             value = (run["workflow"], run["evidence"])
         elif kind in ("checkpoint", "academic"):
@@ -159,5 +183,10 @@ def execute_run(run, sources, config, key, theme, limit, emit, *, include_model_
 
     if limit is not None:
         limit.current_scope = current_scope
-    result = execute(run, sources, config, key, theme, limit, forward)
+    try:
+        if run.get("history_versions") and (run.get("force_research") or not is_catalog_question(run["question"])):
+            freeze_versions()
+        result = execute(run, sources, config, key, theme, limit, forward)
+    except AnalysisStopped:
+        result = ("已停止" if limit.stop.is_set() else "达到时间上限"), ""
     forward("done", result)

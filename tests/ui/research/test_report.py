@@ -16,6 +16,39 @@ class ResearchReportTests(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
 
+    def test_report_visuals_use_explicit_steps_and_verified_locations(self):
+        from paperreader.research_agent.report_format import section_title, source_labels, visual_markdown
+        steps = "**执行任务 → 生成候选 → 通过验证 → 注入下一轮。**"
+        code = "```text\n" + steps + "\n```"
+        self.assertEqual(visual_markdown(code), code)
+        result = visual_markdown(steps)
+        self.assertIn("flowchart TD", result)
+        self.assertEqual(result.count("-->"), 3)
+        self.assertEqual(visual_markdown(result), result)
+        self.assertEqual(section_title(2, "三、如何验证"), "02  如何验证")
+        labels = source_labels([dict(kind="paper", title="Alpha: Details", text="依据", page=2),
+                                dict(kind="paper", title="Beta", level="题名", page=0)])
+        self.assertIn("Alpha p.3", labels[1])
+        self.assertNotIn("p.1", labels[2])
+
+    def test_html_embeds_diagram_and_only_published_evidence(self):
+        from paperreader.ui.research_html import visual_report
+        run = dict(question="<script>question</script>", status="部分完成",
+                   answer="结论【E1】\n\n## 时序\n\n```mermaid\nsequenceDiagram\n  A->>B: 更新\n```",
+                   evidence=[dict(kind="paper", title="Study", page=2, text="<script>unsafe</script>"),
+                             dict(kind="paper", title="excluded", text="hidden")],
+                   workflow=dict(requirements=[], publication=dict(cited=[1]), draft="private draft"))
+        report = visual_report(run)
+        for part in ('href="#e1"', 'id="e1"', 'class="figure"', 'paperreaderMermaid.render',
+                     'Study p.3', 'A-&gt;&gt;B', '&lt;script&gt;unsafe'):
+            self.assertIn(part, report)
+        for part in ("private draft", "excluded</summary>", "<script>unsafe", "<script>question"):
+            self.assertNotIn(part, report)
+        run.update(status="未发布")
+        run["workflow"].update(requirements=[dict(text="目标")])
+        with self.assertRaises(ValueError):
+            visual_report(run)
+
     def test_long_report_keeps_both_tables_and_links_across_batches(self):
         browser = ResearchConclusions(line_height=170)
         self.addCleanup(browser.close)

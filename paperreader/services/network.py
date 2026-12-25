@@ -6,7 +6,7 @@ from urllib.parse import urlparse
 from uuid import uuid4
 from paperreader.services.lazy import httpx
 from paperreader.logger import get_logger, preview
-from .analysis import AnalysisStopped, ModelContextLimitError
+from .analysis import AnalysisStopped, ModelContextLimitError, is_deepseek_flash
 
 
 log = get_logger(__name__)
@@ -141,6 +141,13 @@ def complete(config, key, messages, on_chunk=None, *, cancel=None, on_usage=None
         raise ValueError("请先设置模型名称。")
     headers = {"Authorization": "Bearer " + key} if key else {}
     payload = {"model": config["model"], "messages": messages}
+    if is_deepseek_flash(config):
+        thinking = config.get("thinking")
+        if isinstance(thinking, dict) and thinking.get("type") in ("enabled", "disabled"):
+            payload["thinking"] = {"type": thinking["type"]}
+        if (payload.get("thinking", {}).get("type") != "disabled"
+                and config.get("reasoning_effort") in ("low", "high", "max")):
+            payload["reasoning_effort"] = config["reasoning_effort"]
     url = endpoint + "/chat/completions"
     request_id = uuid4().hex[:8]
     started = monotonic()

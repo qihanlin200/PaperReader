@@ -24,13 +24,15 @@ PaperReader 是面向 macOS 和 Windows 的 AI 论文阅读工作台。在同一
 
 ## 研究 Agent 架构
 
-[![PaperReader v1.1.0 研究 Agent 架构，从任务分流、能力匹配和取证到独立审查与交付](docs/research_agent/research-agent-architecture.png)](docs/research_agent/research-agent-architecture.svg)
+[![PaperReader v1.2.0 研究 Agent 架构，从任务分流、能力匹配和取证到独立审查与交付](docs/research_agent/research-agent-architecture.png)](docs/research_agent/research-agent-architecture.svg)
 
 主 Agent 识别问题后，可以直接回答、定点查证，或为多步研究选择已启用的技能。独立任务可以并行取证，下游任务沿用上游发现和引用。应用在调用前检查授权范围与剩余预算。
 
-能力库提供 12 项内置工具和 6 个 [MCP 服务](docs/research_agent/MCP.md)。开启深度搜索时，Bright Data SERP API 查找网页。另行启用 Bright Data MCP 后，每次检索最多抓取 3 个结果的正文。直接提供公开网页链接可跳过搜索。未获取正文时，搜索摘要仍标为摘要。
+能力库提供 14 项内置工具和 6 个 [MCP 服务](docs/research_agent/MCP.md)。开启深度搜索时，Bright Data SERP API 查找网页。另行启用 Bright Data MCP 后，每次检索最多抓取 3 个结果的正文。直接提供公开网页链接可跳过搜索。未获取正文时，搜索摘要仍标为摘要。
 
-研究流程先逐项核验证据，必要时定向补查并重做受影响的任务。草稿随后在独立上下文中审查，可以退回修订。最终交付完整报告、仅交付已核实部分，或暂不发布并说明原因。
+证据有缺口时，Agent 会定向补查。只负责取证的任务补入材料后直接复评。新证据影响分析时，重做相关任务和依赖它的下游分析。独立审查可退回草稿修订、通过全文、仅交付已核实部分，或暂不发布并说明原因。
+
+能力库还支持[导入只读 OpenAPI 工具](docs/research_agent/OpenAPI.md)。每个公网 HTTPS GET 操作独立授权，导入后默认停用。
 
 参阅[取证示例](docs/research_agent/research-evidence-loop.svg)、[长期工作流设计](docs/research_agent/research-mode-architecture.svg)、[执行控制与状态图](docs/research_agent/research-harness-architecture.svg)和[架构与实施进度](docs/research_agent/架构设计说明书.md)。
 
@@ -58,7 +60,15 @@ PaperReader 是面向 macOS 和 Windows 的 AI 论文阅读工作台。在同一
 
 ### 研究空间
 
-围绕课题组织本地论文和其他来源，查看研究讨论、任务进度、引用矩阵、思维脑图、研究报告和执行记录。在引用矩阵中展开任务下的「证据与可信度」可核对验收条件和引用。在研究报告的图文正文末尾展开「待探索问题」可继续追问。
+围绕课题组织本地论文和其他来源，查看研究讨论、任务进度、引用矩阵、研究报告和执行记录。在引用矩阵中展开任务下的「证据与可信度」可核对验收条件和引用。在研究报告的图文正文末尾展开「待探索问题」可继续追问。
+
+报告按内容选择图表。Mermaid 展示流程和时序，Visual Explainer 的条形图组件展示同单位的双列指标表和多篇论文的引用分布。引用图按论文统计正文实际引用的不同证据片段，点击正文引用可核对出处。
+
+在「能力库 → 工具」搜索「报告」，可分别测试、启停这三个工具或设置每轮确认。也可以从「技能 → 回答排版」的关联工具直接进入详情。
+
+导出的 HTML 可离线阅读。对于有 3 至 100 个章节且带引用或正文达到 1200 字符的报告，应用会尝试用 [Quarto](https://quarto.org/docs/download/) 生成目录和章节编号。Quarto 需单独安装，可将环境变量 `PAPERREADER_QUARTO` 指向可执行文件。未安装或运行失败时自动使用内置目录。
+
+需要思维脑图时，在对话中输入 `生成思维脑图` 整理最近的回答，或输入 `根据上一份研究报告生成思维导图`。也可以输入 `/mindmap 待整理的文本`。脑图只在该轮对话中显示。
 
 ### 学习记录与工作台
 

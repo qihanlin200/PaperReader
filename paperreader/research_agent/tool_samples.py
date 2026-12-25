@@ -55,6 +55,24 @@ def pdf_example(key):
 
 
 def run_example(key):
+    if key == "local.visual_explainer":
+        from .report_tools import comparisons
+        sample = "| 方法 | 准确率 |\n|---|---|\n| 基线 | 72% |\n| 完整模型 | 84% |"
+        chart = next(comparisons(sample), None)
+        require(chart and chart["rows"] == [("基线", "72"), ("完整模型", "84")])
+        return dict(sample=sample, chart=chart, output="准确率对比 · 基线 72%，完整模型 84%")
+    if key == "local.quarto":
+        from .report_tools import executable, quarto_structure
+        from subprocess import SubprocessError
+        cli = executable("quarto")
+        if not cli:
+            return dict(error="未找到 Quarto。请安装 Quarto 或设置 PAPERREADER_QUARTO。导出时将使用内置目录。")
+        try:
+            toc, headings = quarto_structure(cli, 3)
+        except (OSError, ValueError, SubprocessError):
+            return dict(error="Quarto 未能生成目录。请检查本地安装，导出时将使用内置目录。")
+        require(len(headings) == 3 and all(f'href="#sec{i}"' in toc for i in range(1, 4)))
+        return dict(sample="含三个章节的示例报告", output="已生成 3 个章节编号和 3 个可跳转的目录链接。")
     if key in ("local.pdf", "local.table"):
         return pdf_example(key)
     if key == "library":

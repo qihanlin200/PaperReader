@@ -138,7 +138,7 @@ class DependencyPicker(QFrame):
         box.addWidget(divider)
         note = QHBoxLayout()
         note.addWidget(_icon("shield"), 0, Qt.AlignmentFlag.AlignTop)
-        message = QLabel("关联后仍需单独授权。测试调用使用内置样例。")
+        message = QLabel("关联后仍需单独授权")
         message.setObjectName("SkillLibraryMuted")
         message.setWordWrap(True)
         note.addWidget(message, 1)

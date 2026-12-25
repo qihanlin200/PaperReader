@@ -577,6 +577,10 @@ class ContinuousPDF(QScrollArea):
     def jump(self, page):
         if not self.pages: return
         page = max(0, min(len(self.pages)-1, page))
+        # Initial fit and explicit navigation need a first image immediately.
+        # Only defer a zoom redraw when there is a preview to keep on screen.
+        if self.pages[page].bitmap is None and not self.gesture_active:
+            self.settle_timer.stop()
         self.verticalScrollBar().setValue(self.offsets[page])
         self.scrolled()
 

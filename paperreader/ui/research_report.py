@@ -5,7 +5,7 @@ from PySide6.QtCore import QTimer, Qt, QUrl
 from PySide6.QtGui import QTextLength, QTextTable
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 from paperreader.ui.markdown import MarkdownBrowser
-from paperreader.ui.research_cards import ResearchConclusions
+from paperreader.ui.research_cards import ResearchConclusions, report_spacing
 from paperreader.ui.research_overview import OverviewButton, WrappedOverviewLabel, label
 from paperreader.ui.work_rail import menu_symbol_icon
 
@@ -76,7 +76,15 @@ class ReportPage(QWidget):
 
     def add_markdown(self, markdown, scroll_area):
         # Keep incremental table and formula rendering for records without a layout.
-        browser = ResearchConclusions(line_height=170)
+        if "```mermaid" in markdown:
+            # Mermaid completes asynchronously and needs the full document on redraw.
+            browser = ResearchReportBrowser()
+            browser.viewport().installEventFilter(scroll_area)
+            browser.anchorClicked.connect(self.open_detail)
+            self.semantic_layout.addWidget(browser)
+            browser.set_markdown(markdown)
+            return
+        browser = ResearchConclusions(line_height=155)
         browser.viewport().installEventFilter(scroll_area)
         browser.setObjectName("ResearchConversation")
         browser.setStyleSheet("QTextBrowser { padding: 0; }")
@@ -102,6 +110,10 @@ class ResearchReportBrowser(MarkdownBrowser):
         self._size_timer.timeout.connect(self._fit_content)
         self.document().documentLayout().documentSizeChanged.connect(self._schedule_size)
         self.mathUpdated.connect(self._schedule_size)
+        self.document().setDocumentMargin(0)
+
+    def html_fragment(self, text):
+        return report_spacing(super().html_fragment(text))
 
     def _schedule_size(self, *_):
         self._size_timer.start(0)

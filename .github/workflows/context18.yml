@@ -1,0 +1,26 @@
+name: Context18 offline regression
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python -m pip install "PyYAML>=6,<7" "platformdirs>=4,<5"
+      - run: python -B -m scripts.research_eval.context18 check
+      - run: python -B -m unittest -v tests.test_context18 tests.test_context18_intent
+      - uses: actions/upload-artifact@v4
+        with:
+          name: context18-offline
+          path: build/research-eval/context18/check.json
+          if-no-files-found: error

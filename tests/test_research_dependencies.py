@@ -20,6 +20,25 @@ def make_tasks(parents):
 
 
 class ResearchDependencyTests(TestCase):
+    def test_collection_supplement_flows_to_next_assessment_without_revisiting_branch(self):
+        tasks = make_tasks([[], [], [], [1, 2]])
+        for task in tasks:
+            task.update(status="已完成", collect_only=True)
+        state = dict(tasks=tasks, path_step="check-3", requirements=[{}],
+                     reviews=[dict(id="check-1", batch=[1, 2, 3], next_tasks=[4]),
+                              dict(id="check-2", batch=[4], target=4, followup=True, added=6),
+                              dict(id="check-3")],
+                     path_transitions=[dict(target="extra-2", sources=["check-2"]),
+                                       dict(target="check-3", sources=["extra-2"])])
+        path = execution_path(dict(status="运行中", workflow=state))
+        rows, returns = dependency_view(path)
+        self.assertFalse(returns)
+        nodes = {n["id"]: n for row in rows for n in row}
+        self.assertIn("补查 D", nodes["extra-2"]["title"])
+        self.assertEqual(nodes["check-3"]["entered_from"], ["extra-2"])
+        self.assertEqual(nodes["draft"]["depends_on"], ["check-3"])
+        self.assertEqual(nodes["check-3"]["status"], "执行中")
+
     def plan(self, tasks):
         state = {}
         plan_node({}, state=state, run=dict(question="ACE", history=""), publish=lambda _: None,
@@ -115,6 +134,20 @@ class ResearchDependencyTests(TestCase):
         self.assertEqual(returns[0]["target_id"], "task-1")
         self.assertTrue(any(n["id"] == "revise-1-2" for row in path for n in row))
         self.assertFalse(any(n["id"].startswith("revise-") for row in columns for n in row))
+
+    def test_batch_preview_preserves_parallel_layers_and_raw_task_dependencies(self):
+        tasks = make_tasks([[], [], [1], [2], [3, 4]])
+        state = dict(tasks=tasks, path_step="tasks", batch=[1, 2])
+        layers = execution_path(dict(status="运行中", workflow=state))
+        original = deepcopy(layers)
+        columns, _ = dependency_view(layers)
+        self.assertEqual(layers, original)
+        self.assertEqual([[n["label"] for n in row] for row in columns],
+                         [["P"], ["A", "B"], ["评"], ["C", "D"], ["E"], ["终"]])
+        self.assertEqual([n["depends_on"] for n in columns[3]], [["check-1"], ["check-1"]])
+        self.assertEqual(columns[4][0]["depends_on"], ["task-3", "task-4"])
+        self.assertEqual(columns[5][0]["depends_on"], ["task-5"])
+        self.assertEqual(layers[2][0]["depends_on"], ["task-1"])
 
     def test_four_siblings_share_one_visual_column(self):
         tasks = make_tasks([[], [], [], [], [1, 2, 3, 4]])

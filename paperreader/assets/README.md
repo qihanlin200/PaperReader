@@ -15,3 +15,19 @@
 
 `dropdown-arrow.svg` 为界面模型选择器使用的原生矢量箭头，与应用图标无关。
 `paper-move.svg` 为论文列表右键“移动到分组”的文件夹箭头图标，与编辑、导出等菜单图标保持相同尺寸和线条颜色。
+
+## 自定义能力图标
+
+`lucide/` 收录 [lucide-static 0.468.0](https://www.npmjs.com/package/lucide-static/v/0.468.0) 的 50 个 SVG 和[上游许可证](lucide/LICENSE)。这些资源随应用打包，不在能力库中单独展示。内置能力沿用原有图标。
+
+新建、编辑或导入自定义能力时，界面先按名称、再按描述匹配中英文关键词，只显示匹配到的图标。没有匹配时按技能、工具或 MCP 服务使用默认图标。[匹配规则](../ui/capability_icons.py)在本地执行，不联网、不调用模型，也不读取技能包中的图片。
+
+## 研究报告图表
+
+`report-tools/visual-explainer/` 的 `html.mjs` 和 `tags.mjs` 来自 [Visual Explainer 的 kit](https://github.com/nicobailon/visual-explainer/tree/916b21212eac7ed002d00ef5dd12695099775521/plugins/visual-explainer/kit)，随附 [MIT 许可证](report-tools/visual-explainer/LICENSE)。本地入口 `bars.mjs` 仅开放 `ve-bars`，由 Qt 的 JavaScript 引擎离线生成 SVG，无需安装 Node.js。
+
+更新组件时，在该目录用 esbuild 0.25.12 重新生成随应用分发的文件。
+
+```sh
+esbuild bars.mjs --bundle --format=iife --global-name=VisualExplainer --target=es2015 --outfile=bars.js
+```

@@ -27,7 +27,7 @@ class SkillLibraryTests(unittest.TestCase):
         with TemporaryDirectory() as directory:
             root = Path(directory)
             entries = list_skills(user_root=root)
-            self.assertEqual(len(entries), 8)
+            self.assertEqual(len(entries), 9)
             self.assertEqual({item["category"] for item in entries},
                              {"domain", "task", "workflow", "postprocess"})
             self.assertFalse(read_skill("answer_layout", "postprocess")["editable"])

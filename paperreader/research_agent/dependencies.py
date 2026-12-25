@@ -44,6 +44,30 @@ def affected_tasks(tasks, target):
     return sorted(affected)
 
 
+def local_synthesis(tasks):
+    """Find a trailing join over the same explicitly scoped local readings.
+
+    Keep the analysis questions in dependency order. A separate read, source,
+    worker prerequisite, or independent check must retain its own node.
+    """
+    split = next((i for i, t in enumerate(tasks) if t["role"] == "交叉分析"), len(tasks))
+    if not split or any(t["role"] not in ("资料研究", "实验核查") for t in tasks[:split]):
+        return []
+    steps = []
+    for i, task in enumerate(tasks[split:], split+1):
+        parents = task["depends_on"]
+        if (task["role"] != "交叉分析" or not parents or task["reads"] or task["external_query"]
+                or task["query"] != task["question"][:350]
+                or not task["documents"] or not all(tasks[n-1]["documents"] for n in parents)):
+            return []
+        inherited = {doc for n in parents for doc in tasks[n-1]["documents"]}
+        if set(task["documents"]) != inherited:
+            return []
+        steps.append(dict(step=f"S{i-split}", inputs=[f"T{n}" if n <= split else f"S{n-split}" for n in parents],
+                          question=task["question"], goals=list(task["goals"])))
+    return steps
+
+
 def refine_plan(tasks, entries):
     """Only relax explicitly nonessential edges on fresh, validated plans."""
     unique, numbers, seen, changes = [], {}, {}, []
@@ -65,6 +89,7 @@ def refine_plan(tasks, entries):
             task["input_needs"] = {str(numbers[p]): by_parent[p]["output"][:160] for p in parents}
         task["depends_on"] = list(dict.fromkeys(numbers[p] for p in parents))
         signature = (task["role"], task["question"], task["query"], task["external_query"],
+                     tuple(tuple(sorted(r.items())) for r in task.get("reads", [])),
                      task["web"], tuple(sorted(task["documents"])), tuple(task["depends_on"]),
                      tuple(sorted(task.get("input_needs", {}).items())))
         if signature in seen and entry.get("independent_check") is not True:

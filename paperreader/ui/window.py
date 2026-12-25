@@ -152,8 +152,6 @@ class Window(
         if any(state.get("busy") for state in self.__dict__.get("_paper_tasks", {}).values()):
             self.error("后台任务仍在运行，请等待结束后退出。"); event.ignore(); return
         if self.research_workspace:
-            for limit in self.research_workspace.full_map_pending.values():
-                limit.stop.set()
             self.research_workspace.clear_pdf()
             if self.research_workspace.pdf_downloader is not None:
                 self.research_workspace.pdf_downloader.shutdown()

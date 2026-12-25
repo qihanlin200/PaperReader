@@ -43,15 +43,20 @@ def skill_name(identifier):
     return skills.check_name(identifier)
 
 
-def staged_text(manifest, instructions):
+def stage_body(instructions):
+    return "\n\n".join(f"## {title}\n\n{instructions[key]}" for key, title in skills.STAGES.items())
+
+
+def staged_text(manifest, instructions, *, display_name=None):
     """The five-stage editor is an authoring convenience for ordinary Markdown."""
     name = skill_name(manifest["id"])
     metadata = {"paperreader-editor": "stages", "paperreader-id": manifest["id"],
                 "paperreader-when": manifest["when"]}
+    if display_name:
+        metadata["display-name"] = display_name
     for key, value in manifest.get("workflow", {}).items():
         metadata["paperreader-" + key] = str(value)
-    body = "\n\n".join(f"## {title}\n\n{instructions[key]}" for key, title in skills.STAGES.items())
-    return skills.render(name, manifest["description"], body, metadata)
+    return skills.render(name, manifest["description"], stage_body(instructions), metadata)
 
 
 def manifest_for(doc):
@@ -79,8 +84,12 @@ def manifest_for(doc):
 def stages(doc):
     if doc.metadata.get("paperreader-editor") != "stages":
         return None
+    return parse_stage_body(doc.body)
+
+
+def parse_stage_body(body):
     titles = list(skills.STAGES.values())
-    parts = re.split(r"(?m)^## (" + "|".join(titles) + r")[ \t]*\r?$", doc.body)
+    parts = re.split(r"(?m)^## (" + "|".join(titles) + r")[ \t]*\r?$", body)
     if parts[1::2] != titles or parts[0].strip() or not all(s.strip() for s in parts[2::2]):
         return None  # Preserve hand-edited Markdown without imposing section headings.
     return dict(zip(skills.STAGES, (s.strip() for s in parts[2::2])))

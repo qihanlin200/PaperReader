@@ -47,6 +47,10 @@ def execution_path(run):
     graph = dependencies(tasks)
     reviews = state.get("reviews", [])
     delegated = {r["spawned"] - 1 for r in reviews if r.get("spawned")}
+    delegated.update(n-1 for r in reviews for n in r.get("next_tasks", []))
+    # A batch check joins dispatched inputs, not every planned descendant.
+    dispatched = set(state.get("batch") or [])
+    dispatched.update(n for review in reviews for n in review.get("batch", []))
     deferred = {}
     original_refs = {}
     for review in reviews:
@@ -77,6 +81,8 @@ def execution_path(run):
                                  depends_on=[f"task-{p+1}" for p in parents] or ["plan"],
                                  grouped=len(layer)>1, detail=detail,
                                  reused_from=task.get("reused_from")))
+            if dispatched and status == pending and i+1 not in dispatched and i not in delegated:
+                branches[-1]["awaiting_batch"] = True
             if i in original_refs:
                 branches[-1]["refs"] = original_refs[i]
         deferred.update({b["task"]: b for b in branches if b["task"] in delegated})
@@ -92,7 +98,7 @@ def execution_path(run):
 
     if not reviews and tasks:
         main("check-1", "汇合评估", "评", pending)
-        rows[-1][0]["depends_on"] = review_inputs()
+        rows[-1][0]["depends_on"] = [f"task-{n}" for n in sorted(dispatched)] or review_inputs()
     for i, review in enumerate(reviews, 1):
         identifier = review["id"]
         status = current if step == identifier else "需补查" if review.get("followup") else "已完成"
@@ -100,8 +106,10 @@ def execution_path(run):
         check = rows[-1][0]
         if i == 1:
             check["depends_on"] = review_inputs()
-        check["agent"] = "证据审查"
-        check["detail"] = review.get("gap") or review.get("assessment", "")[:180]
+        if review.get("batch"):
+            check["depends_on"] = [f"task-{n}" for n in review["batch"]]
+        check["agent"] = "主 Agent"
+        check["detail"] = review.get("reason") or review.get("gap") or review.get("assessment", "")[:180]
         if review.get("spawned"):
             node = deferred[review["spawned"] - 1]
             node.update(depends_on=[identifier], grouped=False)
@@ -114,6 +122,10 @@ def execution_path(run):
             main(key, ("定向补查 · " + tag) if tag else "定向补查", f"补{i}", status)
             if tag:
                 rows[-1][0].update(target_id=f"task-{review['target']}", added=review.get("added", 0), review=i)
+                if tasks[review["target"]-1].get("collect_only"):
+                    rows[-1][0]["collect_only"] = True
+                if review.get("reopened_refs"):
+                    rows[-1][0]["reopened"] = len(review["reopened_refs"])
             revisions = review.get("revisions", [])
             detail = "新增 " + "、".join(f"E{n}" for n in review.get("new_refs", [])) if review.get("new_refs") else ""
             if revisions:
@@ -145,6 +157,11 @@ def execution_path(run):
             for pos, node in attempts.items():
                 node["review"] = i
                 node["depends_on"] = [attempts[p]["id"] for p in graph[pos] if p in attempts] or [f"extra-{i}"]
+        if review.get("next_tasks"):
+            scheduled = [deferred[n-1] for n in review["next_tasks"]]
+            for node in scheduled:
+                node.update(depends_on=[rows[-1][0]["id"]], grouped=len(scheduled)>1)
+            add(scheduled)
     if tasks and state.get("requirements"):
         reviewed = state.get("final_reviews", [])
         published = state.get("publication")
@@ -182,16 +199,27 @@ def execution_path(run):
 def dependency_view(layers):
     """Fold attempts onto stable cards without altering the event log or scheduler DAG."""
     columns, returns, cards, aliases = [], [], {}, {}
+    # A collector receives new material without a second model call. Keep
+    # that step and the following assessment separate on the forward path.
+    direct = {source for row in layers for item in row if item["id"].startswith(("check-", "draft", "result"))
+              for visit in item.get("visits", []) for source in visit if source.startswith("extra-")}
     for layer in layers:
         column = []
         for item in layer:
             key = item["id"]
             node = dict(item, depends_on=list(dict.fromkeys(aliases.get(p, p) for p in item["depends_on"])))
-            if key.startswith("extra-") and item.get("target_id") in cards and node["status"] == "无新增":
-                # The next step consumes the supplement directly. No branch was revisited.
-                node.pop("target_id")
-                node["caption"] = "无新增"
-                cards[node["depends_on"][0]].update(status="已完成", caption="留有缺口")
+            if key.startswith("extra-") and item.get("target_id") in cards and (
+                    key in direct or node.get("collect_only") or
+                    (node["status"] == "无新增" and not node.get("reopened"))):
+                tag = cards[node.pop("target_id")]["label"]
+                check = cards[node["depends_on"][0]]
+                check.update(status="已完成", title=f"评估 · {tag} 证据不足")
+                if node["added"]:
+                    node["title"] = f"补查 {tag} · 新增 {node['added']} 段证据"
+                elif node.get("reopened"):
+                    node.update(status="已完成", title=f"补查 {tag} · 重读 {node['reopened']} 段证据")
+                elif node["status"] == "无新增":
+                    node["caption"] = "无新增"
             elif key.startswith("extra-") and item.get("target_id") in cards:
                 check = cards[node["depends_on"][0]]
                 aliases[key] = check["id"]
@@ -210,6 +238,8 @@ def dependency_view(layers):
                 continue
             if key.startswith("check-") and len(node["depends_on"]) == 1:
                 parent = node["depends_on"][0]
+                if parent.startswith("extra-"):
+                    node["title"] = "补查后复评"
                 if parent.startswith("check-"):
                     check = cards[parent]
                     check.update(trace_id=key, status=node["status"], detail=node.get("detail", ""))
@@ -245,7 +275,37 @@ def dependency_view(layers):
                             detail="\n".join(f"第 {i} 次 · {reason}" for i, reason in enumerate(feedback["reasons"], 1))))
 
     _project_transitions(layers, cards, returns)
+    _place_pending_batches(columns)
     return columns, returns
+
+
+def _place_pending_batches(columns):
+    """Keep the undispatched plan below the latest decision, without editing the trace."""
+    future = {n["id"] for row in columns for n in row if n.get("awaiting_batch") and not n.get("traversed")}
+    if not future:
+        return
+    # The coordinator moves a task after the deciding review only at dispatch.
+    # Until then keep its preview (and descendants) before the writing phase.
+    end = next((i for i, row in enumerate(columns) if row[0]["id"] in ("draft", "result")), len(columns))
+    scheduled, planned = [], []
+    for row in columns[:end]:
+        current = [n for n in row if n["id"] not in future]
+        waiting = [n for n in row if n["id"] in future]
+        if current:
+            scheduled.append(current)
+        if waiting:
+            planned.append(waiting)
+    frontier = [n["id"] for n in scheduled[-1]]
+    for row in planned:
+        for node in row:
+            # The review stands in for the completed batch. Original task inputs
+            # remain in the tooltip and the scheduler's dependency graph.
+            node["depends_on"] = [p for p in node["depends_on"] if p in future] or frontier
+    tail = columns[end:]
+    if tail and not tail[0][0].get("traversed"):
+        parents = {p for row in planned for node in row for p in node["depends_on"]}
+        tail[0][0]["depends_on"] = [n["id"] for row in planned for n in row if n["id"] not in parents]
+    columns[:] = scheduled + planned + tail
 
 
 def _project_transitions(layers, cards, returns):

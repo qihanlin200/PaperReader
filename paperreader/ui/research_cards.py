@@ -2,8 +2,8 @@
 from html import escape
 import re
 
-from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, QUrl, QVariantAnimation
-from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPainterPath, QPen, QTextCursor
+from PySide6.QtCore import Qt, QTimer, QUrl, QVariantAnimation
+from PySide6.QtGui import QColor, QPainter, QPen, QTextCursor
 
 
 from paperreader.ui.markdown import MarkdownBrowser
@@ -45,59 +45,6 @@ def position(source):
 
 def plain(text):
     return escape(text).replace("\n", "<br>")
-
-
-def draw_mindmap(mindmap, width, scale=2):
-    branches = mindmap["branches"]
-    columns = (branches[::2], branches[1::2])
-    height = max(104, max(map(len, columns)) * 110)
-    image = QImage(round(width * scale), round(height * scale), QImage.Format.Format_ARGB32_Premultiplied)
-    image.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(image)
-    painter.scale(scale, scale)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    accent = QColor(theme_color("#66ddda"))
-    fill = QColor(theme_color("#223146"))
-    foreground = QColor(theme_color("#e4ebf5"))
-    muted = QColor(theme_color("#a6b8ce"))
-    flags = Qt.AlignmentFlag.AlignCenter.value | Qt.TextFlag.TextWordWrap.value
-    root_width = width * .30
-    root = QRectF((width - root_width) / 2, (height - 78) / 2, root_width, 78)
-    branch_width = (width - root_width) / 2 - 20
-    nodes = []
-    for side, group in enumerate(columns):
-        for row, branch in enumerate(group):
-            y = (row + .5) * height / len(group)
-            x = 3 if side == 0 else width - branch_width - 3
-            box = QRectF(x, y - 49, branch_width, 98)
-            start = QPointF(root.left() if side == 0 else root.right(), root.center().y())
-            end = QPointF(box.right() if side == 0 else box.left(), y)
-            middle = (start.x() + end.x()) / 2
-            path = QPainterPath(start)
-            path.cubicTo(QPointF(middle, start.y()), QPointF(middle, end.y()), end)
-            painter.setPen(QPen(accent, 1.4))
-            painter.drawPath(path)
-            nodes.append((box, branch))
-    painter.setPen(QPen(accent, 2))
-    painter.setBrush(fill)
-    painter.drawRoundedRect(root, 13, 13)
-    painter.setPen(foreground)
-    from paperreader.ui.typography import current_family, scale_factor
-    family = current_family() or ""
-    painter.setFont(QFont(family, round(10 * scale_factor()), QFont.Weight.Bold))
-    painter.drawText(root.adjusted(5, 3, -5, -3), flags, mindmap["title"])
-    for box, branch in nodes:
-        painter.setPen(QPen(muted, 1))
-        painter.setBrush(fill)
-        painter.drawRoundedRect(box, 10, 10)
-        painter.setPen(foreground)
-        painter.setFont(QFont(family, round(9 * scale_factor()), QFont.Weight.Bold))
-        painter.drawText(QRectF(box.x() + 4, box.y() + 3, box.width() - 8, 29), flags, branch["label"])
-        painter.setPen(muted)
-        painter.setFont(QFont(family, round(9 * scale_factor())))
-        painter.drawText(box.adjusted(5, 32, -5, -5), flags, "\n".join(branch["points"]))
-    painter.end()
-    return image
 
 
 BATCH_CHARS = 8000
@@ -354,17 +301,9 @@ class ResearchCards(MarkdownBrowser):
 
     def render_batch(self, batch_index):
         result = []
-        for index, (label, body, markdown, meta, actions, accent) in enumerate(self.batches[batch_index]):
-            if isinstance(body, dict):
-                source = f"research-mindmap:{batch_index}-{index}"
-                width = max(200, min(720, self.viewport().width() - 54))
-                image = draw_mindmap(body, width)
-                self.math_resources[source] = image
-                rendered = (f'<p align="center"><img src="{source}" width="{width}" '
-                            f'height="{image.height() // 2}" alt="研究思维脑图"></p>')
-            else:
-                rendered = super().html_fragment(body) if markdown else body
-            symbol = ("flow" if label == "研究思维脑图" else "document" if label.startswith(("子任务", "结论草稿"))
+        for label, body, markdown, meta, actions, accent in self.batches[batch_index]:
+            rendered = super().html_fragment(body) if markdown else body
+            symbol = ("document" if label.startswith(("子任务", "结论草稿"))
                       else "matrix" if label.startswith("E") else "research" if label in ("研究 Agent", "综合总结", "最终结论")
                       else "discussion" if label == "你" else "")
             icon = ""
@@ -411,6 +350,18 @@ def conclusion_markdown(text):
     return "".join(output)
 
 
+def report_spacing(fragment, line_height=155):
+    """Apply the same paragraph metrics to Qt rich labels and document browsers."""
+    def style(match):
+        tag, css = match.groups()
+        css = re.sub(r"margin-(?:top|bottom):\s*6px;", "", css)
+        gap = 3 if tag == "li" else 8
+        return f'<{tag} style="margin-top:{gap}px;margin-bottom:{gap}px;{css}line-height:{line_height}%;">'
+    # The document stylesheet also scales image height with paragraph leading.
+    fragment = fragment.replace('<p align="center" style="', '<p align="center" style="line-height:100%;')
+    return re.sub(r'<(p|li) style="([^"]*)">', style, fragment)
+
+
 class ResearchConclusions(ResearchCards):
     # Dense Markdown tables and lists cost more to lay out than evidence cards.
     batch_chars = 2400
@@ -430,9 +381,7 @@ class ResearchConclusions(ResearchCards):
                 # expose a horizontal scrollbar across the whole report.
                 fragment = fragment.replace('<table ', '<table width="99%" ')
                 if self.line_height:
-                    fragment = re.sub(r'<(p|li)(?=[\s>])(\s+style=")?',
-                                      lambda match: f'<{match[1]} style="line-height:{self.line_height}%;' +
-                                      ('' if match[2] else '"'), fragment)
+                    fragment = report_spacing(fragment, self.line_height)
                 result.append(fragment)
             else:
                 result.append(card(label, body, meta=meta, actions=actions, accent=accent))

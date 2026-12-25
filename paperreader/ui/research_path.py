@@ -33,7 +33,7 @@ class PathNode(QAbstractButton):
         super().__init__(parent)
         self.selected = False
         self.node = {}
-        self.titles = []
+        self.title_layout = None
         self.pulse = None
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -60,38 +60,47 @@ class PathNode(QAbstractButton):
     def leaveEvent(self, event):
         self.update()
 
-    def layout_title(self, width):
+    def layout_title(self, width, *, parallel=False):
         self.small = self.font()
-        self.small.setPixelSize(max(11, self.fontMetrics().height() - 5))
+        self.small.setPixelSize(max(12, self.fontMetrics().height() - 5))
         size = QFontMetrics(self.small)
-        self.left = 7 if width <= 180 else 10
+        self.left = 8 if parallel and width < 180 else 13
         self.badge_width = max(22, size.horizontalAdvance(self.node["label"]) + 10)
-        available = max(0, width - self.left - self.badge_width - 16)
+        self.compact = "task" not in self.node and not self.node.get("caption")
         self.title_font = self.font()
         self.title_font.setBold(True)
-        metrics = QFontMetrics(self.title_font)
         title = " ".join(self.node["title"].split())
-        self.titles = []
+        self.title_layout = QTextLayout(title, self.title_font)
+        option = QTextOption()
+        option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+        self.title_layout.setTextOption(option)
+        self.title_layout.setCacheEnabled(True)
+        if self.compact:
+            return max(44, self.fontMetrics().height()+22)
+        # Keep the task text independent of the status and owner in the top row.
+        metrics = QFontMetrics(self.title_font)
+        available = max(1, width - 2*self.left)
         length = metrics.horizontalAdvance(title)
-        if length > available:
-            layout = QTextLayout(title, self.title_font)
-            option = QTextOption()
-            option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
-            layout.setTextOption(option)
-            layout.beginLayout()
-            first = layout.createLine()
-            # Balance short overflows instead of leaving one character on line two.
-            first.setLineWidth(min(available, length * .58))
-            if metrics.horizontalAdvance(title[first.textLength():].strip()) > available:
-                first.setLineWidth(available)
-            layout.endLayout()
-            split = first.textLength()
-            self.titles.append(title[:split].rstrip())
-            title = title[split:].lstrip()
-        self.titles.append(title)
+        self.title_layout.beginLayout()
+        y = 0
+        while True:
+            line = self.title_layout.createLine()
+            if not line.isValid():
+                break
+            if not y and available < length < available*1.8:
+                # Balance two-line titles without stranding a single word below.
+                line.setLineWidth(length * .57)
+                if metrics.horizontalAdvance(title[line.textLength():].strip()) > available:
+                    line.setLineWidth(available)
+            else:
+                line.setLineWidth(available)
+            line.setPosition(QPointF(0, y))
+            y += line.height() + 3
+        self.title_layout.endLayout()
+        return max(100 if parallel else 76, 51 + int(y))
 
     def paintEvent(self, event):
-        if not self.titles:
+        if self.title_layout is None:
             return
         node = self.node
         status = node["status"]
@@ -115,12 +124,13 @@ class PathNode(QAbstractButton):
             painter.drawRoundedRect(QRectF(1, 1, w-2, h-2), h/2, h/2)
             painter.setPen(accent)
             painter.setFont(self.small)
-            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, node["caption"])
+            painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter,
+                             painter.fontMetrics().elidedText(node["caption"], Qt.TextElideMode.ElideRight, w-12))
             return
         painter.drawRoundedRect(QRectF(1, 1, w-2, h-2), 8, 8)
         painter.setFont(self.small)
         size = painter.fontMetrics()
-        center = (h - 22) / 2
+        center = h/2 if self.compact else 22
         badge = QRectF(self.left, center-11, self.badge_width, 22)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(accent if running or self.selected else color("#364458"))
@@ -133,33 +143,35 @@ class PathNode(QAbstractButton):
         status_width = size.horizontalAdvance(text) + 2
         right = w - status_width - 10
         painter.setPen(muted if waiting else accent)
-        painter.drawText(QRectF(right, h-29, status_width, 28),
+        painter.drawText(QRectF(right, center-14, status_width, 28),
                          Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, text)
-        if right > 70 and ("task" in node or node.get("caption")):
+        if not self.compact:
             caption = node.get("caption") or (f"第 {node['attempt']} 次" if "attempt" in node else node["agent"])
-            owner = size.elidedText(caption, Qt.TextElideMode.ElideRight, max(0, right-15))
+            caption = caption.removesuffix(" " + node["label"])
+            owner = size.elidedText(caption, Qt.TextElideMode.ElideRight, max(0, right-left-6))
             painter.setPen(muted)
-            painter.drawText(QRectF(10, h-29, right-15, 28), Qt.AlignmentFlag.AlignVCenter, owner)
+            painter.drawText(QRectF(left, center-14, right-left-6, 28), Qt.AlignmentFlag.AlignVCenter, owner)
         if self.selected or self.hasFocus():
             painter.setBrush(accent)
             painter.setPen(Qt.PenStyle.NoPen)
             painter.drawEllipse(QPointF(w - 7, 7), 2.4, 2.4)
         painter.setFont(self.title_font)
         painter.setPen(ink)
-        available = max(0, w-9-left)
-        step = painter.fontMetrics().height()
-        y = center - step * len(self.titles) / 2
-        for title in self.titles:
-            text = painter.fontMetrics().elidedText(title, Qt.TextElideMode.ElideRight, available)
-            painter.drawText(QRectF(left, y, available, step), Qt.AlignmentFlag.AlignVCenter, text)
-            y += step
+        if self.compact:
+            available = max(0, right-left-8)
+            text = painter.fontMetrics().elidedText(node["title"], Qt.TextElideMode.ElideRight, available)
+            painter.drawText(QRectF(left, 0, available, h), Qt.AlignmentFlag.AlignVCenter, text)
+        else:
+            self.title_layout.draw(painter, QPointF(self.left, 41))
 
 
 class ExecutionGraph(QWidget):
     selected = Signal(str)
     VERTICAL_PADDING = 16
-    ROW_GAP = 12
-    COLUMN_GAP = 40
+    ROW_GAP = 20
+    BRANCH_GAP = 40
+    COLUMN_GAP = 18
+    BRANCH_WIDTH = 222
 
     def __init__(self):
         super().__init__()
@@ -194,6 +206,9 @@ class ExecutionGraph(QWidget):
             if link["source_id"] != "audit":
                 status = link["status"]
                 note = f"新增 {link['added']} 段证据" if status == "已完成" else status
+                if not link["added"] and link.get("reopened"):
+                    link["status"] = "已完成"
+                    note = f"重读 {link['reopened']} 段证据"
                 link["caption"] = f"补查 {by_id[link['target_id']]['label']}  ·  {note}"
         changed = columns != self.layers or returns != self.returns or suspended != self.suspended
         self.suspended = suspended
@@ -213,7 +228,7 @@ class ExecutionGraph(QWidget):
         if changed:
             # Progress, focus and trace details do not change card geometry.
             layout_key = (
-                [[(n["id"], n["title"], n["label"], "task" in n, n["depends_on"]) for n in layer]
+                [[(n["id"], n["title"], n["label"], "task" in n, bool(n.get("caption")), n["depends_on"]) for n in layer]
                  for layer in columns],
                 [(n["id"], n["source_id"], n["target_id"], n["caption"]) for n in returns],
             )
@@ -227,62 +242,68 @@ class ExecutionGraph(QWidget):
     def _select(self, key):
         self.selected.emit(self.buttons[key].node.get("trace_id", key))
 
-    def animate(self, pulse):
-        if self.isVisible() and not self.suspended:
-            for button in self.buttons.values():
-                if button.node.get("status") == "执行中":
-                    button.pulse = pulse
-                    button.update()
-
     def arrange(self):
-        if not self.layers:
-            self.setFixedSize(0, 0)
-            self._layout_connectors()
-            return
         line = self.fontMetrics().height()
-        self.levels = {n["id"]: i for i, layer in enumerate(self.layers) for n in layer}
-        bypass = any(self.levels[n["id"]] - self.levels[p] > 1
-                     for layer in self.layers for n in layer for p in n["depends_on"])
-        top, x = self.VERTICAL_PADDING + (12 if bypass else 0), 4
-        height = max(62, 2*line + 30)
-        body_height = max(len(layer)*(height+self.ROW_GAP) - self.ROW_GAP for layer in self.layers)
-        for layer in self.layers:
-            width = max(196 if any("task" in n for n in layer) else 144, 10*line)
-            column_height = len(layer)*(height+self.ROW_GAP) - self.ROW_GAP
-            y = top + (body_height - column_height) // 2
-            for node in layer:
-                button = self.buttons[node["id"]]
-                button.layout_title(width)
+        depth = {n["id"]: i for i, layer in enumerate(self.layers) for n in layer}
+        bypass = any(depth[node["id"]] != depth[parent] + 1
+                     for layer in self.layers for node in layer for parent in node["depends_on"])
+        count = max(map(len, self.layers), default=1)
+        inset = 24 if count > 1 or bypass or self.returns else 8
+        gap = self.COLUMN_GAP
+        branch_width = self.BRANCH_WIDTH
+        viewport = self.parentWidget()
+        if count > 1 and viewport:
+            available = viewport.width()
+            # Fit the whole fork when every card still has room for its
+            # badge and status. Use the full panning canvas below that width.
+            compact = (available - 24 - (count-1)*12) // count
+            if available >= 430 and max(144, self.fontMetrics().height()*9) <= compact < self.BRANCH_WIDTH + 12:
+                inset, gap = 12, 12
+                branch_width = min(compact, self.BRANCH_WIDTH)
+        minimum = count*branch_width + (count-1)*gap + 2*inset
+        self.setMinimumWidth(minimum if count > 1 else 0)
+        y = self.VERTICAL_PADDING
+        for level, layer in enumerate(self.layers):
+            # Keep sibling widths consistent across every parallel batch.
+            parallel = len(layer) > 1
+            width = branch_width if parallel else min(276, max(1, self.width()-2*inset))
+            x = (self.width() - len(layer)*width - (len(layer)-1)*gap) // 2
+            buttons = [self.buttons[node["id"]] for node in layer]
+            height = max(button.layout_title(width, parallel=parallel) for button in buttons)
+            for button in buttons:
                 button.setGeometry(x, y, width, height)
-                y += height + self.ROW_GAP
-            x += width + self.COLUMN_GAP
-        bottom = top + body_height
-        supplements = sum(link["source_id"] != "audit" for link in self.returns)
-        for link in self.returns:
-            source = self.buttons[link["source_id"]].geometry()
-            target = self.buttons[link["target_id"]].geometry()
-            draft_return = link["source_id"] == "audit"
-            button = self.buttons[link["id"]]
-            button.layout_title(200)
-            width = QFontMetrics(button.small).horizontalAdvance(link["caption"]) + 36
-            height = max(30, line+14)
-            left = (source.center().x() + target.center().x() - width)//2
-            if draft_return:
-                # The final two cards are singletons. Keep their loop local even
-                # when earlier parallel investigations span several rows.
-                button.setGeometry(left, source.bottom()+9, width, height)
-                bottom = max(bottom, button.geometry().bottom()+8)
-                continue
-            if supplements > 1:
-                # Keep the vertical legs of later loops clear of earlier labels.
-                left = source.center().x() - width - 19
-            button.setGeometry(left, bottom+14, width, height)
-            bottom += height+14
-        self.setFixedSize(x - self.COLUMN_GAP + 4, bottom + self.VERTICAL_PADDING)
+                x += width + gap
+            fork = level+1 < len(self.layers) and len(self.layers[level+1]) > 1
+            y += height + (self.BRANCH_GAP if parallel or fork else self.ROW_GAP)
+            for link in self.returns:
+                audit = link["source_id"] == "audit"
+                anchor = link["target_id"] if audit else link["source_id"]
+                if depth[anchor] != level:
+                    continue
+                source = self.buttons[anchor]
+                pill = self.buttons[link["id"]]
+                pill.layout_title(width)
+                length = QFontMetrics(pill.small).horizontalAdvance(link["caption"]) + 28
+                pill_width = max(1, min(width//2 - 8 if audit else width - 16, length))
+                x = source.geometry().right() + 1 - pill_width if audit else source.x()
+                pill.setGeometry(x, y-6, pill_width, max(30, line+12))
+                y += pill.height() + self.ROW_GAP
+        self.setFixedHeight(y - self.ROW_GAP + self.VERTICAL_PADDING if self.layers else 0)
         self._layout_connectors()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if event.size().width() != event.oldSize().width():
+            self.arrange()
 
     def _advance_flow(self, phase):
         self.update(self.flow_region)
+        pulse = color("#66ddda")
+        pulse.setAlphaF(0.55 + 0.45 * abs(2*phase - 1))
+        for button in self.buttons.values():
+            if button.node.get("status") == "执行中":
+                button.pulse = pulse
+                button.update()
 
     def _sync_flow(self):
         if self.suspended or not self.moving_edges or not self.isVisible():
@@ -304,7 +325,7 @@ class ExecutionGraph(QWidget):
         super().hideEvent(event)
 
     def changeEvent(self, event):
-        if event.type() == QEvent.Type.FontChange:
+        if event.type() == QEvent.Type.FontChange and hasattr(self, "layers"):
             self.arrange()
         super().changeEvent(event)
 
@@ -314,38 +335,68 @@ class ExecutionGraph(QWidget):
         self.moving_edges.clear()
         self.flow_region = QRegion()
         return_targets = {link["target_id"] for link in self.returns if link["source_id"] == "audit" or
-                          (link["added"] and self.buttons[link["target_id"]].node.get("review") == link["review"])}
-        for previous, layer in zip(self.layers, self.layers[1:]):
-            upstream = {n["id"] for n in previous}
-            shared = (len(previous) > 1 and len(layer) > 1
-                      and all(set(n["depends_on"]) == upstream for n in layer))
+                          ((link["added"] or link.get("reopened")) and
+                           self.buttons[link["target_id"]].node.get("review") == link["review"])}
+        for level, layer in enumerate(self.layers):
+            many_to_many = level > 0 and len(layer) > 1 and len(self.layers[level-1]) > 1
+            shared = False
+            if many_to_many:
+                previous = {n["id"] for n in self.layers[level-1]}
+                shared = all(set(n["depends_on"]) == previous for n in layer)
             for node in layer:
                 dest = self.buttons[node["id"]].geometry()
                 for parent in node["depends_on"]:
                     source = self.buttons[parent]
                     start = source.geometry()
-                    x, y = start.right()+1, start.center().y()
-                    u, v = dest.left(), dest.center().y()
-                    offset = self.levels[node["id"]] - self.levels[parent]
+                    x, y = start.center().x(), start.bottom()+1
+                    u, v = dest.center().x(), dest.top()
                     path = QPainterPath(QPointF(x, y))
-                    if offset > 1:
-                        # Cross above intervening columns, outside their cards.
-                        path.lineTo(x+8, y)
-                        path.lineTo(x+8, self.VERTICAL_PADDING)
-                        path.lineTo(u-11, self.VERTICAL_PADDING)
-                        path.lineTo(u-11, v)
-                        path.lineTo(u-3, v)
-                    elif shared and y != v:
-                        # A full many-to-many dependency shares a rail instead of crossing diagonals.
-                        mid = (x+u)/2
-                        turn = 5 if y < v else -5
-                        path.lineTo(mid-5, y)
-                        path.quadTo(mid, y, mid, y+turn)
-                        path.lineTo(mid, v-turn)
-                        path.quadTo(mid, v, mid+5, v)
-                        path.lineTo(u-3, v)
+                    if v-y == self.BRANCH_GAP and shared:
+                        # All children need the same batch. Join once, then split
+                        # below it instead of drawing a mesh of crossing curves.
+                        center = self.rect().center().x()
+                        path.lineTo(x, y+12)
+                        path.lineTo(center, y+12)
+                        path.lineTo(center, v-12)
+                        path.lineTo(u, v-12)
+                        path.lineTo(u, v-4)
+                    elif v-y == self.BRANCH_GAP and many_to_many and x != u:
+                        # Separate edges so two independent pairs cannot look like a shared join.
+                        path.cubicTo(x, v-5, u, y+4, u, v-4)
+                    elif x == u and v-y > self.BRANCH_GAP and level and source.node in self.layers[level-1]:
+                        # Stay beside local revision labels instead of detouring to the canvas edge.
+                        if parent.startswith("check-"):
+                            x = start.right() - 8
+                            path = QPainterPath(QPointF(x, y))
+                        path.lineTo(x, v-4)
+                    elif v-y in (self.ROW_GAP, self.BRANCH_GAP):
+                        if x != u:
+                            mid = (y+v)/2
+                            # Round the outside elbow only. The shared T-junction
+                            # stays straight so the two arms meet at one point.
+                            radius = min(6, abs(u-x)/2)
+                            dx = radius if u > x else -radius
+                            if len(layer) > 1:
+                                path.lineTo(x, mid)
+                                path.lineTo(u-dx, mid)
+                                path.quadTo(u, mid, u, mid+radius)
+                            else:
+                                path.lineTo(x, mid-radius)
+                                path.quadTo(x, mid, x+dx, mid)
+                                path.lineTo(u, mid)
+                        path.lineTo(u, v-4)
                     else:
-                        path.cubicTo(x+16, y, u-16, v, u-3, v)
+                        # Route forks and joins outside intervening cards.
+                        join = len(node["depends_on"]) > 1
+                        rail = self.width()-9 if join else 8
+                        x = start.right()-18 if join else start.left()+18
+                        u = dest.right()-18 if join else dest.left()+18
+                        path.moveTo(x, y)
+                        path.lineTo(x, y+7)
+                        path.lineTo(rail, y+7)
+                        path.lineTo(rail, v-9)
+                        path.lineTo(u, v-9)
+                        path.lineTo(u, v-4)
                     if "traversed" in node:
                         pending = parent not in node["traversed"]
                         active = node["status"] == "执行中" and parent in node.get("entered_from", [])
@@ -358,45 +409,34 @@ class ExecutionGraph(QWidget):
             key, target, check = link["id"], link["target_id"], link["source_id"]
             src, dst = self.buttons[check].geometry(), self.buttons[target].geometry()
             pill = self.buttons[key].geometry()
+            rail = self.width()-4-(i % 3)*4
+            y = pill.center().y()
             if check == "audit":
-                x, u = src.center().x(), dst.center().x()
-                y = pill.bottom()+6
-                path = QPainterPath(QPointF(x, src.bottom()+1))
-                path.lineTo(x, y-8)
-                path.quadTo(x, y, x-8, y)
-                path.lineTo(u+8, y)
-                path.quadTo(u, y, u, y-8)
-                path.lineTo(u, dst.bottom()+4)
+                rail = min(rail, max(src.right(), dst.right()) + 18)
+                path = QPainterPath(QPointF(src.right()+1, src.center().y()))
+                path.lineTo(rail, src.center().y())
+                path.lineTo(rail, dst.center().y())
+                path.lineTo(dst.right()+4, dst.center().y())
                 draft = self.buttons[target].node
                 active = draft["status"] == "执行中" and check in draft.get("entered_from", [check])
                 self._connector(check, target, path, False, active)
                 continue
-            x = src.center().x() + 9*i
-            y = pill.center().y()
+            x = pill.center().x()
             path = QPainterPath(QPointF(x, src.bottom()+1))
-            path.lineTo(x, y-7)
-            path.quadTo(x, y, x-7, y)
-            path.lineTo(pill.right()+4, y)
+            path.lineTo(x, pill.top()-4)
             pending = "visits" in link and not any(link["visits"])
             self._connector(check, key, path, pending, link["status"] == "执行中")
             task = self.buttons[target].node
-            if not link["added"] or key not in task.get("traversed", [key]):
+            if not (link["added"] or link.get("reopened")) or key not in task.get("traversed", [key]):
                 continue
-            path = QPainterPath(QPointF(pill.left(), y))
-            # Reach an upper sibling via its gutter, never through another card.
-            if any(b.geometry().left() == dst.left() and b.y() > dst.top()
-                   for b in self.buttons.values() if "task" in b.node):
-                x, v = dst.left()-10-6*i, dst.center().y()+14
-                path.lineTo(x+6, y)
-                path.quadTo(x, y, x, y-6)
-                path.lineTo(x, v+6)
-                path.quadTo(x, v, x+6, v)
-                path.lineTo(dst.left()-3, v)
-            else:
-                x = dst.center().x()-9*i
-                path.lineTo(x+7, y)
-                path.quadTo(x, y, x, y-7)
-                path.lineTo(x, dst.bottom()+4)
+            path = QPainterPath(QPointF(pill.right()+1, y))
+            path.lineTo(rail, y)
+            # Approach from below so a return to the leftmost sibling never
+            # crosses the other tasks on its row.
+            entry = dst.center().x() + min(16, dst.width()//4)
+            path.lineTo(rail, dst.bottom()+7)
+            path.lineTo(entry, dst.bottom()+7)
+            path.lineTo(entry, dst.bottom()+4)
             self._connector(key, target, path, False, task["status"] == "执行中"
                             and task.get("review") == link["review"] and key in task.get("entered_from", [key]))
         self._sync_flow()
@@ -413,6 +453,12 @@ class ExecutionGraph(QWidget):
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        dot = color("#a6b8ce")
+        dot.setAlpha(35)
+        painter.setPen(QPen(dot, 1.25))
+        area = event.rect()
+        painter.drawPoints([QPointF(x, y) for x in range(area.left()//18*18, area.right()+1, 18)
+                            for y in range(area.top()//18*18, area.bottom()+1, 18)])
         accent = color("#66ddda")
         muted = color("#64768d")
         for edge, (path, pending) in self.connectors.items():
@@ -474,9 +520,7 @@ class ExecutionGraph(QWidget):
 
 
 class ExecutionPathView(QScrollArea):
-    """Scroll the graph independently of the conversation."""
-
-    vertical_wheel = Signal(object)
+    """Follow newly active nodes until the reader intervenes."""
 
     def __init__(self):
         super().__init__()
@@ -485,13 +529,18 @@ class ExecutionPathView(QScrollArea):
         self.drag_start = None
         self.dragging = False
         self.last_active = None
+        self.active_node = None
+        self.pending_focus = None
         self.setObjectName("ExecutionPathView")
-        self.setAccessibleName("研究执行路径，可左右滚动")
+        self.setAccessibleName("工作流，可上下左右滚动")
         self.setProperty("keepScrollbarsVisible", True)
         self.setFrameShape(QFrame.Shape.NoFrame)
-        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
-        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        bar = self.horizontalScrollBar()
+        self.setWidgetResizable(True)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Expanding)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.viewport().setCursor(Qt.CursorShape.OpenHandCursor)
+        self.horizontalScrollBar().setSingleStep(48)
+        bar = self.verticalScrollBar()
         bar.setSingleStep(36)
         self.pan = QPropertyAnimation(bar, b"value", self)
         self.pan.setDuration(180)
@@ -501,35 +550,60 @@ class ExecutionPathView(QScrollArea):
         self.setWidget(self.graph)
         self.graph.installEventFilter(self)
 
+    def resizeEvent(self, event):
+        # Keep the same point under the middle of the viewport on splitter moves.
+        bar = self.horizontalScrollBar()
+        middle = bar.value() + event.oldSize().width()//2 if bar.maximum() else None
+        super().resizeEvent(event)
+        if event.oldSize().width() != event.size().width() and self.graph.layers:
+            self.graph.arrange()
+        if bar.maximum() and middle is not None and event.oldSize().width() > 0:
+            bar.setValue(middle - self.viewport().width()//2)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self.pending_focus in self.graph.buttons:
+            self.follow_node(self.graph.buttons[self.pending_focus])
+
     def set_path(self, run_id, layers, selected, *, suspended=False):
         previous = set(self.graph.buttons)
+        old_width = self.graph.minimumWidth()
         self.graph.set_path(layers, selected, suspended=suspended)
         for key in self.graph.buttons.keys() - previous:
             self.graph.buttons[key].installEventFilter(self)
         if selected or suspended or self.run_id != run_id:
             self.pan.stop()
-        if self.run_id != run_id:
+        new_run = self.run_id != run_id
+        if new_run:
             self.run_id = run_id
             self.last_active = None
-            self.horizontalScrollBar().setValue(0)
-        self.resize_to_content()
+            self.pending_focus = None
+            self.verticalScrollBar().setValue(0)
         # Follow each dispatch once. Never fight a manual pan or Trace selection.
         active = [b for b in self.graph.buttons.values() if b.node["status"] == "执行中"
                   and b.node["id"] != "return-draft"]
-        if active:
-            current = max(active, key=lambda b: b.x())
+        current = self.active_node = max(active, key=lambda b: b.y(), default=None)
+        changed = new_run or old_width != self.graph.minimumWidth()
+        if changed and self.graph.layers:
+            focus = self.graph.buttons.get(self.graph.aliases.get(selected, selected))
+            self.follow_node(focus or current or self.graph.buttons["plan"])
+        if current:
             key = current.node.get("trace_id", current.node["id"])
             if key != self.last_active and not suspended:
-                if not selected and not self.drag_start and not self.horizontalScrollBar().isSliderDown():
+                if not changed and not selected and not self.drag_start and not self.verticalScrollBar().isSliderDown():
                     self.follow_node(current)
                 self.last_active = key
 
     def follow_node(self, button):
         self.pan.stop()
-        bar = self.horizontalScrollBar()
-        left = button.x() - 24
-        right = button.x() + button.width() + 24 - self.viewport().width()
-        target = max(0, min(bar.maximum(), min(left, max(bar.value(), right))))
+        self.pending_focus = None if self.isVisible() else button.node["id"]
+        bar = self.verticalScrollBar()
+        horizontal = self.horizontalScrollBar()
+        if horizontal.maximum() and not horizontal.isSliderDown():
+            horizontal.setValue(button.x() + (button.width() - self.viewport().width())//2)
+        top = button.y() - 24
+        bottom = button.y() + button.height() + 24 - self.viewport().height()
+        target = max(0, min(bar.maximum(), min(top, max(bar.value(), bottom))))
         if target == bar.value():
             return
         if not self.isVisible():
@@ -543,43 +617,27 @@ class ExecutionPathView(QScrollArea):
         self.pan.stop()
         super().hideEvent(event)
 
-    def resize_to_content(self):
-        scrollbar = self.horizontalScrollBar().sizeHint().height()
-        extra = scrollbar if self.graph.width() > self.contentsRect().width() else 0
-        height = self.graph.height() + extra
-        if self.minimumHeight() != height or self.maximumHeight() != height:
-            self.setFixedHeight(height)
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self.resize_to_content()
-
-    def changeEvent(self, event):
-        super().changeEvent(event)
-        if event.type() in (QEvent.Type.StyleChange, QEvent.Type.FontChange):
-            self.resize_to_content()
-
     def eventFilter(self, widget, event):
-        if widget is self.graph and event.type() == QEvent.Type.Resize:
-            self.resize_to_content()
-        bar = self.horizontalScrollBar()
+        bar = self.verticalScrollBar()
+        horizontal = self.horizontalScrollBar()
         kind = event.type()
         if (kind == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton
-                and bar.maximum() > 0):
+                and (bar.maximum() or horizontal.maximum())):
             self.pan.stop()
-            self.drag_start = event.globalPosition().x(), bar.value()
+            self.drag_start = event.globalPosition(), horizontal.value(), bar.value()
             if widget is self.graph:
                 event.accept()
                 return True
         elif kind == QEvent.Type.MouseMove and self.drag_start and event.buttons() & Qt.MouseButton.LeftButton:
-            start, value = self.drag_start
-            delta = round(start - event.globalPosition().x())
-            if self.dragging or abs(delta) >= QApplication.startDragDistance():
+            start, x, y = self.drag_start
+            delta = (start - event.globalPosition()).toPoint()
+            if self.dragging or delta.manhattanLength() >= QApplication.startDragDistance():
                 if isinstance(widget, QAbstractButton):
                     widget.setDown(False)
                 self.dragging = True
                 self.viewport().setCursor(Qt.CursorShape.ClosedHandCursor)
-                bar.setValue(value + delta)
+                horizontal.setValue(x + delta.x())
+                bar.setValue(y + delta.y())
                 return True
         elif (kind == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton
               or kind == QEvent.Type.UngrabMouse):
@@ -592,16 +650,18 @@ class ExecutionPathView(QScrollArea):
         return super().eventFilter(widget, event)
 
     def wheelEvent(self, event):
-        pixels, degrees = event.pixelDelta(), event.angleDelta()
-        dx, dy = pixels.x() or degrees.x() / 120 * 54, pixels.y() or degrees.y() / 120 * 54
-        delta = dx if abs(dx) > abs(dy) else 0
-        if event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
-            delta = dx or dy
-        bar = self.horizontalScrollBar()
-        if delta and bar.maximum() > 0:
-            self.pan.stop()
-            bar.setValue(bar.value() - round(delta))
+        self.pan.stop()
+        delta = event.pixelDelta()
+        if not delta.isNull():
+            if event.modifiers() & Qt.KeyboardModifier.ShiftModifier and not delta.x():
+                delta = delta.transposed()
+            for bar, change in ((self.horizontalScrollBar(), delta.x()), (self.verticalScrollBar(), delta.y())):
+                bar.setValue(bar.value() - change)
             event.accept()
-        else:
-            event.ignore()
-            self.vertical_wheel.emit(event)
+            return
+        if event.modifiers() & Qt.KeyboardModifier.ShiftModifier and event.angleDelta().y():
+            bar = self.horizontalScrollBar()
+            bar.setValue(bar.value() - event.angleDelta().y())
+            event.accept()
+            return
+        super().wheelEvent(event)

@@ -22,7 +22,7 @@ def _system_skill(identifier):
 
 SKILLS = {key: _system_skill(key) for key in ("literature_compare", "library_qa")}
 WORKFLOW_SKILLS = {"research_card": _system_skill("research_card")}
-POSTPROCESS_SKILLS = {"answer_layout": _system_skill("answer_layout")}
+POSTPROCESS_SKILLS = {key: _system_skill(key) for key in ("answer_layout", "mindmap")}
 
 
 def skill_catalog():

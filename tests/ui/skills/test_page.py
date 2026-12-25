@@ -34,7 +34,7 @@ class SkillLibraryUITests(unittest.TestCase):
         self.temporary.cleanup()
 
     def test_create_edit_export_delete_import_from_ui(self):
-        self.assertEqual(len(self.widget.entries), 8)
+        self.assertEqual(len(self.widget.entries), 9)
         self.widget.new_skill()
         self.widget.skill_id.setText("local_study")
         self.widget.description.setPlainText("本地研究")

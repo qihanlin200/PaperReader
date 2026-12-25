@@ -15,6 +15,8 @@ def assessment_sources(state):
     """Join the outputs of this dispatch, not the last worker to finish."""
     previous = state.get("path_step", "")
     reviews = state.get("reviews", [])
+    if state.get("batch"):
+        return [f"task-{n}" for n in state["batch"]]
     if previous.startswith("extra-"):
         return [previous]
     if reviews and reviews[-1].get("spawned"):

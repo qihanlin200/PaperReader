@@ -81,6 +81,8 @@ class Passage:
     page: int
     text: str
     rects: tuple
+    # A search chunk can end in the middle of a PDF text block.
+    continues: bool = False
 
 
 class PassageIndex:
@@ -98,7 +100,7 @@ class PassageIndex:
                     if not text:
                         continue
                     if lines and length + len(text) > 900:
-                        self.passages.append(Passage(page_number, "\n".join(lines), tuple(rects)))
+                        self.passages.append(Passage(page_number, "\n".join(lines), tuple(rects), continues=True))
                         lines, rects, length = [], [], 0
                     lines.append(text)
                     rects.append(line["bbox"])

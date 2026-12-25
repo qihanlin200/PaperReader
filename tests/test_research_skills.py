@@ -177,8 +177,6 @@ class ResearchSkillTests(unittest.TestCase):
                         {"title": "设计", "question": "如何设计", "query": "检索方案", "web": False}]})
                 if "评估关键主张" in system:
                     return '{"assessment":"待验证","query":""}'
-                if "生成思维脑图" in system:
-                    return '{"title":"检索方案","branches":[{"label":"设计","points":["方案"]}]}'
                 return "根据问题设计方案。"
 
             execute(run, [], {"model": "fake"}, "", "dark", RunLimit(),

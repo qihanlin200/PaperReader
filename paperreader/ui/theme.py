@@ -310,6 +310,12 @@ QFrame#SkillEditorFooter { background: #101824; border-top: 1px solid #364458; }
 QFrame#SkillSummary { border-top: 1px solid #364458; }
 QFrame#SkillStepFrame { background: #101824; border: 1px solid #3c5369; border-radius: 9px; }
 QFrame#SkillStepFrame[active="true"] { border-color: #66ddda; }
+QPushButton#SkillStageHeader { background: transparent; border: none; padding: 0; min-height: 39px; }
+QPushButton#SkillStageHeader:hover, QPushButton#SkillStageHeader:focus { background: #162130; }
+QPushButton#SkillStageOptions { background: transparent; border: none; min-height: 26px; color: #a6b8ce; padding: 2px; }
+QPushButton#SkillStageOptions:hover, QPushButton#SkillStageOptions:focus { color: #66ddda; }
+QLabel#SkillStageIndex { color: #a6b8ce; background: #213243; border-radius: 6px; font-size: 12px; font-weight: bold; }
+QLabel#SkillStageIndex[active="true"] { color: #092426; background: #66ddda; }
 QDialog#SkillEditor QPlainTextEdit#SkillStepText { background: transparent; border: none; padding: 2px; }
 QPushButton#SkillStepNumber { background: #162130; color: #a6b8ce; border: 1px solid #3c5369; border-radius: 14px; min-height: 27px; padding: 0; font-size: 12px; font-weight: bold; }
 QPushButton#SkillStepNumber[active="true"] { background: #66ddda; color: #092426; border-color: #66ddda; }
@@ -360,10 +366,26 @@ QWidget#LibraryPanel { background: #0e1520; }
 QWidget#PanelHeader { background: #101824; border-bottom: 1px solid #263345; }
 QWidget#ResearchWorkbench { background: #0e1520; border: 1px solid #263345; border-radius: 12px; }
 QScrollArea#ResearchDiscussionScroll, QWidget#ResearchDiscussionPanel { border: 0; background: transparent; }
+QScrollArea#ThinkingScroll, QScrollArea#ThinkingScroll > QWidget > QWidget { border: 0; background: transparent; }
 QScrollArea#ExecutionPathView, QScrollArea#ExecutionPathView > QWidget > QWidget { border: 0; background: transparent; }
-QScrollArea#ExecutionPathView QScrollBar:horizontal { background: #263345; border-radius: 4px; }
-QScrollArea#ExecutionPathView QScrollBar::handle:horizontal { background: #567089; }
-QScrollArea#ExecutionPathView QScrollBar::handle:horizontal:hover { background: #66ddda; }
+QTabBar#ResearchSidebarTabs::tab { padding: 10px 7px; }
+QPushButton#BranchArrow, QPushButton#BranchJump { padding: 0; background: transparent; color: #a6b8ce; border: 0; border-radius: 5px; font-size: 19px; }
+QPushButton#BranchJump { background: #263345; font-size: 12px; font-weight: bold; }
+QPushButton#BranchJump:checked { background: #17313c; border: 1px solid #3c7180; color: #66ddda; }
+QPushButton#BranchJump:hover, QPushButton#BranchArrow:hover, QPushButton#BranchJump:focus, QPushButton#BranchArrow:focus { border: 1px solid #66ddda; color: #66ddda; }
+QPushButton#BranchArrow:disabled { color: #64768d; }
+QFrame#ResearchDiscussionReply { background: transparent; border: 0; }
+QFrame#DiscussionActions { border: 0; border-top: 1px solid #263345; background: transparent; }
+QPushButton#DiscussionAction { color: #a6b8ce; background: #162130; border: 1px solid #364458;
+    border-radius: 8px; padding: 5px 12px; min-height: 19px; }
+QPushButton#DiscussionAction:checked { color: #66ddda; background: #17313c; border-color: #3c7180; }
+QPushButton#DiscussionAction:hover, QPushButton#DiscussionAction:focus { color: #66ddda; border-color: #66ddda; }
+QPushButton#DiscussionAction:pressed { background: #203849; }
+QPushButton#ResearchThinking { padding: 0; background: transparent; border: 0; border-radius: 6px; }
+QPushButton#ResearchThinking:hover, QPushButton#ResearchThinking:focus { background: #172536; }
+QLabel#ThinkingTitle { color: #66ddda; font-weight: bold; font-size: 14px; }
+QLabel#ThinkingTag { color: #66ddda; font-size: 12px; }
+QLabel#ThinkingChevron { color: #a6b8ce; font-size: 17px; }
 QGraphicsView#ResearchMindmapCanvas { border: 1px solid #263345; border-radius: 8px; }
 QLabel#ResearchQuestionBubble { background: #263345; border-radius: 10px; padding: 9px 13px; }
 QLabel#ResearchAgentAvatar { background: #17313c; border-radius: 9px; }
@@ -472,6 +494,7 @@ QTextBrowser#ResearchConversation { border: 0; background: transparent; }
 QTextEdit#ResearchComposer { background: #162130; border: 1px solid #3c7180; border-radius: 11px; padding: 8px; }
 QTextEdit#ResearchComposer:focus { border-color: #66ddda; }
 QLabel#PanelTitle { color: #e0eaf6; font-weight: 600; }
+QLabel#ReportSectionTitle { color: #66ddda; font-size: 15px; font-weight: bold; padding-bottom: 4px; }
 QLabel#AccentLabel { color: #66ddda; font-size: 11px; }
 QPushButton { background: #162130; border: 1px solid #2c3d50; border-radius: 6px; padding: 7px 12px; min-height: 19px; }
 QPushButton:hover { background: #223146; border-color: #456079; }
@@ -575,8 +598,8 @@ QSpinBox QLineEdit { background: transparent; border: none; padding: 0; min-heig
 QSpinBox { padding-right: 28px; min-height: 22px; max-height: 22px; }
 QSpinBox::up-button { subcontrol-origin: border; subcontrol-position: top right; width: 24px; border-left: 1px solid #34475b; }
 QSpinBox::down-button { subcontrol-origin: border; subcontrol-position: bottom right; width: 24px; border-left: 1px solid #34475b; }
-QWidget#SettingsScrollContent QSpinBox::up-arrow { image: url("__STEP_UP__"); width: 13px; height: 13px; }
-QWidget#SettingsScrollContent QSpinBox::down-arrow { image: url("__STEP_DOWN__"); width: 13px; height: 13px; }
+QWidget#SettingsScrollContent QSpinBox::up-arrow, QDialog#SkillEditor QSpinBox::up-arrow { image: url("__STEP_UP__"); width: 13px; height: 13px; }
+QWidget#SettingsScrollContent QSpinBox::down-arrow, QDialog#SkillEditor QSpinBox::down-arrow { image: url("__STEP_DOWN__"); width: 13px; height: 13px; }
 QTextBrowser#Quote { background: transparent; border: none; color: #afc4d5; padding: 0; }
 QPushButton#QuoteClose { background: #203b48; color: #b9d8dd; border: 1px solid #3d5e6a; border-radius: 12px; padding: 0; min-height: 0; font-size: 17px; }
 QPushButton#QuoteClose:hover { background: #365866; color: #ffffff; border-color: #66ddda; }

@@ -359,6 +359,62 @@ class SkillPanelTests(WindowTestCase):
         self.assertFalse(p.options(p.items["mcp.git"])["enabled"])
         self.assertIn("验证出错", p.mcp_results[(p.target, p.scope, "mcp.git")])
 
+    def test_unified_skill_editor_switch_and_save(self):
+        p = self.panel
+        self.assertNotIn("分阶段新建", [b.text() for b in p.findChildren(QPushButton)])
+        instructions = dict(plan="核对实验设置", draft="查找缺失信息", answer="按表格 A | B 比较",
+                            evaluate="核验结果", summary="给出结论")
+
+        def fill():
+            editor = QApplication.activeModalWidget()
+            editor.name.setText("统一编排测试")
+            editor.desc.setPlainText("复现论文的实验时")
+            editor.steps.fields[0].setPlainText("顺序模式的草稿")
+            editor.deps["local.pdf"].click()
+            editor.enable.click()
+            editor.modes[1].click()
+            for key, text in instructions.items():
+                editor.stages.fields[key].setPlainText(text)
+            editor.stages.advanced.click()
+            editor.stages.settings["max_tasks"].setValue(4)
+            editor.modes[0].click()
+            editor.modes[1].click()
+            editor.accept()
+
+        QTimer.singleShot(0, fill)
+        p.new_button.click()
+        self.app.processEvents()
+        item = p.items[p.current_key[1]]
+        self.assertEqual(item.stages, instructions)
+        self.assertEqual(item.deps, "local.pdf")
+        self.assertTrue(p.options(item)["enabled"])
+        self.assertEqual(item.workflow["max_tasks"], 4)
+        self.assertEqual(p.catalog.currentRow(), 0)
+        self.assertIn("展开指令", [b.text() for b in p.panel.findChildren(QPushButton) if b.isVisible()])
+        editor = ProfileEditor(p, "method", p.items, item)
+        self.addCleanup(editor.close)
+        self.assertTrue(editor.modes[1].isChecked())
+        self.assertTrue(editor.deps["local.pdf"].isChecked())
+        self.assertEqual(editor.stages.fields["answer"].toPlainText(), instructions["answer"])
+        self.assertEqual(editor.stages.settings["max_tasks"].value(), 4)
+        editor.modes[0].click()
+        editor.steps.fields[0].setPlainText("顺序草稿")
+        editor.modes[1].click()
+        editor.stages.fields["answer"].clear()
+        editor.accept()
+        self.assertIn("回答", editor.error.text())
+        self.assertTrue(editor.stages.headers["answer"].isChecked())
+        editor.stages.fields["answer"].setPlainText("重新回答")
+        editor.stages.settings["min_tasks"].setValue(5)
+        editor.accept()
+        self.assertTrue(editor.stages.advanced.isChecked())
+        self.assertIn("子任务", editor.error.text())
+        editor.modes[0].click()
+        editor.accept()
+        self.assertEqual(editor.entry.steps, "顺序草稿")
+        self.assertEqual(editor.entry.id, item.id)
+        self.assertIsNone(editor.entry.workflow)
+
     def test_new_skill_step_controls_and_visible_choices(self):
         editor = ProfileEditor(self.panel, "method", self.panel.items)
         self.addCleanup(editor.close)
@@ -413,12 +469,13 @@ class SkillPanelTests(WindowTestCase):
             self.app.processEvents()
             return {key for key, box in editor.deps.items() if box.isVisible()}
 
-        self.assertEqual(len(visible()), 12)
+        tools = {key for key, item in self.panel.items.items() if item.category == "tool"}
+        self.assertEqual(visible(), tools)
         editor.deps["local.stat"].click()
         picker.search.setFocus()
         QTest.keyClicks(picker.search, "pDf")
         self.assertEqual(visible(), {"local.pdf", "local.table"})
-        self.assertIn("2/12", picker.tabs["tool"].text())
+        self.assertIn(f"2/{len(tools)}", picker.tabs["tool"].text())
         editor.deps["local.pdf"].click()
         picker.search.setText("ＰＤＦ 表格")
         self.assertEqual(visible(), {"local.table"})
@@ -435,7 +492,7 @@ class SkillPanelTests(WindowTestCase):
         self.assertFalse(visible())
         self.assertTrue(picker.empty.isVisible())
         QTest.keyClick(picker.search, Qt.Key.Key_Escape)
-        self.assertEqual(len(visible()), 12)
+        self.assertEqual(visible(), tools)
         self.assertTrue(editor.deps["local.pdf"].isChecked())
         picker.tabs["mcp"].click()
         self.assertEqual(picker.search.text(), "gIt")
@@ -616,6 +673,43 @@ class SkillPanelTests(WindowTestCase):
             self.assertEqual(p.section, tab)
             self.assertTrue(p.catalog.isVisible())
             self.assertTrue(p.new_button.isVisible())
+            visible = {p.catalog.item(i).data(Qt.ItemDataRole.UserRole)[1] for i in range(p.catalog.count())}
+            expected = {key for key, item in p.items.items()
+                        if item.category == tab or (tab == "method" and item.category == "domain")}
+            self.assertEqual(visible, expected)
+
+    def test_report_tools_are_searchable_linked_and_testable(self):
+        from time import monotonic
+        from paperreader.research_agent.report_tools import executable
+        p = self.panel
+        for key, name in (("local.mer", "Mermaid"), ("local.visual_explainer", "Visual Explainer"),
+                          ("local.quarto", "Quarto")):
+            p.open_tab("method", ("entry", "answer_layout"))
+            self.app.processEvents()
+            chip = next(b for b in p.panel.findChildren(QPushButton) if b.isVisible() and name in b.toolTip())
+            chip.click()
+            self.assertEqual(p.current_key, ("entry", key))
+            self.assertEqual(p.section, "tool")
+            p.search.setText(name.lower())
+            self.app.processEvents()
+            self.assertEqual(p.catalog.count(), 1)
+            self.assertEqual(p.current_key, ("entry", key))
+            if key == "local.mer":
+                continue
+            next(b for b in p.panel.findChildren(QPushButton) if b.isVisible() and b.text() == "测试调用").click()
+            deadline = monotonic() + 40
+            while p.tests_pending and monotonic() < deadline:
+                QTest.qWait(20)
+            self.assertFalse(p.tests_pending)
+            result = p.last_test[1]
+            if key == "local.visual_explainer":
+                self.assertFalse(result["image"].isNull())
+            elif executable("quarto"):
+                self.assertIn("3 个章节编号", result["output"])
+            else:
+                self.assertIn("未找到 Quarto", result["error"])
+            p.catalog.itemWidget(p.catalog.currentItem()).toggle.click()
+            self.assertNotIn(key, runtime_settings(load_profiles(self.library.root), "topic")["tools"])
 
     def test_tool_and_service_editors_reject_credentials_and_default_off(self):
         p = self.panel
@@ -632,5 +726,5 @@ class SkillPanelTests(WindowTestCase):
             editor.endpoint.setText("https://example.org/search")
             editor.accept()
             self.assertFalse(editor.entry.default)
-            self.assertTrue(editor.entry.preview)
+            self.assertEqual(editor.entry.preview, kind == "mcp")
             editor.deleteLater()

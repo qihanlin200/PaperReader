@@ -7,10 +7,13 @@ from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen, QPolygonF
 from PySide6.QtWidgets import (
     QCheckBox, QDialog, QDialogButtonBox, QFrame, QHBoxLayout, QLabel,
     QLineEdit, QPlainTextEdit, QPushButton, QScrollArea,
-    QSizePolicy, QVBoxLayout, QWidget,
+    QSizePolicy, QSpinBox, QVBoxLayout, QWidget,
 )
 
+from paperreader.research_agent.agent_skills import STAGES
 from paperreader.research_agent.capabilities import Entry, effective, validate_profile
+from paperreader.research_agent.domain_registry import stage_body
+from .capability_icons import artwork, catalog_artwork
 from .dropdown import Dropdown
 from .skill_dependencies import DependencyPicker
 from .theme import ThemeSwitch, theme_color, theme_css
@@ -127,18 +130,12 @@ class CatalogRow(QWidget):
         box = QHBoxLayout(self)
         box.setContentsMargins(12, 4, 10, 4)
         box.setSpacing(12)
-        color = {"shield": "#c4a7f7", "target": "#74d2a9", "pulse": "#89b8ff",
-                 "settings": "#e0b95f", "library": "#bf9be3", "matrix": "#89b8ff",
-                 "flow": "#74d2a9", "branch": "#b3a7f7", "building": "#e0b95f",
-                 "code-monitor": "#89b8ff", "gamepad": "#c4a7f7",
-                 "medical": "#74d2a9"}.get(entry.icon, "#66ddda")
+        pixmap, tile = catalog_artwork(entry)
         mark = label("")
-        artwork = menu_symbol_icon(entry.icon, color=color, size=44).pixmap(44, 44)
-        artwork.setDevicePixelRatio(2)
-        mark.setPixmap(artwork)
+        mark.setPixmap(pixmap)
         mark.setFixedSize(38, 38)
         mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        mark.setStyleSheet("background: #22" + theme_color(color)[1:] + "; border-radius: 10px;")
+        mark.setStyleSheet("background: #22" + tile[1:] + "; border-radius: 10px;")
         box.addWidget(mark)
         names = QVBoxLayout()
         names.setSpacing(2)
@@ -307,7 +304,6 @@ class StepEditor(QWidget):
         box.setContentsMargins(0, 0, 0, 0)
         box.setSpacing(12)
         header = QHBoxLayout()
-        header.addWidget(skill_heading("执行步骤"))
         self.count = label("", "color:#a6b8ce;")
         header.addWidget(self.count)
         header.addStretch()
@@ -431,7 +427,7 @@ class StepEditor(QWidget):
             row.number.setAccessibleName(f"编辑第 {i+1} 步")
             QWidget.setTabOrder(self.entries[i-1].edit if i else self.remove_button, row.number)
             QWidget.setTabOrder(row.number, row.edit)
-        self.count.setText(f"{len(self.entries)} 步")
+        self.count.setText(f"共 {len(self.entries)} 步")
         self.remove_button.setEnabled(len(self.entries) > 1)
         self._position_rows(animate)
         self._select(index)
@@ -480,6 +476,136 @@ class StepEditor(QWidget):
         self._sync(min(self.current, len(self.entries) - 1))
 
 
+class StageEditor(QScrollArea):
+    """Five independent instructions, with the workflow controls below them."""
+
+    def __init__(self, original):
+        super().__init__()
+        self.setObjectName("SkillSteps")
+        self.setWidgetResizable(True)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setProperty("keepScrollbarsVisible", True)
+        panel = QWidget()
+        self.setWidget(panel)
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(6)
+        self.fields = {}
+        self.headers = {}
+        self.settings = {}
+        self.profile = dict(original.workflow or {}) if original else {}
+        values = (original.stages if original else None) or {}
+        for number, (key, title) in enumerate(STAGES.items(), 1):
+            frame = QFrame()
+            frame.setObjectName("SkillStepFrame")
+            box = QVBoxLayout(frame)
+            box.setSpacing(0)
+            box.setContentsMargins(1, 1, 1, 1)
+            header = QPushButton()
+            header.setObjectName("SkillStageHeader")
+            header.setAccessibleName(title)
+            header.setAutoDefault(False)
+            header.setCheckable(True)
+            header.setCursor(Qt.CursorShape.PointingHandCursor)
+            line = QHBoxLayout(header)
+            line.setContentsMargins(10, 6, 10, 6)
+            line.setSpacing(10)
+            badge = QLabel(f"{number:02}")
+            badge.setObjectName("SkillStageIndex")
+            badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            badge.setFixedSize(24, 24)
+            preview = CatalogSubtitle()
+            arrow = label("⌄", "font-size:16px;color:#a6b8ce;")
+            for part in (badge, label(title, "font-weight:bold;"), preview, arrow):
+                part.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+                line.addWidget(part, int(part is preview))
+            header.setFixedHeight(max(39, self.fontMetrics().height() + 16))
+            box.addWidget(header)
+            edit = QPlainTextEdit()
+            edit.setObjectName("SkillStepText")
+            edit.setStyleSheet("QPlainTextEdit#SkillStepText {padding-left:39px; padding-right:10px;}")
+            edit.setAccessibleName(title + "阶段指令")
+            edit.setPlaceholderText(f"填写{title}阶段的指令")
+            edit.setPlainText(values.get(key, ""))
+            edit.setTabChangesFocus(True)
+            edit.setFixedHeight(max(59, self.fontMetrics().lineSpacing() * 3 + 8))
+            box.addWidget(edit)
+            edit.hide()
+            preview.set_summary(edit.toPlainText() or "填写阶段指令")
+            self.fields[key] = edit
+            self.headers[key] = header
+            header.toggled.connect(lambda checked, k=key, p=preview, a=arrow, b=badge:
+                                   self._toggle(k, checked, p, a, b))
+            layout.addWidget(frame)
+        self.headers["plan"].setChecked(True)
+
+        self.advanced = QPushButton("高级设置  ⌄")
+        self.advanced.setObjectName("SkillStageOptions")
+        self.advanced.setIcon(menu_symbol_icon("settings", color="#a6b8ce", size=16))
+        self.advanced.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.advanced.setCheckable(True)
+        self.advanced.setAutoDefault(False)
+        layout.addWidget(self.advanced, 0, Qt.AlignmentFlag.AlignLeft)
+        options = QWidget()
+        row = QHBoxLayout(options)
+        row.setContentsMargins(1, 0, 1, 4)
+        for key, title, default, low, high in (("min_tasks", "最少子任务", 2, 1, 5),
+                                                ("max_tasks", "最多子任务", 3, 1, 5),
+                                                ("max_supplements", "最多补查次数", 1, 0, 3)):
+            column = QVBoxLayout()
+            column.addWidget(label(title, "color:#a6b8ce;font-size:12px;"))
+            field = QSpinBox()
+            field.setAccessibleName(title)
+            field.setRange(low, high)
+            field.setValue(self.profile.get(key, default))
+            self.settings[key] = field
+            column.addWidget(field)
+            row.addLayout(column, 1)
+        layout.addWidget(options)
+        options.hide()
+        self.advanced.toggled.connect(options.setVisible)
+        self.advanced.toggled.connect(lambda on: self.advanced.setText("高级设置  " + ("⌃" if on else "⌄")))
+        self.advanced.toggled.connect(lambda on: self._reveal(options) if on else None)
+        layout.addStretch()
+
+    def _reveal(self, widget):
+        QTimer.singleShot(0, self, lambda: self.ensureWidgetVisible(widget, 0, 5))
+
+    def _toggle(self, key, checked, preview, arrow, badge):
+        if checked:
+            for other, header in self.headers.items():
+                if key != other:
+                    header.setChecked(False)
+        edit = self.fields[key]
+        edit.setVisible(checked)
+        preview.set_summary("" if checked else edit.toPlainText() or "填写阶段指令")
+        arrow.setText("⌃" if checked else "⌄")
+        frame = edit.parentWidget()
+        frame.layout().setContentsMargins(1, 1, 1, 6 if checked else 1)
+        for widget in (frame, badge):
+            widget.setProperty("active", checked)
+            widget.style().unpolish(widget)
+            widget.style().polish(widget)
+            widget.update()
+        if checked:
+            self._reveal(frame)
+
+    def values(self):
+        instructions = {key: field.toPlainText().strip() for key, field in self.fields.items()}
+        for key, text in instructions.items():
+            if not text:
+                self.headers[key].setChecked(True)
+                self.fields[key].setFocus()
+                self._reveal(self.fields[key])
+                raise ValueError(f"请填写「{STAGES[key]}」阶段的指令。")
+        workflow = dict(self.profile, **{key: field.value() for key, field in self.settings.items()})
+        if workflow["min_tasks"] > workflow["max_tasks"]:
+            self.advanced.setChecked(True)
+            self.settings["max_tasks"].setFocus()
+            raise ValueError("最少子任务不能多于最多子任务。")
+        return stage_body(instructions), workflow
+
+
 class ProfileEditor(QDialog):
     """Edit custom skills or read-only endpoint profiles."""
 
@@ -493,12 +619,173 @@ class ProfileEditor(QDialog):
         initial = (original.when or original.description) if original else ""
         if kind == "method":
             self._build_skill(title, initial)
+        elif kind == "tool":
+            self._build_tool(title, initial)
         else:
             self._build_endpoint(title, initial)
 
+    def _build_tool(self, title, initial):
+        from paperreader.research_agent.openapi_tools import NO_PARAMS
+        from .openapi_views import PayloadView
+        from .typography import pixels
+
+        original = self.original
+        operation = original.operation if original else None
+        self.tool_key = original.id if original else "user." + uuid4().hex
+        height = max(40, pixels(24) + 16)
+        self.setObjectName("GetToolEditor")
+        self.setSizeGripEnabled(True)
+        self.setStyleSheet(theme_css("""
+            QDialog#GetToolEditor QScrollArea, QWidget#ToolFields { background:transparent; border:none; }
+            QDialog#GetToolEditor QLineEdit, QDialog#GetToolEditor QComboBox {
+                background:#101c2a; color:#e4ebf5; border:1px solid #36516a; border-radius:7px;
+                padding:0 10px; min-height:%dpx; max-height:%dpx;
+            }
+            QDialog#GetToolEditor QComboBox { padding-right:36px; }
+            QDialog#GetToolEditor QComboBox::drop-down { border:none; background:transparent; }
+            QDialog#GetToolEditor QLineEdit:focus, QDialog#GetToolEditor QComboBox:focus,
+            QDialog#GetToolEditor QComboBox:hover { border-color:#66ddda; }
+        """ % (height - 2, height - 2)))
+        page = QVBoxLayout(self)
+        page.setContentsMargins(24, 22, 24, 18)
+        page.setSpacing(16)
+        body = QHBoxLayout()
+        body.setSpacing(18)
+        page.addLayout(body, 1)
+        area = QScrollArea()
+        area.setWidgetResizable(True)
+        area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        form_widget = QWidget()
+        form_widget.setObjectName("ToolFields")
+        form = QVBoxLayout(form_widget)
+        form.setContentsMargins(0, 0, 8, 0)
+        form.setSpacing(14)
+        area.setWidget(form_widget)
+        body.addWidget(area, 10)
+        self.preview = PayloadView("OpenAPI 定义")
+        self.preview.editor.setAccessibleName("OpenAPI JSON 预览")
+        body.addWidget(self.preview, 12)
+
+        def field(parent, caption, widget, hint=""):
+            group = QVBoxLayout()
+            group.setSpacing(7)
+            heading = QHBoxLayout()
+            heading.addWidget(skill_heading(caption))
+            if hint:
+                heading.addStretch()
+                heading.addWidget(label(hint, "color:#a6b8ce;"))
+            group.addLayout(heading)
+            widget.setAccessibleName(caption)
+            group.addWidget(widget)
+            parent.addLayout(group)
+            return widget
+
+        self.name = field(form, "工具名称", QLineEdit(title))
+        self.name.setMaxLength(48)
+        self.name.setPlaceholderText("例如，论文标题搜索")
+        self.desc = field(form, "用途", QLineEdit(initial))
+        self.desc.setPlaceholderText("说明研究 Agent 在什么情况下使用此工具")
+        self.endpoint = field(form, "接口地址", QLineEdit(original.address if original else ""), "公网 HTTPS")
+        self.endpoint.setPlaceholderText("https://example.org/search")
+        self.endpoint.setTextMargins(pixels(34) + 16, 0, 0, 0)
+        method = label("GET", "color:#66ddda; background:#10363e; font-weight:bold; border-radius:4px;")
+        method.setParent(self.endpoint)
+        method.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        method.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        method.setGeometry(9, 8, pixels(34) + 9, height - 16)
+        steps = original.steps.split("|") if original else ["q", "JSON"]
+        self.params = field(form, "允许发送的参数", QLineEdit("" if steps[0] == NO_PARAMS else steps[0]), "逗号分隔")
+        self.params.setPlaceholderText("例如，q, limit, page")
+        form.addWidget(label("在地址中用 {id} 标记路径参数，无参数时可留空。",
+                             "color:#a6b8ce;", wrap=True))
+        controls = QHBoxLayout()
+        controls.setSpacing(14)
+        form.addLayout(controls)
+        auth = operation["auth"] if operation else {}
+        index = 0 if not auth else 1 if auth["type"] == "bearer" else 2 if auth["in"] == "header" else 3
+        self.auth = field(controls, "认证方式", combo(["无需认证", "Bearer Token", "API Key · 请求头",
+                                                       "API Key · 查询参数"], index))
+        formats = {"JSON": "application/json", "纯文本": "text/plain", "XML": "application/xml",
+                   "CSV": "text/csv", "HTML": "text/html", "YAML": "application/yaml"}
+        self.output = field(controls, "返回格式", Dropdown())
+        for caption, mime in formats.items():
+            self.output.addItem(caption, mime)
+        saved = operation["mime"] if operation else steps[1]
+        saved = formats.get(saved.upper(), "text/plain" if saved.lower() in ("text", "文本") else saved)
+        if saved not in formats.values():
+            self.output.addItem(saved, saved)
+        self.output.setCurrentIndex(self.output.findData(saved))
+        for i, control in enumerate((self.auth, self.output)):
+            control.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+            controls.setStretch(i, 4 if i == 0 else 3)
+        key_row = QWidget()
+        key_form = QVBoxLayout(key_row)
+        key_form.setContentsMargins(0, 0, 0, 0)
+        self.key_field = field(key_form, "认证字段名", QLineEdit(auth.get("name", "X-API-Key")), "请勿填写密钥")
+        form.addWidget(key_row)
+        self.auth.currentIndexChanged.connect(lambda i: key_row.setVisible(i >= 2))
+        key_row.setVisible(index >= 2)
+        form.addStretch(1)
+        self.error.hide()
+        page.addWidget(self.error)
+        footer = QHBoxLayout()
+        footer.addWidget(label("保存后默认停用。密钥可在工具详情中单独配置。", "color:#a6b8ce;", wrap=True), 1)
+        self.preview_button = action("预览 JSON", self.preview.open_full)
+        self.preview_button.setAutoDefault(False)
+        footer.addWidget(self.preview_button)
+        footer.addWidget(action("取消", self.reject))
+        footer.addWidget(action("保存工具", self.accept, primary=True))
+        page.addLayout(footer)
+        screen = self.screen().availableGeometry()
+        self.preview_width = 520 + pixels(360)
+        width = min(800 + pixels(320), int(screen.width() * .94))
+        self.resize(width if width >= self.preview_width else min(width, pixels(600)),
+                    min(636, int(screen.height() * .88)))
+        self.setMinimumSize(min(280 + pixels(180), self.width()), min(420, self.height()))
+        self.refresh_preview = QTimer(self)
+        self.refresh_preview.setSingleShot(True)
+        self.refresh_preview.timeout.connect(self._preview_tool)
+
+        def schedule_preview():
+            self.preview_button.setEnabled(False)
+            self.preview.copy.setEnabled(False)
+            self.preview.zoom.setEnabled(False)
+            self.refresh_preview.start(120)
+
+        for w in (self.name, self.desc, self.endpoint, self.params, self.key_field):
+            w.textChanged.connect(schedule_preview)
+        for w in (self.auth, self.output):
+            w.currentIndexChanged.connect(self._preview_tool)
+        self._preview_tool()
+
+    def _tool_entry(self):
+        from paperreader.research_agent.openapi_tools import make_entry, manual
+        index = self.auth.currentIndex()
+        auth = ({} if not index else {"type": "bearer"} if index == 1 else
+                {"type": "apiKey", "name": self.key_field.text().strip(), "in": "header" if index == 2 else "query"})
+        spec = manual(self.endpoint.text().strip(), self.params.text().strip(), self.output.currentData(),
+                      auth, self.original.operation if self.original else None)
+        if not self.original or not self.original.operation:
+            spec["operationId"] = "get_" + self.tool_key.split(".")[-1]
+        return make_entry(self.name.text().strip(), self.desc.text().strip(), spec, key=self.tool_key)
+
+    def _preview_tool(self):
+        from paperreader.research_agent.openapi_tools import export_document
+        self.refresh_preview.stop()
+        self.error.hide()
+        self.preview_button.setEnabled(False)
+        try:
+            if not all(w.text().strip() for w in (self.name, self.desc, self.endpoint)):
+                self.preview.display("", status="JSON", hint="填写工具名称、用途和接口地址后，\n这里会显示可导出的 OpenAPI 定义。")
+                return
+            self.preview.display(export_document(self._tool_entry()), status="JSON")
+            self.preview_button.setEnabled(True)
+        except ValueError as exc:
+            self.preview.display("", status="JSON", hint=str(exc))
+
     def _build_endpoint(self, title, initial):
         original = self.original
-        self.resize(500, 480)
+        self.resize(540, 480)
         box = QVBoxLayout(self)
         box.setContentsMargins(22, 20, 22, 20)
         box.setSpacing(9)
@@ -517,17 +804,11 @@ class ProfileEditor(QDialog):
         self.name = field("名称", title)
         self.name.setMaxLength(48)
         self.desc = field("用途", initial)
-        tool = self.kind == "tool"
-        self.endpoint = field("只读 GET 接口" if tool else "远程 MCP 地址", original.address if original else "")
-        self.endpoint.setPlaceholderText("https://example.org/" + ("mcp" if not tool else "search"))
-        box.addWidget(label("自定义接口仅保存配置，不发送请求。请勿输入密钥或私人地址。", "color:#a6b8ce;"))
-        if tool:
-            steps = original.steps.split("|") if original else ["q", "JSON"]
-            self.params = field("允许发送的参数", steps[0])
-            self.output = field("期望返回", steps[1])
-        else:
-            self.steps = field("只读工具名称 · 每行一个",
-                               original.steps.replace("|", "\n") if original else "", True)
+        self.endpoint = field("远程 MCP 地址", original.address if original else "")
+        self.endpoint.setPlaceholderText("https://example.org/mcp")
+        box.addWidget(label("自定义 MCP 仅保存配置，不发送请求。请勿输入密钥或私人地址。", "color:#a6b8ce;"))
+        self.steps = field("只读工具名称 · 每行一个",
+                           original.steps.replace("|", "\n") if original else "", True)
         box.addWidget(self.error)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         buttons.button(QDialogButtonBox.StandardButton.Save).setText("保存")
@@ -580,8 +861,37 @@ class ProfileEditor(QDialog):
         divider.setFixedHeight(1)
         form.addWidget(divider)
         form.addSpacing(2)
-        self.steps = StepEditor(original.steps.split("|") if original else [""])
+        mode = QHBoxLayout()
+        mode.addWidget(skill_heading("执行指令"))
+        mode.addStretch()
+        switch = QFrame()
+        switch.setObjectName("SkillPickerTabs")
+        tabs = QHBoxLayout(switch)
+        tabs.setContentsMargins(3, 3, 3, 3)
+        tabs.setSpacing(3)
+        self.modes = []
+        for text, icon in (("顺序步骤", "text"), ("分阶段编排", "flow")):
+            button = QPushButton(text)
+            button.setCheckable(True)
+            button.setAutoExclusive(True)
+            button.setAutoDefault(False)
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setIcon(menu_symbol_icon(icon, size=32))
+            button.toggled.connect(lambda on, b=button, symbol=icon: b.setIcon(
+                menu_symbol_icon(symbol, color="#66ddda" if on else "#a6b8ce", size=32)))
+            button.setMinimumWidth(button.sizeHint().width() + 10)
+            self.modes.append(button)
+            tabs.addWidget(button)
+        mode.addWidget(switch)
+        form.addLayout(mode)
+        staged = original is not None and original.workflow is not None
+        self.steps = StepEditor(original.steps.split("|") if original and not staged else [""])
         form.addWidget(self.steps, 1)
+        self.stages = StageEditor(original)
+        form.addWidget(self.stages, 1)
+        self.modes[1].toggled.connect(self._switch_mode)
+        self.modes[int(staged)].setChecked(True)
+        self._switch_mode(staged)
 
         self.picker = DependencyPicker(self.catalog, set(original.deps.split()) if original else set())
         self.deps = self.picker.checks
@@ -623,9 +933,14 @@ class ProfileEditor(QDialog):
             footer.addWidget(button)
         box.addWidget(bottom)
         screen = self.screen().availableGeometry()
-        height = 662 + max(0, self.fontMetrics().lineSpacing() - 18) * 9
+        height = 706 + max(0, self.fontMetrics().lineSpacing() - 18) * 9
         self.resize(min(840, screen.width()), min(height, screen.height() - 72))
         self._layout_skill()
+
+    def _switch_mode(self, staged):
+        self.error.hide()
+        self.steps.setVisible(not staged)
+        self.stages.setVisible(staged)
 
     def _update_summary(self):
         if self.summary.isHidden():
@@ -655,6 +970,10 @@ class ProfileEditor(QDialog):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        if self.kind == "tool" and hasattr(self, "preview_width"):
+            compact = self.width() < self.preview_width
+            self.preview.setVisible(not compact)
+            self.preview_button.setVisible(compact)
         if self.kind == "method" and hasattr(self, "summary"):
             self._layout_skill()
 
@@ -694,23 +1013,38 @@ class ProfileEditor(QDialog):
         original = self.original
         key = original.id if original and original.custom else "user." + uuid4().hex
         deps = []
+        workflow = None
         if self.kind == "method":
             if self.pending is not None:
                 self.pending = None
                 self._layout_skill()
                 return
             deps = self.picker.selected()
-            parts = [edit.toPlainText().strip() for edit in self.steps.fields]
+            if self.modes[1].isChecked():
+                try:
+                    body, workflow = self.stages.values()
+                except ValueError as exc:
+                    self._invalid(str(exc))
+                    return
+                parts = [body]
+            else:
+                parts = [edit.toPlainText().strip() for edit in self.steps.fields]
             if "" in parts:
                 index = parts.index("")
                 self._invalid(f"请填写第 {index+1} 步，或删除这个步骤。")
                 self.steps.focus_step(index)
                 return
         elif self.kind == "tool":
-            parts = [self.params.text().strip(), self.output.text().strip(), "只发送列出的参数"]
+            self.refresh_preview.stop()
+            try:
+                a = self._tool_entry()
+            except ValueError as exc:
+                self._invalid(str(exc))
+                return
+            return self._save_entry(a, a.id)
         else:
             parts = [s.strip() for s in self.steps.toPlainText().splitlines() if s.strip()]
-        if not all(parts) or any("|" in v for v in parts):
+        if not all(parts) or (workflow is None and any("|" in v for v in parts)):
             self._invalid("请完整填写字段，步骤中请勿使用分隔符 |")
             return
         description = self.desc.toPlainText() if self.kind == "method" else self.desc.text()
@@ -720,7 +1054,10 @@ class ProfileEditor(QDialog):
         a = Entry(key, self.kind, self.name.text().strip(), "我的创建",
                   {"method": "edit", "tool": "settings", "mcp": "link"}[self.kind],
                   False, description.strip(), "|".join(parts), " ".join(deps),
-                  "" if self.kind == "method" else self.endpoint.text().strip())
+                  "" if self.kind == "method" else self.endpoint.text().strip(), workflow=workflow)
+        self._save_entry(a, key)
+
+    def _save_entry(self, a, key):
         try:
             validate_profile(a)
             if any(other.id != key and a.name == other.name for other in self.catalog.values()):

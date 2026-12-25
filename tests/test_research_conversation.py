@@ -19,7 +19,7 @@ class ConversationTests(unittest.TestCase):
         self.sources = [dict(id="d", title="ACE", kind="text", text="ACE supports updates.")]
         self.config = dict(model="test")
 
-    def turn(self, question, *responses):
+    def turn(self, question, *responses, theme="dark"):
         run = prepare_run(self.space, self.sources, question, self.config,
                           web_search=True, paper_search=True, preferences="先讲例子")
         calls, events = [], []
@@ -35,7 +35,7 @@ class ConversationTests(unittest.TestCase):
 
         web, academic = Mock(return_value=[]), Mock(return_value=[])
         with patch("paperreader.research_agent.workflow.retrieve_web_evidence", web):
-            status, answer = execute(run, self.sources, self.config, "", "dark", RunLimit(),
+            status, answer = execute(run, self.sources, self.config, "", theme, RunLimit(),
                                      lambda k, v: events.append((k, v)), model=model, academic=academic)
         web.assert_not_called()
         academic.assert_not_called()
@@ -44,6 +44,14 @@ class ConversationTests(unittest.TestCase):
         run.update(status=status, answer=answer)
         self.space["runs"].append(run)
         return run, calls, events
+
+    def test_chat_keeps_theme_for_immediate_and_routed_replies(self):
+        _, calls, _ = self.turn("你是谁", "我是蛤蟆丸。", theme="naruto")
+        self.assertIn("蛤蟆丸", calls[0][0]["content"])
+        _, calls, _ = self.turn("现在呢", dict(action="chat"), "我是加菲喵。", theme="cat")
+        for messages in calls:
+            self.assertIn("加菲喵", messages[0]["content"])
+            self.assertNotIn("蛤蟆丸", messages[0]["content"])
 
     def test_chat_correction_topic_change_and_scope_resolution(self):
         with patch("paperreader.research_agent.operations.find_passages") as find:

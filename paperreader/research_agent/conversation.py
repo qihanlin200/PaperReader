@@ -1,6 +1,7 @@
 """Bounded dialogue for the coordinator, separate from evidence and private drafts."""
 from .evidence_context import evidence_number, level
 from .nodes.review import validate
+from .memory import current_record, dependencies_for_turn
 from .operations import CITATION, json_object
 
 
@@ -29,7 +30,7 @@ def _legacy_review_issue(run, state):
     if not validate(result, state["requirements"], blocks, originals, state.get("conflicts"), issues):
         return issues[0]
     if any(isinstance(ref, str) and type(evidence_number(ref)) is int
-           for item in result["checks"] for ref in item.get("refs", [])):
+           for item in result.get("checks", []) for ref in item.get("refs", [])):
         return ("独立审查返回了通过，但旧版程序只接受整数形式的引用编号，拒绝了带 E 前缀的编号。"
                 "按现有规则复核编号后校验通过，历史结果仍未发布。")
     return ""
@@ -85,7 +86,8 @@ def side_messages(run):
             for role, key, limit in (("user", "question", 400), ("assistant", "reply", 600))]
 
 
-def recent_messages(space, previous, allowed):
+def recent_messages(space, previous, allowed, *, bindings=None, live=None,
+                    for_map=False, report_only=False):
     """Keep the latest eligible exchanges in order, without copying nested histories."""
     session = space.get("session_id", "default")
     eligible = [r for r in previous if r.get("session_id", "default") == session
@@ -94,11 +96,24 @@ def recent_messages(space, previous, allowed):
     pairs = []
     remaining = 6000
     for run in reversed(eligible):
-        if run.get("id") in superseded or not set(run.get("sources", [])) <= allowed:
+        if run.get("id") in superseded or not current_record(space, run, allowed):
+            continue
+        deps = dependencies_for_turn(run)
+        if live is not None and any(not v or live.get(k) != v for k, v in deps.items()):
             continue
         answer = _outcome(run)
         if not answer:
             continue
+        if for_map:
+            state = run.get("workflow") or {}
+            if (run.get("status") not in ("已完成", "部分完成") or state.get("presentation_skill") == "mindmap"
+                    or (report_only and not (state.get("publication") or state.get("mode") == "research"))):
+                continue
+            # A map needs the selected answer's middle sections, without any other turns or side replies.
+            if bindings is not None:
+                bindings.append(deps)
+            return [dict(role="user", content=excerpt(run["question"], 600)),
+                    dict(role="assistant", content=excerpt(answer, 24000))]
         question = excerpt(run["question"], 600)
         state = run.get("workflow") or {}
         subject = state.get("subject") or state.get("goal")
@@ -115,6 +130,8 @@ def recent_messages(space, previous, allowed):
             suffix = "\n〔研究期间的临时对话，仅供理解指代〕\n" + brief[-min(800, room//3):]
         reply = excerpt(answer, room-len(suffix)) + suffix
         pairs.append((question, reply))
+        if bindings is not None:
+            bindings.insert(0, deps)
         remaining -= len(question) + len(reply)
         if len(pairs) >= 8:
             break

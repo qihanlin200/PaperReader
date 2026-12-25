@@ -15,4 +15,7 @@ class ResearchPageMixin:
                 self.error("无法打开研究空间：" + str(exc))
                 return
             self.workspace_stack.addWidget(self.research_workspace)
+        else:
+            self.research_workspace._report_project = None
+            self.research_workspace.render_chat()
         self.workspace_stack.setCurrentWidget(self.research_workspace)

@@ -5,10 +5,10 @@ from pathlib import Path
 import re
 from urllib.parse import urlsplit
 
-from . import agent_skills, skill_packages
+from . import agent_skills, domain_registry, skill_packages
 from .domain_registry import DomainSkill, discover_domain_skills
 from .storage import atomic_write, content_id
-from .policy import resolve, TOOLS, LOCAL_TOOLS, MCP, PAPER_MCP, WEB_MCP
+from .policy import resolve, report_tools, TOOLS, LOCAL_TOOLS, REPORT_TOOLS, MCP, PAPER_MCP, WEB_MCP
 from .skill_library import SYSTEM_SKILLS
 
 
@@ -28,6 +28,13 @@ class Entry:
     deps: str = ""
     address: str = ""
     archived: bool = False
+    # A staged method carries the Markdown body in steps and its workflow here.
+    workflow: dict = None
+    operation: dict = None
+
+    @property
+    def stages(self):
+        return domain_registry.parse_stage_body(self.steps) if self.workflow is not None else None
 
     @property
     def custom(self):
@@ -35,7 +42,7 @@ class Entry:
 
     @property
     def preview(self):
-        return self.category in ("mcp", "tool") and self.id not in LIVE_TOOLS
+        return self.category in ("mcp", "tool") and self.id not in LIVE_TOOLS and self.operation is None
 
     @property
     def skill(self):
@@ -90,12 +97,14 @@ BUILTINS = (
     Entry("library_qa", "method", "知识库问答", "PaperReader", "document", True,
           "只根据当前授权资料回答，并附原文位置。",
           "定位提问对象|选取相关段落|逐项引用并说明缺口", deps="local.pdf"),
-    Entry("research_card", "method", "研究进度卡片", "PaperReader", "flow", True,
-          "在对话中展示研究目标、任务进度和证据要点。",
-          "读取当前研究目标与子任务|按实际执行状态更新进度和证据|保留查看结果与执行记录的入口"),
+    Entry("research_card", "method", "研究进度", "PaperReader", "flow", True,
+          "在右侧展示动态工作流，在对话中实时显示能力调用和子任务结果。",
+          "跟踪研究目标和节点状态|实时展示调用及返回结果|任务结束后折叠过程并展示结论报告"),
     Entry("answer_layout", "method", "回答排版", "PaperReader", "matrix", True,
-          "保留回答原文，按内容选择合适的展示方式。",
-          "识别原文中的分节、对比和步骤|选择文本、卡片或表格等组件|核对原文完整性，校验失败时回退到 Markdown"),
+          "按报告内容自动选择 Mermaid、Visual Explainer 和 Quarto，保留回答原文。",
+          "识别分节、对比和步骤|按需绘制图表，导出长报告时生成目录|保留正文和原表，工具不可用时使用内置排版",
+          deps=" ".join(REPORT_TOOLS)),
+    _method("mindmap", "flow", True),
     _method('method.impl', 'skills', True, 'local.pdf mcp.git mcp.ctx'),
     Entry("method.critical", "method", "科学批判性思维", "K-Dense", "shield", True,
           "检查一项结论是否有足够的证据支持。",
@@ -168,9 +177,15 @@ BUILTINS = (
           "通过 Bright Data SERP API 搜索公开网页，返回链接和摘要。",
           "公开检索词|网页链接和摘要|发送查询词，可能计费",
           address="https://api.brightdata.com"),
-    Entry("local.mer", "tool", "流程图渲染", "Mermaid", "flow", True,
-          "将已有流程定义渲染为本地图示。",
-          "Mermaid 流程定义或 Markdown 代码块|流程图|本地处理"),
+    Entry("local.mer", "tool", "Mermaid 流程图与时序图", "Mermaid", "flow", True,
+          "在研究报告和 HTML 导出中展示步骤、分支与交互时序。",
+          "Mermaid 图示定义或 Markdown 代码块|流程图、时序图等|本地渲染"),
+    Entry("local.visual_explainer", "tool", "Visual Explainer 条形图", "Visual Explainer", "pulse", True,
+          "在研究报告中绘制同单位的指标对比和各篇论文的引用片段数。",
+          "双列数值表或至少三篇论文的引用|SVG 条形图，保留原表和出处|内置条形图组件，本地渲染"),
+    Entry("local.quarto", "tool", "Quarto 报告排版", "Quarto", "document", True,
+          "导出长篇 HTML 研究报告时生成目录与章节编号。不可用时自动使用内置目录。",
+          "包含 3 至 100 个章节，且带引用或达到 1200 字符的报告|可跳转目录和章节编号|本地调用 Quarto，仅处理章节占位符"),
     Entry("mcp.git", "mcp", "GitHub", "GitHub", "branch", False,
           "按关键词查找公开仓库，或在提问指定的仓库中搜索源码、读取文件和提交记录。",
           "搜索公开仓库~search_repositories|搜索源码~search_code|读取文件~get_file_contents|查看提交~get_commit|提交历史~list_commits",
@@ -225,8 +240,12 @@ def validate_profile(a):
             or a.category not in ("method", "tool", "mcp")):
         raise ValueError("自定义项目标识无效")
     if a.archived is not False or not all(isinstance(v, str) and len(v) <= 8000
-                                          for k, v in asdict(a).items() if k not in ("default", "archived")):
+                                          for k, v in asdict(a).items() if k not in ("default", "archived", "workflow", "operation")):
         raise ValueError("项目字段无效或过长")
+    if a.workflow is not None:
+        domain_registry.validate_workflow(a.workflow)
+        if a.category != "method" or not a.stages:
+            raise ValueError("请完整填写五个阶段，指令中请勿重复使用阶段二级标题。")
     if not a.name.strip() or len(a.name) > 48 or not a.description.strip() or not a.steps.strip():
         raise ValueError("请填写名称、适用场景和执行内容")
     if not a.skill:
@@ -234,6 +253,11 @@ def validate_profile(a):
         if (u.scheme != "https" or not u.hostname or u.username is not None or u.query or u.fragment
                 or any(c.isspace() for c in a.address)):
             raise ValueError("请填写不含凭据、参数和片段的 HTTPS 地址")
+    if a.operation is not None:
+        from .openapi_tools import validate
+        validate(a.operation)
+        if a.category != "tool" or a.address != a.operation["server"] + a.operation["path"]:
+            raise ValueError("OpenAPI 工具配置与接口地址不一致")
     if a.category == "tool" and len(a.steps.split("|")) != 3:
         raise ValueError("工具需要输入、输出与数据范围")
     if a.category == "mcp" and any(not re.fullmatch(r"[a-zA-Z0-9_.-]{1,100}", t)
@@ -242,6 +266,10 @@ def validate_profile(a):
 
 
 def custom_document(a):
+    if a.workflow is not None:
+        manifest = dict(id=agent_skills.slug(a.id), description=a.description,
+                        when=a.description, workflow=a.workflow)
+        return domain_registry.staged_text(manifest, a.stages, display_name=a.name)
     body = "# " + a.name + "\n\n" + agent_skills.numbered(a.steps.split("|"))
     metadata = {"display-name": a.name, "author": a.source}
     if len(a.description) > 1024:
@@ -274,8 +302,11 @@ def load_profiles(root):
                     raise ValueError("自定义技能标识无效")
                 doc = agent_skills.read(path.parent / "methods" / agent_skills.slug(key))
                 item.update(name=doc.metadata["display-name"],
-                            description=doc.metadata.get("paperreader-when", doc.description),
-                            steps="|".join(agent_skills.steps_from(doc.body)))
+                            description=doc.metadata.get("paperreader-when", doc.description))
+                if doc.metadata.get("paperreader-editor") == "stages":
+                    item.update(steps=doc.body, workflow=domain_registry.manifest_for(doc).get("workflow", {}))
+                else:
+                    item["steps"] = "|".join(agent_skills.steps_from(doc.body))
             a = Entry(**item)
             validate_profile(a)
             if key != a.id:
@@ -318,7 +349,7 @@ def save_profiles(root, data):
         text = custom_document(a)
         if not target.exists() or target.read_text("utf-8") != text:
             atomic_write(target, text)
-        custom[key] = {k: v for k, v in item.items() if k not in {"name", "description", "steps"}}
+        custom[key] = {k: v for k, v in item.items() if k not in {"name", "description", "steps", "workflow"}}
     atomic_write(path, json.dumps({**data, "custom": custom}, ensure_ascii=False, indent=2))
 
 
@@ -337,7 +368,7 @@ def layers(data, project=None, turn=None):
 
 
 def effective(a, scopes):
-    result = dict(enabled=a.default, preferred=False, ask=a.preview, connected=False,
+    result = dict(enabled=a.default, preferred=False, ask=a.preview or a.operation is not None, connected=False,
                   grant=[])
     if a.id in MCP and a.default:
         result.update(connected=True, grant=a.steps.split("|"))
@@ -354,6 +385,8 @@ def effective(a, scopes):
             result["preferred"] = override.get("preferred", result["preferred"])
             if "grant" in override:
                 result["grant"] = [t for t in result["grant"] if t in override["grant"]]
+    if a.preview:
+        result["enabled"] = False
     if a.system:
         # Older releases exposed switches for the two built-in task handlers.
         result["enabled"] = True
@@ -384,6 +417,8 @@ def document_steps(doc):
 
 
 def method_profile(a, question=""):
+    if a.custom and a.workflow is not None:
+        return DomainSkill(a.id, a.name, a.description, a.workflow, a.stages)
     if a.custom:
         # Use the same snapshot selected by the caller, including legacy profiles.
         doc = agent_skills.Document({"name": agent_skills.slug(a.id), "description": a.description},
@@ -394,10 +429,23 @@ def method_profile(a, question=""):
         doc = agent_skills.read(folder)
     steps = a.steps.split("|") if a.id in UPSTREAM else ()
     instructions = agent_skills.instructions(doc, folder, question, steps=steps)
+    # The planner already sees the full handbook. These built-in methods teach
+    # a process, unlike skills whose templates are needed to produce the answer.
+    if steps and not a.custom and a.id in {"method.mem", "method.opt", "method.eval",
+                                          "method.critical", "method.debug", "method.hyp"}:
+        instructions["report"] = f"\n{a.name}（仅参考与原问有关的做法）：" + "；".join(steps)
     instructions.update(draft=f"按{a.name}检查证据缺口，不能将设想当作实测。",
                         evaluate="检查是否达到所选方法中的验证条件，不新增用户未要求的任务。",
                         summary=f"按{a.name}只总结有依据的内容，不宣称未执行的操作。")
     return DomainSkill(a.id, a.name, a.description, {}, instructions)
+
+
+def report_access(data, project, ceiling):
+    """Reopening an existing report must respect current global and project restrictions."""
+    scope = layers(data, project)
+    if "library" not in ceiling["tools"] or not effective(CATALOG["library"], scope)["enabled"]:
+        return frozenset()
+    return frozenset(k for k in report_tools(ceiling) if effective(CATALOG[k], scope)["enabled"])
 
 
 def runtime_settings(data, project, turn=None):
@@ -410,10 +458,12 @@ def runtime_settings(data, project, turn=None):
             settings[k] = effective(domain_entry(dict(meta, origin="user")), scope)
     skills = set(SYSTEM_CATEGORIES)
     active = {k for k, v in settings.items() if v["enabled"]}
-    skills.update(active - LIVE_TOOLS)
+    http = {k: a for k, a in catalog.items() if k in active and a.operation is not None}
+    skills.update(active - LIVE_TOOLS - http.keys())
     skills.difference_update(set(settings) - active)
     methods = {k: a for k, a in catalog.items() if a.category == "method" and k in skills and not a.system}
-    return dict(skills=sorted(skills), tools=sorted(active & LIVE_TOOLS),
+    return dict(skills=sorted(skills), tools=sorted((active & LIVE_TOOLS) | ({"openapi"} if http else set())),
+                get_tools=http,
                 preferred=sorted(k for k in active if settings[k]["preferred"]),
                 ask=sorted(k for k in active if settings[k]["ask"]),
                 methods=methods, mcp={k: dict(tools=[g.partition("~")[2] for g in settings[k]["grant"]])
@@ -429,14 +479,22 @@ def authorize_run(settings, policy, sources, paper, web, confirm, *, catalog=Fal
     if not paper or catalog:
         active.difference_update(PAPER_MCP | {"crossref"})
     if not web or catalog:
-        active.difference_update(WEB_MCP | {"web"})
+        active.difference_update(WEB_MCP | {"web", "openapi"})
+    approved = []
+    if "openapi" in active:
+        for k, entry in settings.get("get_tools", {}).items():
+            if k in policy.get("get_tools", settings["get_tools"]) and (k not in settings["ask"] or confirm(entry)):
+                approved.append(k)
+    if not approved:
+        tools.discard("openapi")
     if "library" in active and not catalog:
+        active.update(tools.intersection(REPORT_TOOLS))
         if any(s.get("kind") == "paper" for s in sources):
             active.update({"local.pdf", "local.table"} & tools)
         if any(s.get("title", "").lower().endswith((".csv", ".tsv")) for s in sources):
             active.update({"local.stat", "local.chart"} & tools)
         if any(s.get("kind") == "text" for s in sources):
-            active.update({"local.check", "local.match", "local.html", "local.bib", "local.mer"} & tools)
+            active.update({"local.check", "local.match", "local.html", "local.bib"} & tools)
         if len(sources) > 1:
             active.update({"local.match"} & tools)
         if web and active & (WEB_MCP | {"web"}):
@@ -453,13 +511,18 @@ def authorize_run(settings, policy, sources, paper, web, confirm, *, catalog=Fal
         tools.difference_update(LOCAL_TOOLS)
     restrictions = dict(skills=settings["skills"], tools=sorted(tools & TOOLS),
                         local_tools=sorted(tools - TOOLS))
+    if approved:
+        restrictions["get_tools"] = sorted(approved)
     if "local.pdf" not in tools and not catalog:
         restrictions["sources"] = [s["id"] for s in sources if s.get("kind") != "paper"]
     return resolve(policy, restrictions)
 
 
 def version(settings):
-    return content_id({**settings, "methods": {k: asdict(a) for k, a in settings["methods"].items()}})
+    payload = dict(settings)
+    for group in ("methods", "get_tools"):
+        payload[group] = {k: asdict(a) for k, a in settings.get(group, {}).items()}
+    return content_id(payload)
 
 
 def live_guard(root, project, turn, settings, existing):
@@ -477,7 +540,8 @@ def live_guard(root, project, turn, settings, existing):
                 current = runtime_settings(load_profiles(root), project, turn)
                 if (set(settings["tools"]) - set(current["tools"])
                         or set(settings["skills"]) - set(current["skills"])
-                        or (set(current["ask"]) - set(settings["ask"])) & set(settings["tools"])
+                        or (set(current["ask"]) - set(settings["ask"])) & (set(settings["tools"]) | settings.get("get_tools", {}).keys())
+                        or any(current["get_tools"].get(k) != a for k, a in settings.get("get_tools", {}).items())
                         or any(current["mcp"].get(k) != v for k, v in settings.get("mcp", {}).items())
                         or any(current["methods"].get(k) != a for k, a in settings["methods"].items())):
                     return False

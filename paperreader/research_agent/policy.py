@@ -11,9 +11,10 @@ from .storage import content_id
 PAPER_MCP = {"mcp.arx", "mcp.oa"}
 WEB_MCP = {"mcp.ctx", "mcp.git", "mcp.hf", "mcp.brightdata"}
 MCP = PAPER_MCP | WEB_MCP
-TOOLS = {"library", "crossref", "web"} | MCP
+TOOLS = {"library", "crossref", "web", "openapi"} | MCP
+REPORT_TOOLS = ("local.mer", "local.visual_explainer", "local.quarto")
 LOCAL_TOOLS = {"local.pdf", "local.table", "local.stat", "local.chart", "local.check",
-               "local.html", "local.match", "local.bib", "local.mer"}
+               "local.html", "local.match", "local.bib", *REPORT_TOOLS}
 DEFAULTS = {"parallelism": 3, "max_searches": 8, "max_supplements": 2,
             "max_revisions": 2, "max_model_calls": 36}
 MINIMUM = {"parallelism": 1, "max_model_calls": 0}
@@ -41,7 +42,7 @@ def resolve(*layers):
                 if type(value) is not int or value < MINIMUM.get(key, 0):
                     raise ValueError(f"无效的研究上限 {key}")
                 policy[key] = min(value, policy[key])
-            elif key in ("tools", "skills", "sources", "local_tools"):
+            elif key in ("tools", "skills", "sources", "local_tools", "get_tools"):
                 if not isinstance(value, list) or any(not isinstance(v, str) or not v for v in value):
                     raise ValueError(f"无效的权限清单 {key}")
                 if key == "tools" and set(value) - TOOLS:
@@ -66,6 +67,13 @@ def policy_guard(root, project, policy):
 
 def skill_enabled(policy, name):
     return "skills" not in policy or name in policy["skills"]
+
+
+def report_tools(policy):
+    """An explicit local allowlist, including an empty one, applies to output too."""
+    if not skill_enabled(policy, "answer_layout"):
+        return frozenset()
+    return frozenset(REPORT_TOOLS).intersection(policy.get("local_tools", REPORT_TOOLS))
 
 
 def permitted_sources(sources, policy):

@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QPushButton, QPlainTextEdit, QDialog
 from tests.ui.base import WindowTestCase
 from paperreader.research_agent.execution_path import trace_payload
 from paperreader.research_agent.storage import current_session, session_history
+from paperreader.research_agent.service import prepare_run
 from paperreader.research_agent.workflow import execute
 
 
@@ -122,7 +123,7 @@ class SessionTests(WindowTestCase):
         bar = area.verticalScrollBar()
         self.assertGreater(bar.maximum(), 0)
         bar.setValue(0)
-        w.work_tabs.setCurrentIndex(4)
+        w.work_tabs.setCurrentIndex(3)
         def model(config, key, messages, **kwargs):
             if "判断用户当前的意图" in messages[0]["content"]:
                 return '{"action":"chat"}'
@@ -171,6 +172,23 @@ class SessionTests(WindowTestCase):
         self.assertTrue(w.is_research(run))
         self.assertTrue(w.research_mode.isChecked())
 
+    def test_worker_removes_stale_derived_answers_from_saved_history(self):
+        sources = self.space["sources"]
+        original = prepare_run(self.space, sources, "查询原文", self.window.config)
+        original.update(status="已完成", answer="旧原文", evidence=[dict(id="doc", text="private article")])
+        self.space["runs"].append(original)
+        summary = self.submit("概括一下", self.chat)
+        self.assertEqual(summary["scope"]["history_sources"], ["doc"])
+        self.assertFalse(summary["evidence"])
+        sources[0]["text"] = "revised"
+        current = self.submit("继续", self.chat)
+        self.assertEqual(current["conversation"], [])
+        self.assertEqual(current["scope"]["history_sources"], [])
+        saved = self.w.store.load()[0]["runs"][-1]
+        self.assertEqual(saved["conversation"], [])
+        self.assertNotIn("旧原文", saved["history"])
+        self.assertNotIn(summary["answer"], saved["history"])
+
     def test_new_session_scopes_tabs_memory_and_drafts(self):
         w = self.w
         old = self.submit("old private", self.chat)
@@ -190,7 +208,7 @@ class SessionTests(WindowTestCase):
         self.assertFalse(w.evidence_groups(self.space))
         w.open_detail(QUrl("research-trace:0"))
         self.assertIsNone(w.detail_run)
-        w.work_tabs.setCurrentIndex(4)
+        w.work_tabs.setCurrentIndex(3)
         self.assertFalse(w.chat.snapshot[1])
         w.work_tabs.setCurrentIndex(0)
         new = self.submit("new private", self.chat)
@@ -254,6 +272,43 @@ class SessionTests(WindowTestCase):
         self.assertEqual(result["question"], "如何实现 Agentic Context Engineering？")
         self.assertEqual(len(self.space["runs"]), 2)
 
+    def test_query_mindmap_uses_one_call_and_survives_switching_tabs(self):
+        from paperreader.ui.research_mindmap import MindmapCanvas
+        w = self.w
+        prior = self.submit("解释上下文自进化", self.chat)
+        self.assertFalse(w.findChildren(MindmapCanvas))
+        original = prior["answer"]
+        w.research_mode.setChecked(True)
+        w.deep_search.setChecked(True)
+        requests = []
+
+        def model(config, key, messages, **options):
+            requests.append(messages)
+            return '{"label":"反馈","children":[{"label":"更新","children":[{"label":"规则"}]}]}'
+
+        run = self.submit("把上面的回答整理成一张思维导图", model)
+        self.assertEqual(run["status"], "已完成")
+        self.assertEqual(len(requests), 1)
+        self.assertEqual(requests[0][-1]["content"], original)
+        self.assertNotIn("mindmap", prior["workflow"])
+        self.assertEqual(run["workflow"]["usage"]["model_calls"], 1)
+        self.assertFalse(run["academic"] or w.has_report(run))
+        card = w.turn_rows[run["id"]][-1]
+        canvas = card.findChild(MindmapCanvas)
+        self.assertTrue(canvas.isVisible())
+        self.assertEqual(canvas.root["label"], "反馈")
+        self.assertEqual(w.work_tabs.currentIndex(), 0)
+        w.work_tabs.setCurrentIndex(3)
+        w.work_tabs.setCurrentIndex(0)
+        self.assertEqual(card.findChildren(MindmapCanvas), [canvas])
+        self.create("新会话")
+        self.assertNotIn(run["id"], w.turn_rows)
+        w.space_list.setCurrentItem(w.space_list.currentItem().parent().child(0))
+        self.app.processEvents()
+        reopened = w.turn_rows[run["id"]][-1].findChild(MindmapCanvas)
+        self.assertEqual(reopened.root, run["workflow"]["mindmap"])
+        self.assertEqual(len(requests), 1)
+
     def test_followup_reaches_router_and_answer_with_previous_messages(self):
         self.submit("解释上下文演化", self.chat)
         run = self.submit("换个例子", self.chat)
@@ -283,6 +338,85 @@ class SessionTests(WindowTestCase):
         self.assertEqual(w.store.load()[0]["runs"][0]["trace_models"], run["trace_models"])
         self.create("另一个会话")
         self.assertEqual(w.tabs.indexOf(pane), -1)
+
+    def test_research_stream_via_sse_to_reviewed_report(self):
+        """Exercise Qt worker, real graph, local retrieval, SSE decoder and publication."""
+        from threading import Event
+        w = self.w
+        self.space["sources"][0].update(title="Alpha", text="Alpha uses incremental updates.")
+        w.research_mode.setChecked(True)
+        w.composer.setPlainText("如何实现 Alpha？")
+        proceed = Event()
+        draft = Event()
+
+        async def transport(url, headers, payload, consume, cancel, request_id):
+            system = payload["messages"][0]["content"]
+
+            def delta(text):
+                consume("data: " + json.dumps(dict(choices=[dict(delta=dict(content=text))])))
+
+            if "仅定位用户" in system:
+                delta('{"source":"library","purpose":"apply"}')
+            elif "制定研究计划" in system:
+                delta(json.dumps(dict(tasks=[dict(title="解析机制", question="Alpha", independent_check=True)])))
+            elif "你是研究与通用对话助手" in system:
+                delta("第一段")
+                proceed.wait(4)
+                delta("第二段【E1】")
+            elif "评估关键主张" in system:
+                delta(json.dumps(dict(action="finish", updates=[
+                    dict(id=1, finding="增量更新", status="足够", refs=[1])])))
+            elif "综合子任务结果" in system:
+                delta("增量更新")
+                draft.wait(4)
+                delta("【E1】")
+            elif "独立审查最终草稿" in system:
+                delta(json.dumps(dict(verdict="PASS", covers_request=True,
+                                      checks=[dict(goal=1, status="met", blocks=["B1"])])))
+            else:
+                raise AssertionError(system[:80])
+            consume("data: [DONE]")
+
+        def wait_for(test):
+            deadline = time.monotonic() + 5
+            while w.active and not test() and time.monotonic() < deadline:
+                self.app.processEvents()
+                time.sleep(.01)
+            self.assertTrue(test(), run["trace"])
+
+        with patch("paperreader.services.network.cancellable_stream", new=transport):
+            w.start()
+            run = self.space["runs"][-1]
+            _, reply, _, _, card = w.turn_rows[run["id"]]
+            thinking = card.thinking
+            try:
+                self.assertEqual([w.tabs.tabText(i) for i in range(3)], ["工作流", "执行追踪", "引用"])
+                self.assertTrue(w.workflow_panel.isVisible())
+                wait_for(lambda: any(r.body.text() == "第一段 ▍" for r in thinking.rows))
+                self.assertEqual(w.graph.buttons["task-1"].node["status"], "执行中")
+                self.assertTrue(any(r.title.text() == "调用能力库" and "知识库检索" in r.tag.text()
+                                    for r in thinking.rows))
+                self.assertTrue(any(r.title.text() == "调用结果" and "Alpha" in r.body.text()
+                                    for r in thinking.rows))
+                proceed.set()
+                wait_for(lambda: any("已生成 4 字" in r.body.text() for r in thinking.rows))
+                self.assertTrue(any(r.title.text() == "子任务结果" and "第一段第二段" in r.body.text()
+                                    for r in thinking.rows))
+                self.assertFalse(reply.isVisible())
+                self.assertNotIn("stream_answer", run)
+            finally:
+                proceed.set()
+                draft.set()
+                wait_for(lambda: not w.active)
+        self.assertEqual(run["status"], "已完成", run["trace"])
+        self.assertFalse(thinking.toggle.isChecked())
+        self.assertIn("结论报告", reply.text())
+        self.assertEqual(run["answer"], "增量更新【E1】")
+        self.assertFalse(w.activity_streams)
+        thinking.toggle.click()
+        self.assertTrue(any("第一段第二段" in r.body.text() for r in thinking.rows))
+        self.assertFalse(any("独立审查最终草稿" in r.body.text() for r in thinking.rows))
+        self.assertTrue(reply.isVisible())
 
     def test_dns_diagnostics_then_retry_original_question(self):
         def offline(*args, **kwargs):
@@ -319,7 +453,7 @@ class SessionTests(WindowTestCase):
         w.send_or_stop()
         self.assertFalse(w.active[2].stop.is_set())
         w.on_event("workflow", (dict(mode="research", tasks=[], path_step="plan"), []))
-        self.assertIsNone(w.expanded_turn)
+        self.assertNotEqual(w.path_view.run_id, run["id"])
         w.on_event("done", ("失败", "network"))
         self.assertEqual(w.composer.toPlainText(), "unsent")
         self.assertNotIn(run["id"], w.turn_rows)

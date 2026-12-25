@@ -67,6 +67,38 @@ if __name__ == "__main__":
 
 
 class ResearchSizingTests(WindowTestCase):
+    def test_thinking_title_breathes_only_during_visible_active_research(self):
+        self.window.show()
+        self.window.toggle_research()
+        workspace = self.window.research_workspace
+        run = dict(id="thinking", question="研究问题", answer="", status="运行中",
+                   evidence=[], trace=[], workflow={"mode": "research"})
+        workspace.render_discussion({"runs": [run]})
+        self.app.processEvents()
+        thinking = workspace.turn_rows[run["id"]][-1].thinking
+        pulse = thinking.breath
+        self.assertEqual(pulse.state(), pulse.State.Running)
+        pulse.setCurrentTime(pulse.duration() // 2)
+        dim = thinking.title_opacity.opacity()
+        self.assertTrue(0.5 < dim < 1.0)
+        thinking.bind(run, {}, "运行中")
+        self.assertEqual(thinking.title_opacity.opacity(), dim)
+        pulse.setCurrentTime(pulse.duration())
+        self.assertAlmostEqual(thinking.title_opacity.opacity(), 1.0)
+
+        thinking.hide()
+        self.assertEqual(pulse.state(), pulse.State.Stopped)
+        thinking.show()
+        self.assertEqual(pulse.state(), pulse.State.Running)
+        for status in ("已暂停", "正在停止", "已完成"):
+            thinking.bind(run, {}, "运行中")
+            pulse.setCurrentTime(pulse.duration() // 2)
+            if status == "已完成":
+                run["status"] = status
+            thinking.bind(run, {}, status)
+            self.assertEqual(pulse.state(), pulse.State.Stopped)
+            self.assertEqual(thinking.title_opacity.opacity(), 1.0)
+
     def test_full_answer_only_for_partial_preview(self):
         from paperreader.research_agent.answer_layout import layout_blocks, local_layout
 
@@ -118,19 +150,32 @@ class ResearchSizingTests(WindowTestCase):
         workspace = self.window.research_workspace
         run = dict(id="stream-height", question="如何实现长程 agent？", answer="",
                    status="运行中", evidence=[], trace=[],
-                   workflow={"mode": "research", "goal": "研究长程 Agent", "tasks": []},
-                   stream_answer="\n\n".join(["Streaming result"] * 80))
+                   workflow={"mode": "research", "goal": "研究长程 Agent", "tasks": []})
+        run["trace"] = [["2026-01-01T00:00:00", "调用工具 · 读取"] for _ in range(30)]
         workspace.render_discussion({"runs": [run]})
-        self.app.processEvents()
         row, reply, *_ = workspace.turn_rows[run["id"]]
-        previous = reply.minimumHeight()
-        self.assertGreater(previous, 500)
-        run.pop("stream_answer")
+        thinking = workspace.turn_rows[run["id"]][-1].thinking
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            QTest.qWait(20)
+            if thinking.height() > thinking.body.height() and thinking.body.verticalScrollBar().maximum() > 0:
+                break
+        previous = thinking.height()
+        cap = min(thinking.body.MAX_HEIGHT, round(workspace.discussion_space.viewport().height() * .6))
+        self.assertEqual(thinking.body.height(), cap)
+        self.assertGreater(thinking.body.verticalScrollBar().maximum(), 0)
+        self.assertTrue(thinking.toggle.isChecked())
         run.update(status="已完成", answer="最终结论")
         workspace.render_discussion({"runs": [run]})
-        self.app.processEvents()
+        QTest.qWait(60)
+        self.assertFalse(thinking.toggle.isChecked())
+        self.assertIn("最终结论", reply.text())
         self.assertLess(reply.minimumHeight(), 150)
         self.assertLess(row.height(), previous)
+        thinking.toggle.click()
+        QTest.qWait(60)
+        self.assertEqual(thinking.body.verticalScrollBar().value(), 0)
+        self.assertGreater(thinking.body.verticalScrollBar().maximum(), 0)
 
     def test_wrapped_label_shrinks_when_viewport_widens(self):
         from paperreader.ui.research_overview import WrappedOverviewLabel

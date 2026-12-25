@@ -1,12 +1,12 @@
 ---
 name: research-card
-description: 在主对话展示研究目标、子任务、证据要点与进度，并提供展开入口
+description: 跟踪研究目标和工作流，在主对话中实时展示能力调用和子任务结果
 metadata:
   paperreader-when: 仅当本轮意图为研究；普通问答、常识解释及对已有结论的普通追问不加载
   author: PaperReader
-  display-name: 研究进度卡片
-  paperreader-source: 研究流程的任务状态和证据；不自行检索或改写回答
-  paperreader-output: 可展开的研究卡片；研究结束后保留结果与执行记录入口
+  display-name: 研究进度
+  paperreader-source: 工作流节点、执行事件和已核对的研究结果
+  paperreader-output: 右侧纵向工作流和对话中的可折叠执行过程
 ---
 
-研究卡片只展示研究流程中已产生的目标、步骤、证据和状态，不编造进度或结论。
+根据实际运行事件更新工作流和对话。研究结束后折叠执行过程，展示通过审查的结论报告。未发布时说明原因。

@@ -28,7 +28,7 @@ class AgentSkillTests(unittest.TestCase):
 
     def test_all_bundled_documents_have_standard_names(self):
         folders = [*skills.BUNDLED.glob("*/SKILL.md"), *domain_registry.DOMAIN_ROOT.glob("*/SKILL.md")]
-        self.assertEqual(len(folders), 19)
+        self.assertEqual(len(folders), 20)
         for path in folders:
             doc = skills.read(path.parent)
             self.assertEqual(path.parent.name, doc.name)
@@ -192,6 +192,49 @@ class AgentSkillTests(unittest.TestCase):
         self.assertNotIn("第一行", (self.root / "skills/capabilities.json").read_text())
         self.assertEqual(cap.entries(cap.load_profiles(self.root))[item.id], item)
         self.assertIn("第一行", cap.profile_files(item, self.root)[1]["SKILL.md"].decode())
+
+    def test_staged_method_round_trip_and_runtime(self):
+        stages = {key: f"核对 {key} | {title}" for key, title in skills.STAGES.items()}
+        workflow = dict(min_tasks=1, max_tasks=2, max_supplements=0)
+        item = cap.Entry("user." + "c"*32, "method", "复现检查", "我的创建", "edit", False,
+                         "实验复现", domain_registry.stage_body(stages), "local.stat", workflow=workflow)
+        config = {"custom": {item.id: asdict(item)}, "layers": {"global": {item.id: {"enabled": True}}}}
+        cap.save_profiles(self.root, config)
+        self.assertNotIn("核对", (self.root / "skills/capabilities.json").read_text())
+        loaded = cap.load_profiles(self.root)
+        self.assertEqual(cap.entries(loaded)[item.id], item)
+        package, files = cap.profile_files(item, self.root)
+        self.assertEqual(list(files), ["SKILL.md"])
+        doc = skills.read(self.root / "skills/methods" / package)
+        self.assertEqual(domain_registry.stages(doc), stages)
+        self.assertEqual(domain_registry.manifest_for(doc)["workflow"], workflow)
+        settings = cap.runtime_settings(loaded, "project")
+        selected = cap.method_profile(settings["methods"][item.id])
+        self.assertEqual(selected.instructions, stages)
+        self.assertEqual(selected.workflow, workflow)
+        disabled = cap.runtime_settings(loaded, "project", {item.id: {"enabled": False}})
+        self.assertNotIn(item.id, disabled["methods"])
+
+        calls = []
+
+        def model(config, key, messages, **kwargs):
+            calls.append(str(messages))
+            if len(calls) == 1:
+                return json.dumps(dict(source="library", domain_skills=[item.id]))
+            return "核对完成【E1】"
+
+        sources = [dict(id="alpha", kind="text", title="alpha.txt", text="alpha 实验记录")]
+        policy = cap.authorize_run(settings, resolve(), sources, False, False, self.fail)
+        run = prepare_run({"id": "project"}, sources, "仅本地 实验复现 alpha", {"model": "fake"}, policy=policy)
+        limit = RunLimit()
+        limit.capabilities = settings
+        status, _ = execute(run, sources, {"model": "fake"}, "", "dark", limit, lambda *_: None, model=model)
+        self.assertEqual(status, "已完成")
+        self.assertEqual(run["workflow_profile"], workflow)
+        self.assertIn(stages["answer"], calls[-1])
+        for key in ("plan", "draft", "evaluate", "summary"):
+            self.assertEqual(run[f"domain_{key}_prompt"], stages[key])
+            self.assertNotIn(stages[key], calls[-1])
 
     def test_real_workflow_selection_only_sends_selected_review(self):
         entry = cap.CATALOG["method.review"]

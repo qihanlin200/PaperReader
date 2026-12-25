@@ -186,7 +186,6 @@ class ResearchTrace(QWidget):
     export_requested = Signal()
     node_requested = Signal(str)
     mode_changed = Signal()
-    pulse = Signal(QColor)
 
     def __init__(self):
         super().__init__()
@@ -302,6 +301,16 @@ class ResearchTrace(QWidget):
             row.marker.movie = self.run_icon.movie
             row.marker.update()
 
+    def hideEvent(self, event):
+        self.clock.stop()
+        super().hideEvent(event)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self.run_icon.running:
+            self.clock.start()
+            self.update_clock()
+
     def update_clock(self):
         self.run_icon.phase = (self.run_icon.phase + 1) % 24
         self.run_icon.update()
@@ -309,7 +318,6 @@ class ResearchTrace(QWidget):
             phase = self.header.phase = (self.header.phase + 1) % BREATH_FRAMES
             self.header.update()
             pulse = breath_color(phase)
-            self.pulse.emit(pulse)
             for button in self.headers.values():
                 if button.isVisible() and button.node.get("status") == "执行中":
                     button.pulse = pulse
@@ -575,7 +583,7 @@ class ResearchTrace(QWidget):
         self.started = datetime.fromisoformat(started) if started else None
         self.ended = datetime.fromisoformat(ended) if ended and not self.run_icon.running else None
         self.elapsed.setVisible(self.started is not None)
-        if self.run_icon.running:
+        if self.run_icon.running and self.isVisible():
             self.clock.start()
         else:
             self.clock.stop()

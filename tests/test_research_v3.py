@@ -14,10 +14,12 @@ from paperreader.research_agent.interactions import receive, snapshot_question, 
 from paperreader.research_agent.nodes.review import validate
 from paperreader.research_agent.operations import RunLimit
 from paperreader.research_agent.policy import Allowance, Exhausted, read_policy, resolve
+from paperreader.research_agent.presentation import REPORT_VOICE
 from paperreader.research_agent.service import prepare_run, execute_run
 from paperreader.research_agent.storage import ResearchStore, session_history
 from paperreader.research_agent.workflow import execute
 from paperreader.services.analysis import AnalysisStopped
+from paperreader.services.persona import assistant_name
 
 
 class ResearchLoopTests(unittest.TestCase):
@@ -74,9 +76,45 @@ class ResearchLoopTests(unittest.TestCase):
             return json.dumps(getattr(self, "repair", {}))
         return "{}"
 
-    def execute(self):
-        return execute(self.run, self.sources, self.config, "", "dark", self.limit,
+    def execute(self, theme="dark"):
+        return execute(self.run, self.sources, self.config, "", theme, self.limit,
                        lambda k, v: self.events.append((k, v)), model=self.model, academic=self.external)
+
+    def test_theme_stops_when_conversation_routes_to_research(self):
+        self.assertEqual(self.execute("cat")[0], "已完成")
+        self.assertIn(assistant_name("cat"), self.calls[0][0])
+        self.assertIn("仅定位用户", self.calls[1][0])
+        self.assertTrue(any("150 字内初步判断" in s for s, _ in self.calls))
+        for system, _ in self.calls[1:]:
+            self.assertNotIn(assistant_name("cat"), system)
+            self.assertNotIn("本喵大人", system)
+
+    def test_forced_research_draft_and_edit_are_identical_across_themes(self):
+        # The opening from R07 may legitimately be in an earlier conversation.
+        opening = "老夫刚打了个盹，梦里见人把“代码检索不用向量”的告示，贴到了所有记忆库门口。"
+        requests = []
+        for theme in ("dark", "naruto", "cat"):
+            with self.subTest(theme=theme):
+                self.calls.clear()
+                self.limit = RunLimit()
+                self.run = prepare_run(self.space, self.sources, "解释 alpha", self.config,
+                                       history=opening, force_research=True, preferences="先给出例子")
+                self.verdicts = [dict(verdict="REWORK", issues=[
+                    dict(block=2, goal=2, reason="步骤顺序错误", suggestion="回读 E1")])]
+                self.drafts = ["原理【E1】\n\n有误【E1】", json.dumps(dict(replacements=["接入【E1】"]))]
+                self.assertEqual(self.execute(theme), ("已完成", "原理【E1】\n\n接入【E1】"))
+                self.assertIn(opening, self.calls[0][1])
+                for system, _ in self.calls:
+                    self.assertNotIn(assistant_name(theme), system)
+                authors = [(s, u) for s, u in self.calls if "综合子任务" in s]
+                self.assertEqual(len(authors), 2)
+                self.assertIn("先给出例子", authors[0][0])
+                for system, prompt in authors:
+                    self.assertIn(REPORT_VOICE, system)
+                    self.assertNotIn(opening, prompt)
+                requests.append(authors)
+        self.assertEqual(requests[0], requests[1])
+        self.assertEqual(requests[0], requests[2])
 
     def test_large_skill_only_reaches_coordinator_with_relevant_reference(self):
         key = "method.creator"
@@ -336,6 +374,82 @@ class ResearchLoopTests(unittest.TestCase):
         self.assertEqual(self.audits[0]["citations"], {"B1": ["E1"], "B2": ["E1"]})
         self.assertEqual(self.run["workflow"]["publication"]["cited"], [1])
         self.assertEqual(len(self.audits), 1)
+
+    def test_review_form_binds_revisions_and_inputs_without_copying_ids(self):
+        self.verdicts = [dict(verdict="REWORK", issues=[dict(block="2", goal=2, reason="改正步骤")])]
+        self.drafts.append(json.dumps(dict(replacements=["修订后的步骤【E1】"])))
+        self.check = dict(verdict="PASS", covers_request=True, coverage=[[1], ["2"]])
+        self.assertEqual(self.execute(), ("已完成", "原理【E1】\n\n修订后的步骤【E1】"))
+        self.assertEqual(self.audits[-1]["form"], dict(verdict=None, covers_request=None, coverage=[[], []]))
+        state = self.run["workflow"]
+        self.assertEqual(state["revision_history"][0]["blocks"], [2])
+        self.assertEqual(state["issue_ledger"][0]["status"], "已解决")
+        audit = state["final_reviews"][-1]
+        self.assertEqual(audit["protocol"], "form")
+        self.assertEqual([c["blocks"] for c in audit["checks"]], [["B1"], ["B2"]])
+        self.assertNotIn("correction", audit)
+
+    def test_form_repair_cannot_change_valid_rows_or_close_a_conflict(self):
+        self.check = dict(verdict="PASS", covers_request=True, coverage=[[1], ["E2"]])
+        self.repair = dict(coverage=[[2]], resolutions=[dict(id="I01", blocks=[1])])
+        self.assertEqual(self.execute()[0], "已完成")
+        payload, = [json.loads(u) for s, u in self.calls if "仅补正独立审查" in s]
+        self.assertEqual([g["id"] for g in payload["goals"]], [2])
+        self.assertFalse({"previous", "conflicts", "ledger", "verdict"} & payload.keys())
+        audit = self.run["workflow"]["final_reviews"][-1]
+        self.assertEqual([c["blocks"] for c in audit["checks"]], [["B1"], ["B2"]])
+        self.assertEqual(audit["resolutions"], {})
+
+    def test_form_conflict_uses_local_id_and_requires_related_sources(self):
+        self.evaluations = [dict(claims=[dict(task=1, claim="口径冲突", refs=[1], support="冲突")])]
+        self.check = dict(verdict="PASS", covers_request=True, coverage=[[1], [2]],
+                          conflict_checks=[dict(blocks=["2"], reason="已限定范围")])
+        self.assertEqual(self.execute()[0], "已完成")
+        self.assertEqual(self.audits[0]["form"]["conflict_checks"], [None])
+        audit = self.run["workflow"]["final_reviews"][-1]
+        self.assertEqual(audit["resolutions"]["C01"]["refs"], [1])
+        self.assertNotIn("correction", audit)
+
+    def test_form_limited_approval_is_not_expanded(self):
+        self.check = dict(verdict="LIMITED", covers_request=False, approved_blocks=["1"], coverage=[[1], []])
+        status, text = self.execute()
+        self.assertEqual(status, "部分完成")
+        self.assertNotIn("接入", text)
+        self.assertEqual(self.run["workflow"]["requirements"][1]["status"], "缺证")
+
+    def test_incomplete_form_never_silently_shifts_goal_positions(self):
+        self.check = dict(verdict="PASS", covers_request=True, coverage=[[2]])
+        self.assertEqual(self.execute()[0], "未发布")
+        state = self.run["workflow"]
+        self.assertNotIn("publication", state)
+        self.assertIn("2 项", state["withheld"])
+        self.assertEqual(state["draft"], "原理【E1】\n\n接入【E1】")
+
+    def test_mapping_repair_cannot_turn_an_edit_into_a_conflict(self):
+        self.verdicts = [dict(verdict="REWORK", issues=[dict(block="B2", goal=2, reason="范围过宽")])]
+        self.drafts.append(json.dumps(dict(patches=[dict(block="B2", text="修正范围【E1】")])))
+        self.check.update(checks=[dict(goal=1, status="met", blocks=["B1"]),
+                                  dict(goal=2, status="met", blocks=["E2"])], resolved=["I01"], resolutions=[])
+        self.repair = dict(mapping=[dict(goal=1, blocks=["B1"]), dict(goal=2, blocks=["2"])],
+                           resolutions=[dict(id="I01", blocks=["B2"], reason="已修正")])
+        self.assertEqual(self.execute(), ("已完成", "原理【E1】\n\n修正范围【E1】"))
+        state = self.run["workflow"]
+        self.assertEqual(state["final_reviews"][-1]["resolutions"], {})
+        self.assertTrue(state["final_reviews"][-1]["corrected"])
+        self.assertEqual(state["issue_ledger"][0]["status"], "已解决")
+        prompt, = [s for s, _ in self.calls if "仅补正独立审查" in s]
+        self.assertNotIn("resolutions", prompt)
+
+    def test_only_registered_conflicts_can_be_closed(self):
+        goals = [dict(id=1), dict(id=2)]
+        entry = dict(id="I01", blocks=["B1"], reason="已修正")
+        self.check.update(resolved=["I01"], resolutions=[entry])
+        args = self.check, goals, ["原理【E1】", "步骤【E1】"], {1}
+        self.assertIsNotNone(validate(*args, []))
+        conflict = [dict(id="C01", refs=[1])]
+        self.assertIsNone(validate(*args, conflict))
+        self.check["resolutions"] = [dict(entry, id="C01")] * 2
+        self.assertIsNone(validate(*args, conflict))
 
     def test_full_delivery_cannot_expand_explicit_approval_or_skip_a_goal(self):
         self.check["approved_blocks"] = ["B1"]
