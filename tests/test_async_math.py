@@ -8,7 +8,7 @@ from unittest.mock import patch
 from PySide6.QtCore import QTimer
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QApplication
-from paperreader.ui.markdown import MarkdownBrowser
+from lumileaf.ui.markdown import MarkdownBrowser
 
 
 class AsyncMathTests(unittest.TestCase):
@@ -19,7 +19,7 @@ class AsyncMathTests(unittest.TestCase):
         image = QImage(20, 20, QImage.Format.Format_ARGB32)
         image.fill(0)
         try:
-            with patch('paperreader.ui.markdown.render_formula', return_value=image):
+            with patch('lumileaf.ui.markdown.render_formula', return_value=image):
                 browser.set_markdown('目标函数：`h* = arg max_{h∈H_T} E_{x~X_T}[R_T(x)]`')
                 deadline = time.monotonic() + 2
                 while not browser.math_resources and time.monotonic() < deadline:
@@ -42,7 +42,7 @@ class AsyncMathTests(unittest.TestCase):
             release.wait(3)
             return image
         try:
-            with patch('paperreader.ui.markdown.render_formula', side_effect=slow_formula):
+            with patch('lumileaf.ui.markdown.render_formula', side_effect=slow_formula):
                 browser.set_markdown(r'First paper \(x^2\)')
                 self.assertTrue(entered.wait(2))
                 ticks = []

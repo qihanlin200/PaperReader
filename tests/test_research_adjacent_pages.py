@@ -1,9 +1,9 @@
 """Only unambiguous PDF references can acquire a page locator or an E marker."""
 from unittest import TestCase
 
-from paperreader.research_agent.evidence_context import citations
-from paperreader.research_agent.materials import normalize_page_citations
-from paperreader.research_agent.publication import invalid_citation_blocks
+from lumileaf.research_agent.evidence_context import citations
+from lumileaf.research_agent.materials import normalize_page_citations
+from lumileaf.research_agent.publication import invalid_citation_blocks
 
 
 class AdjacentPageTests(TestCase):

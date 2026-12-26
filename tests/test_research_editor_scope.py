@@ -1,8 +1,8 @@
 import unittest
 
-from paperreader.research_agent.evidence_context import citations, supply_pdf_pages
-from paperreader.research_agent.materials import normalize_page_citations
-from paperreader.research_agent.revisions import edit_blocks, patch_context
+from lumileaf.research_agent.evidence_context import citations, supply_pdf_pages
+from lumileaf.research_agent.materials import normalize_page_citations
+from lumileaf.research_agent.revisions import edit_blocks, patch_context
 
 
 class EditorScopeTests(unittest.TestCase):

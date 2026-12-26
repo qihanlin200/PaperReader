@@ -6,8 +6,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import fitz
 from PySide6.QtWidgets import QApplication
-from paperreader.services.library import Library
-from paperreader.ui.window import Window
+from lumileaf.services.library import Library
+from lumileaf.ui.window import Window
 
 
 class LinkImportVisibilityTests(unittest.TestCase):

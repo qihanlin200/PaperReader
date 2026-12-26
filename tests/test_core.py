@@ -3,9 +3,9 @@ import unittest
 from unittest.mock import patch
 import fitz
 import httpx
-from paperreader.services.library import Library
-from paperreader.services.network import pdf_url, complete, client_options, api_error_message
-from paperreader.services.analysis import ModelContextLimitError
+from lumileaf.services.library import Library
+from lumileaf.services.network import pdf_url, complete, client_options, api_error_message
+from lumileaf.services.analysis import ModelContextLimitError
 
 
 class CoreTests(unittest.TestCase):
@@ -38,7 +38,7 @@ class CoreTests(unittest.TestCase):
             self.assertEqual(request.url.path, "/v1/chat/completions")
             self.assertEqual(request.headers["Authorization"], "Bearer test")
             return httpx.Response(200, json={"choices": [{"message": {"content": "answer"}}]})
-        with patch("paperreader.services.network.httpx.Client", lambda **kw: original(transport=httpx.MockTransport(respond), **kw)):
+        with patch("lumileaf.services.network.httpx.Client", lambda **kw: original(transport=httpx.MockTransport(respond), **kw)):
             self.assertEqual(complete({"endpoint": "https://example.org/v1", "model": "test"}, "test", [{"role": "user", "content": "hi"}]), "answer")
 
     def test_api_request_does_not_enforce_legacy_character_limit(self):
@@ -47,7 +47,7 @@ class CoreTests(unittest.TestCase):
         def respond(request):
             self.assertEqual(request.read().decode().count("paper "), 11000)
             return httpx.Response(200, json={"choices": [{"message": {"content": "answer"}}]})
-        with patch("paperreader.services.network.httpx.Client",
+        with patch("lumileaf.services.network.httpx.Client",
                    lambda **kw: original(transport=httpx.MockTransport(respond), **kw)):
             self.assertEqual(complete({"endpoint": "https://example.org/v1", "model": "test",
                                        "max_input_chars": 50000}, "test",
@@ -60,10 +60,10 @@ class CoreTests(unittest.TestCase):
                 lambda request: httpx.Response(400, json={'error': {'message': message}})),
                 trust_env=False)
         config = {'endpoint': 'http://model.internal/v1', 'model': 'test'}
-        with patch('paperreader.services.network.httpx.Client', lambda **kw: client_for('maximum context length exceeded')):
+        with patch('lumileaf.services.network.httpx.Client', lambda **kw: client_for('maximum context length exceeded')):
             with self.assertRaises(ModelContextLimitError):
                 complete(config, '', [{'role': 'user', 'content': 'paper'}], on_chunk=lambda _: None)
-        with patch('paperreader.services.network.httpx.Client', lambda **kw: client_for('invalid model name')):
+        with patch('lumileaf.services.network.httpx.Client', lambda **kw: client_for('invalid model name')):
             with self.assertRaisesRegex(ValueError, '请求参数或模型名称'):
                 complete(config, '', [{'role': 'user', 'content': 'paper'}], on_chunk=lambda _: None)
         from threading import Event
@@ -72,7 +72,7 @@ class CoreTests(unittest.TestCase):
         def reject(request):
             requests.append(request)
             return httpx.Response(400, json={'error': {'code': 'context_length_exceeded'}})
-        with patch('paperreader.services.network.httpx.AsyncClient',
+        with patch('lumileaf.services.network.httpx.AsyncClient',
                    lambda **kw: original_async(transport=httpx.MockTransport(reject), **kw)):
             with self.assertRaises(ModelContextLimitError):
                 complete(config, '', [{'role': 'user', 'content': 'paper'}],
@@ -88,7 +88,7 @@ class CoreTests(unittest.TestCase):
         def direct_client(**kwargs):
             self.assertFalse(kwargs["trust_env"])
             return original(transport=httpx.MockTransport(respond), **kwargs)
-        with patch("paperreader.services.network.httpx.Client", direct_client):
+        with patch("lumileaf.services.network.httpx.Client", direct_client):
             self.assertEqual(complete({"endpoint": "http://model.internal:8000/v1/", "model": "local"}, "", [],), "内网模型正常")
         for endpoint in ("ftp://model.internal/v1", "http://"):
             with self.assertRaisesRegex(ValueError, "HTTP 或 HTTPS"):
@@ -116,7 +116,7 @@ class CoreTests(unittest.TestCase):
         def direct_client(**kwargs):
             self.assertFalse(kwargs["trust_env"])
             return original(transport=httpx.MockTransport(respond), **kwargs)
-        with patch("paperreader.services.network.httpx.Client", direct_client):
+        with patch("lumileaf.services.network.httpx.Client", direct_client):
             result = complete({"endpoint": "http://192.168.1.20:8000/v1", "model": "test"}, "", [], on_chunk=chunks.append)
         self.assertEqual(chunks, ["研究", "结果"])
         self.assertEqual(result, "研究结果")
@@ -126,7 +126,7 @@ class CoreTests(unittest.TestCase):
         def respond(request):
             return httpx.Response(200, text='data: {"choices":[{"delta":{"content":"partial"}}]}\n\n')
         chunks = []
-        with patch("paperreader.services.network.httpx.Client", lambda **kw: original(transport=httpx.MockTransport(respond), **kw)):
+        with patch("lumileaf.services.network.httpx.Client", lambda **kw: original(transport=httpx.MockTransport(respond), **kw)):
             with self.assertRaisesRegex(ValueError, "提前结束"):
                 complete({"endpoint": "https://example.org/v1", "model": "test"}, "", [], on_chunk=chunks.append)
         self.assertEqual(chunks, ["partial"])
@@ -134,7 +134,7 @@ class CoreTests(unittest.TestCase):
     def test_analysis_cancel_closes_waiting_stream(self):
         import asyncio
         from threading import Event
-        from paperreader.services.analysis import AnalysisStopped
+        from lumileaf.services.analysis import AnalysisStopped
 
         cancel = Event()
         closed = Event()
@@ -151,7 +151,7 @@ class CoreTests(unittest.TestCase):
         def respond(request):
             return httpx.Response(200, stream=WaitingStream())
         chunks = []
-        with patch("paperreader.services.network.httpx.AsyncClient",
+        with patch("lumileaf.services.network.httpx.AsyncClient",
                    lambda **kw: original(transport=httpx.MockTransport(respond), **kw)):
             with self.assertRaises(AnalysisStopped):
                 complete({"endpoint": "https://example.org/v1", "model": "test"}, "", [],
@@ -311,7 +311,7 @@ class CoreTests(unittest.TestCase):
 
 
     def test_http_503_is_service_busy_not_credentials(self):
-        from paperreader.services.network import api_error_message
+        from lumileaf.services.network import api_error_message
         self.assertIn('繁忙', api_error_message(503))
         self.assertIn('密钥无效', api_error_message(401))
         self.assertIn('余额不足', api_error_message(402))
@@ -327,7 +327,7 @@ class CoreTests(unittest.TestCase):
             database.commit(); database.close()
             with patch('fitz.open', side_effect=AssertionError('Do not open PDF for list')):
                 lib = Library(root)
-                with patch('paperreader.services.library.json.loads', side_effect=AssertionError('Do not parse records for list')):
+                with patch('lumileaf.services.library.json.loads', side_effect=AssertionError('Do not parse records for list')):
                     metadata = lib.list_metadata()
                 self.assertEqual(metadata[0]['title'], '2504.15228')
                 self.assertNotIn('notes', metadata[0])

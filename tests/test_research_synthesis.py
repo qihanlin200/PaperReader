@@ -7,13 +7,13 @@ from unittest.mock import Mock
 
 import fitz
 
-from paperreader.research_agent.evidence_context import evidence_view
-from paperreader.research_agent.operations import RunLimit
-from paperreader.research_agent.inquiry import apply_updates
-from paperreader.research_agent.publication import normalize_check_blocks
-from paperreader.research_agent.service import prepare_run
-from paperreader.research_agent.synthesis import decision_materials, first_passages, visible_materials
-from paperreader.research_agent.workflow import execute
+from lumileaf.research_agent.evidence_context import evidence_view
+from lumileaf.research_agent.operations import RunLimit
+from lumileaf.research_agent.inquiry import apply_updates
+from lumileaf.research_agent.publication import normalize_check_blocks
+from lumileaf.research_agent.service import prepare_run
+from lumileaf.research_agent.synthesis import decision_materials, first_passages, visible_materials
+from lumileaf.research_agent.workflow import execute
 
 
 class SynthesisTests(TestCase):
@@ -51,6 +51,9 @@ class SynthesisTests(TestCase):
 
     def model(self, config, key, messages, **kwargs):
         system, prompt = messages[0]["content"], messages[-1]["content"]
+        if system.startswith("你是 Answer Layout"):
+            # Track research calls separately from the new presentation pass.
+            return json.dumps(dict(engine="native", groups=[]))
         self.calls.append((system, prompt))
         if "仅定位用户" in system:
             reply = dict(source="mixed", purpose="apply")
@@ -197,7 +200,7 @@ class SynthesisTests(TestCase):
         self.assertEqual(self.execute(max_model_calls=7)[0], "已完成")
         self.assertIn("谁可以写入", str(self.patch["contract"]["goals"]))
         self.assertEqual(self.state["review_read"]["question"], 2)
-        self.assertEqual(len(self.calls), 7)
+        self.assertEqual(len(self.calls), 6)
 
     def test_horizontal_read_keeps_both_sides_under_a_tight_budget(self):
         rows = [dict(id=i, kind="paper", text="x"*90) for i in ("a", "b", "b")]
@@ -217,19 +220,19 @@ class SynthesisTests(TestCase):
         self.assertEqual(view["visible"], [1, 3])
         self.assertEqual(visible_materials(groups, set(view["visible"]))[0]["sources"], [[1], [3]])
 
-    def test_one_local_read_then_patch_and_independent_review(self):
+    def test_one_local_read_then_patch_without_recheck(self):
         result = self.execute(max_model_calls=7)
         self.assertEqual(result, ("已完成", "规则增量写入【E1】\n\n" + self.final))
-        self.assertEqual(len(self.calls), 7)
+        self.assertEqual(len(self.calls), 6)
         self.assertEqual(self.state["supplement_count"], 1)
         self.assertEqual(self.state["review_read"]["used"], [2])
         self.assertIn("Only the curator", self.patch["evidence"])
         self.assertNotIn("unused page", self.patch["evidence"])
         self.assertEqual(self.patch["editable"], ["B2"])
         self.assertEqual(self.patch["additional_read"]["refs"], [2])
-        self.assertEqual(self.audits[1]["readable"], {})
-        self.assertEqual(self.audits[1]["changed_blocks"], [2])
-        self.assertIn("Only the curator", self.audits[1]["evidence"])
+        self.assertEqual(len(self.audits), 1)
+        self.assertEqual(self.state["revision_history"][0]["blocks"], [2])
+        self.assertEqual(self.state["publication"]["verdict"], "REVISED")
         self.assertEqual(self.state["publication"]["cited"], [1, 2])
         self.assertEqual(self.state["revision_history"][0]["new_refs"], [2])
 
@@ -245,7 +248,7 @@ class SynthesisTests(TestCase):
         self.assertEqual(self.execute(max_supplements=0)[0], "已完成")
         self.assertNotIn("review_read", self.state)
         self.assertIn("incremental rules", self.patch["evidence"])
-        self.assertEqual(len(self.calls), 7)
+        self.assertEqual(len(self.calls), 6)
 
     def test_changed_source_prevents_repair(self):
         self.limit.current_scope = Mock(side_effect=[True, False])
@@ -260,16 +263,16 @@ class SynthesisTests(TestCase):
         self.assertNotIn("review_read", self.state)
         self.assertNotIn("supplement_count", self.state)
         self.assertIn("缺少写入权限", str(self.patch["issues"]))
-        self.assertEqual(len(self.calls), 7)
+        self.assertEqual(len(self.calls), 6)
 
     def test_irrelevant_audit_alone_needs_independent_approval_without_rewriting(self):
         self.rework["issues"][0]["reason"] = "论文缺少单项消融"
         self.read["criterion"] = "核查论文实验是否充分"
-        self.assertEqual(self.execute(max_model_calls=6), ("已完成", self.initial))
+        self.assertEqual(self.execute(max_model_calls=6)[0], "未发布")
         self.assertNotIn("supplement_count", self.state)
         self.assertNotIn("revision_count", self.state)
-        self.assertEqual(len(self.calls), 6)
-        self.assertEqual(self.audits[1]["readable"], {})
+        self.assertEqual(len(self.audits), 1)
+        self.assertEqual(len(self.calls), 5)
 
     def test_omitting_paper_audit_does_not_authorize_publication(self):
         self.rework["issues"][0]["reason"] = "缺少单项消融"
@@ -290,15 +293,16 @@ class SynthesisTests(TestCase):
     def test_no_second_read_after_recheck(self):
         self.verdicts[1] = dict(verdict="REWORK", issues=[dict(goal=1, block="B1", reason="遗漏版本限制")],
                                 read=dict(self.read, mode="pages", start=3))
-        self.assertEqual(self.execute()[0], "未发布")
+        self.assertEqual(self.execute()[0], "已完成")
         self.assertEqual(self.state["supplement_count"], 1)
-        self.assertEqual(len(self.calls), 7)
+        self.assertEqual(len(self.calls), 6)
+        self.assertEqual(len(self.verdicts), 1)
 
-    def test_budget_protects_recheck(self):
-        self.assertEqual(self.execute(max_model_calls=6)[0], "未发布")
-        self.assertEqual(len(self.calls), 5)
-        self.assertFalse(self.audits[0]["can_repair"])
-        self.assertNotIn("review_read", self.state)
+    def test_last_call_is_available_for_the_only_edit(self):
+        self.assertEqual(self.execute(max_model_calls=6)[0], "已完成")
+        self.assertEqual(len(self.calls), 6)
+        self.assertTrue(self.audits[0]["can_repair"])
+        self.assertEqual(self.state["review_read"]["used"], [2])
 
     def test_cap_zero_forbids_supplement(self):
         self.assertEqual(self.execute(max_supplements=0)[0], "未发布")

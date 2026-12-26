@@ -3,7 +3,8 @@
 - `需求分析.md`：macOS + Windows 的需求范围与 Python 交付要求。
 - [研究 Agent 持续评测](research_agent/持续评测.md)介绍固定样例、只读历史回放、评分标注和评测基线回退。
 - [研究结果内容排版规范](research_agent/内容排版规范.md)约定表格、图示、正文和模型布局的呈现规则。
-- 研究 Agent v1.2.0 · [执行架构图](research_agent/research-agent-architecture.svg) · [英文版](research_agent/research-agent-architecture-en.svg) · [MCP 服务与授权](research_agent/MCP.md) · [OpenAPI 工具导入、导出与调用](research_agent/OpenAPI.md)
+- 论文阅读 · [执行架构图](reading-mode-system-map.svg) · [英文版](reading-mode-system-map-en.svg)
+- 研究 Agent · [执行架构图](research_agent/research-agent-architecture.svg) · [英文版](research_agent/research-agent-architecture-en.svg) · [MCP 服务与授权](research_agent/MCP.md) · [OpenAPI 工具导入、导出与调用](research_agent/OpenAPI.md)
 - [研究 Agent 架构设计稿 V5](research_agent/design-review-v5/README.md) · [离线评审稿](research_agent/design-review-v5/index.html) · [演进讨论稿](research_agent/研究%20Agent%20演进讨论稿.md)
 - 研究 Agent 目标设计 v0.5 · [双层工作流](research_agent/research-mode-architecture.svg) · [Harness 执行控制与状态](research_agent/research-harness-architecture.svg) · [需求与验收](research_agent/需求设计说明书.md) · [架构与实施进度](research_agent/架构设计说明书.md) · [模块与接口](research_agent/模块设计说明书.md)。
 - [研究 Agent 执行路径与分支追踪](research_agent/执行路径与追踪设计.md) · [交互样例](research_agent/research-execution-path.html) · [并行取证](research_agent/research-execution-path.png) · [审查退回](research_agent/research-execution-review.png)。

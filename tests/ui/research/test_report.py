@@ -7,8 +7,8 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QTextLength, QTextTable
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
-from paperreader.ui.research_cards import ResearchConclusions, text_chunks
-from paperreader.ui.research_report import ResearchReportBrowser
+from lumileaf.ui.research_cards import ResearchConclusions, text_chunks
+from lumileaf.ui.research_report import ResearchReportBrowser
 
 
 class ResearchReportTests(unittest.TestCase):
@@ -17,7 +17,7 @@ class ResearchReportTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def test_report_visuals_use_explicit_steps_and_verified_locations(self):
-        from paperreader.research_agent.report_format import section_title, source_labels, visual_markdown
+        from lumileaf.research_agent.report_format import section_title, source_labels, visual_markdown
         steps = "**执行任务 → 生成候选 → 通过验证 → 注入下一轮。**"
         code = "```text\n" + steps + "\n```"
         self.assertEqual(visual_markdown(code), code)
@@ -31,15 +31,40 @@ class ResearchReportTests(unittest.TestCase):
         self.assertIn("Alpha p.3", labels[1])
         self.assertNotIn("p.1", labels[2])
 
+    def test_code_fences_keep_one_frame_per_block_and_literal_whitespace(self):
+        from html import escape
+        from lumileaf.ui.research_html import visual_report
+        tree = ("skills/ticket_export/\n  SKILL.md\n  scripts/query.py\n"
+                "  resources/schema.json\n  tests/test_query.py\n  .memory.md")
+        code = '\nif a < b and c > 0:\n\tprint("</code><script>")\n\n    # 【E1】 & **原样**'
+        answer = f"目录【E1】\n```text\n{tree}\n```\n~~~python\n{code}\n~~~~\n后文"
+        run = dict(question="示例", status="已完成", answer=answer,
+                   evidence=[dict(kind="paper", title="Study", page=2, text="依据")])
+        report = visual_report(run)
+        self.assertEqual(report.count("<pre>"), 2)
+        for block in (tree, code):
+            self.assertIn(f"<pre><code>{escape(block)}</code></pre>", report)
+        self.assertEqual(report.count('href="#e1"'), 1)
+        self.assertIn("后文", report)
+
+    def test_nested_example_and_disabled_mermaid_stay_literal(self):
+        from lumileaf.ui.research_html import _block
+        diagram = "```mermaid\nflowchart TD\n  A --> B\n```"
+        literal = _block("````markdown\n" + diagram + "\n````", {}, True)
+        self.assertEqual(literal, "<pre><code>" + diagram.replace(">", "&gt;") + "</code></pre>")
+        self.assertEqual(_block(diagram, {}, False), "<pre><code>flowchart TD\n  A --&gt; B</code></pre>")
+        self.assertEqual(_block("~~~text\n  unfinished\n\n  end", {}, False),
+                         "<pre><code>  unfinished\n\n  end</code></pre>")
+
     def test_html_embeds_diagram_and_only_published_evidence(self):
-        from paperreader.ui.research_html import visual_report
+        from lumileaf.ui.research_html import visual_report
         run = dict(question="<script>question</script>", status="部分完成",
                    answer="结论【E1】\n\n## 时序\n\n```mermaid\nsequenceDiagram\n  A->>B: 更新\n```",
                    evidence=[dict(kind="paper", title="Study", page=2, text="<script>unsafe</script>"),
                              dict(kind="paper", title="excluded", text="hidden")],
                    workflow=dict(requirements=[], publication=dict(cited=[1]), draft="private draft"))
         report = visual_report(run)
-        for part in ('href="#e1"', 'id="e1"', 'class="figure"', 'paperreaderMermaid.render',
+        for part in ('href="#e1"', 'id="e1"', 'class="figure"', 'lumileafMermaid.render',
                      'Study p.3', 'A-&gt;&gt;B', '&lt;script&gt;unsafe'):
             self.assertIn(part, report)
         for part in ("private draft", "excluded</summary>", "<script>unsafe", "<script>question"):

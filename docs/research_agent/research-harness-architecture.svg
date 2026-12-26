@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1824" height="1640" viewBox="0 0 1824 1640" role="img" aria-labelledby="title desc">
-<title id="title">PaperReader 研究 Agent Harness 架构</title>
+<title id="title">LumiLeaf 研究 Agent Harness 架构</title>
 <desc id="desc">主 Agent 规划，Harness 校验执行，独立审查可以退回问题。C1 包含研究和执行双层循环，C2 保存状态、证据、版本与检查点。C3 在 2.0 引入离线评测和技能演化。</desc>
 <rect x="0" y="0" width="1824" height="1640" rx="0" fill="#f8faf9" stroke="none" stroke-width="1.6"/>
 <g id="titlebar">
 <rect x="0" y="0" width="1824" height="144" rx="0" fill="#152f39" stroke="none" stroke-width="1.6"/>
 <path d="M57 45 L74 28 L91 45 L74 62 L57 45" fill="none" stroke="#5aded0" stroke-width="3.8" stroke-linejoin="round" stroke-linecap="round"/>
 <path d="M69 45 L74 40 L79 45 L74 50 L69 45" fill="none" stroke="#5aded0" stroke-width="3.3" stroke-linejoin="round" stroke-linecap="round"/>
-<text x="107" y="54" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="27" font-weight="600" fill="#82e5d6" text-anchor="start">PaperReader</text>
+<text x="107" y="54" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="27" font-weight="600" fill="#82e5d6" text-anchor="start">LumiLeaf</text>
 <text x="55" y="115" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="45" font-weight="700" fill="#ffffff" text-anchor="start">研究 Agent Harness 架构</text>
 <text x="1768" y="55" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="22" font-weight="500" fill="#b6dad8" text-anchor="end">目标架构    /    执行控制与研究状态</text>
 <text x="1768" y="111" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="23" font-weight="500" fill="#ffffff" text-anchor="end">v0.4   /   2026-12-16</text>

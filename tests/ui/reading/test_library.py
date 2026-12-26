@@ -1,12 +1,12 @@
-from paperreader.ui.paper_list import PAPER_ID_ROLE, PAPER_MIME
+from lumileaf.ui.paper_list import PAPER_ID_ROLE, PAPER_MIME
 from tests.ui.base import WindowTestCase
 import json
 from unittest.mock import patch
 import fitz
 from PySide6.QtWidgets import QPushButton
-from paperreader.services.library import Library
-from paperreader.ui.paper_list import PAPER_ID_ROLE, GROUP_ID_ROLE, PAPER_MIME, GROUP_MIME
-from paperreader.ui.window import Window
+from lumileaf.services.library import Library
+from lumileaf.ui.paper_list import PAPER_ID_ROLE, GROUP_ID_ROLE, PAPER_MIME, GROUP_MIME
+from lumileaf.ui.window import Window
 from tests.qt_helpers import choose_message_button
 
 
@@ -116,7 +116,7 @@ class PaperLibraryTests(WindowTestCase):
     def test_fixed_work_rail_controls_and_library_restore(self):
         from PySide6.QtWidgets import QLabel
         self.window.show(); self.app.processEvents()
-        self.assertEqual(self.window.windowTitle(), 'PaperReader · 读起来不烧心')
+        self.assertEqual(self.window.windowTitle(), 'LumiLeaf · 读起来不烧心')
         self.assertEqual(self.window.work_rail.width(), 48)
         controls = (self.window.library_rail_button, self.window.settings_rail_button)
         self.assertEqual([control.size().width() for control in controls], [38, 38])
@@ -150,7 +150,7 @@ class PaperLibraryTests(WindowTestCase):
         self.assertFalse(self.errors)
 
     def test_library_add_menu_has_three_actions_and_icons(self):
-        from paperreader.ui.work_rail import menu_symbol_icon
+        from lumileaf.ui.work_rail import menu_symbol_icon
         menu = self.window.library_add_menu
         self.assertEqual([action.text() for action in menu.actions()],
                          ['本地论文导入', '网页链接导入', '创建分组'])
@@ -176,7 +176,7 @@ class PaperLibraryTests(WindowTestCase):
                 dragged.append((bytes(self.mime.data(PAPER_MIME)), action, self.pixmap, self.hotspot))
 
         self.window.list.setCurrentRow(self.window.row_for_paper(self.paper['id']))
-        with patch('paperreader.ui.paper_list.QDrag', FakeDrag):
+        with patch('lumileaf.ui.paper_list.QDrag', FakeDrag):
             self.window.list.startDrag(Qt.DropAction.MoveAction)
         self.assertEqual(dragged[0][:2], (json.dumps([self.paper['id']]).encode('ascii'), Qt.DropAction.MoveAction))
         preview, hotspot = dragged[0][2:]
@@ -241,7 +241,7 @@ class PaperLibraryTests(WindowTestCase):
             def setHotSpot(self, point): self.hotspot = point
             def exec(self, _action): dragged.append((bytes(self.mime.data(GROUP_MIME)), self.pixmap))
 
-        with patch('paperreader.ui.paper_list.QDrag', FakeDrag):
+        with patch('lumileaf.ui.paper_list.QDrag', FakeDrag):
             QTest.mousePress(self.window.list.viewport(), Qt.MouseButton.LeftButton, pos=start)
             moved = start + QPoint(0, self.app.startDragDistance() + 5)
             event = QMouseEvent(QEvent.Type.MouseMove, QPointF(moved),
@@ -297,7 +297,7 @@ class PaperLibraryTests(WindowTestCase):
     def test_title_double_click_opens_and_context_menu_renames_in_wide_dialog(self):
         from PySide6.QtWidgets import QInputDialog, QMenu
         item = self.window.list.currentItem()
-        with patch('paperreader.ui.window.QInputDialog.getText') as old_dialog:
+        with patch('lumileaf.ui.window.QInputDialog.getText') as old_dialog:
             self.window.list.itemDoubleClicked.emit(item)
             old_dialog.assert_not_called()
         self.assertEqual(self.window.paper['id'], self.paper['id'])
@@ -319,7 +319,7 @@ class PaperLibraryTests(WindowTestCase):
         ]
         menu.exec.side_effect = lambda position: rename.trigger()
         self.window.show(); self.app.processEvents()
-        with patch.object(QInputDialog, 'exec', edit), patch('paperreader.ui.window_parts.papers.QMenu', return_value=menu):
+        with patch.object(QInputDialog, 'exec', edit), patch('lumileaf.ui.window_parts.papers.QMenu', return_value=menu):
             self.window.paper_context_menu(self.window.list.visualItemRect(item).center())
         self.assertEqual(item.text(), renamed)
         saved = self.library.get(self.paper['id'])
@@ -403,8 +403,8 @@ class PaperLibraryTests(WindowTestCase):
         menu.exec.side_effect = lambda position: actions["导出学习内容"].trigger()
         row = self.window.row_for_paper(other["id"])
         position = self.window.list.visualItemRect(self.window.list.item(row)).center()
-        with patch('paperreader.ui.window_parts.papers.QMenu', return_value=menu), patch(
-            'paperreader.ui.window.QFileDialog.getSaveFileName', return_value=(str(path), "")
+        with patch('lumileaf.ui.window_parts.papers.QMenu', return_value=menu), patch(
+            'lumileaf.ui.window.QFileDialog.getSaveFileName', return_value=(str(path), "")
         ):
             self.window.paper_context_menu(position)
         move_icon = menu.addMenu.return_value.menuAction.return_value.setIcon.call_args.args[0]
@@ -420,7 +420,7 @@ class PaperLibraryTests(WindowTestCase):
         source = Path(self.temp.name)/'source.pdf'
         doc = fitz.open(); doc.new_page().insert_text((72,72), 'Batch paper'); source.write_bytes(doc.tobytes()); doc.close()
         invalid = Path(self.temp.name)/'broken.pdf'; invalid.write_text('not PDF')
-        with patch('paperreader.ui.window.QFileDialog.getOpenFileNames', return_value=([str(source), str(invalid)], '')):
+        with patch('lumileaf.ui.window.QFileDialog.getOpenFileNames', return_value=([str(source), str(invalid)], '')):
             self.window.import_file()
         self.assertEqual(len(self.library.all()), 2)
         self.assertTrue(self.errors)
@@ -482,7 +482,7 @@ class PaperLibraryTests(WindowTestCase):
         cancel, hide, purge = QPushButton(), QPushButton(), QPushButton()
         dialog.addButton.side_effect = [cancel, hide, purge]
         dialog.clickedButton.return_value = purge
-        with patch('paperreader.ui.window_parts.papers.QMessageBox', dialog_factory := MagicMock(return_value=dialog)):
+        with patch('lumileaf.ui.window_parts.papers.QMessageBox', dialog_factory := MagicMock(return_value=dialog)):
             dialog_factory.ButtonRole = QMessageBox.ButtonRole
             self.window.remove_paper(paper)
         self.assertIsNone(self.window.paper)
@@ -531,7 +531,7 @@ class PaperLibraryTests(WindowTestCase):
         click(papers[2], Qt.KeyboardModifier.ControlModifier)
         self.assertEqual(selected_ids(), {papers[0]['id'], papers[2]['id']})
         self.assertEqual(self.window.paper['id'], papers[0]['id'])
-        with patch('paperreader.ui.paper_list.MACOS', True):
+        with patch('lumileaf.ui.paper_list.MACOS', True):
             click(papers[1], Qt.KeyboardModifier.MetaModifier)
             self.assertEqual(selected_ids(), {paper['id'] for paper in papers})
             click(papers[1], Qt.KeyboardModifier.MetaModifier)
@@ -556,7 +556,7 @@ class PaperLibraryTests(WindowTestCase):
         QTest.mousePress(self.window.list.viewport(), Qt.MouseButton.LeftButton, pos=drag_point)
         self.assertEqual(selected_ids(), {paper['id'] for paper in papers})
         self.assertEqual(self.window.paper['id'], papers[0]['id'])
-        with patch('paperreader.ui.paper_list.QDrag', FakeDrag):
+        with patch('lumileaf.ui.paper_list.QDrag', FakeDrag):
             self.window.list.startDrag(Qt.DropAction.MoveAction)
         QTest.mouseRelease(self.window.list.viewport(), Qt.MouseButton.LeftButton, pos=drag_point)
         self.assertEqual(set(dragged[0][0]), {paper['id'] for paper in papers})

@@ -5,8 +5,8 @@ from PySide6.QtCore import QPoint, QPointF, Qt
 from PySide6.QtGui import QImage, QNativeGestureEvent, QPointingDevice, QTextCursor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
-from paperreader.ui.figure_preview import FigurePreview
-from paperreader.ui.markdown import MarkdownBrowser
+from lumileaf.ui.figure_preview import FigurePreview
+from lumileaf.ui.markdown import MarkdownBrowser
 
 
 class FigurePreviewTests(unittest.TestCase):
@@ -46,7 +46,7 @@ class FigurePreviewTests(unittest.TestCase):
         image.fill(Qt.GlobalColor.red)
         browser.set_markdown('引用原文图 1。\n\nPRPAPERFIGURE1END',
                              trusted_figures={'PRPAPERFIGURE1END':
-                                              (image, '原文图 1', 'paperreader-page://open?page=1')})
+                                              (image, '原文图 1', 'lumileaf-page://open?page=1')})
         browser.show()
         self.app.processEvents()
         seen = []
@@ -65,7 +65,7 @@ class FigurePreviewTests(unittest.TestCase):
         browser.close()
 
     def test_double_click_on_flowchart_requests_fullscreen_preview(self):
-        for scheme in ('paperreader-flow:', 'paperreader-mermaid:'):
+        for scheme in ('lumileaf-flow:', 'lumileaf-mermaid:'):
             with self.subTest(scheme=scheme):
                 browser = MarkdownBrowser(reading_style=True)
                 browser.resize(480, 500)
@@ -97,7 +97,7 @@ class FigurePreviewTests(unittest.TestCase):
         image.fill(Qt.GlobalColor.red)
         browser.set_markdown('- 局限与疑点：\n  - 图 3 的数值需要看原图。\n\nPRPAPERFIGURE3END',
                              trusted_figures={'PRPAPERFIGURE3END':
-                                              (image, '原文图 3', 'paperreader-page://open?page=5')})
+                                              (image, '原文图 3', 'lumileaf-page://open?page=5')})
         browser.show()
         self.app.processEvents()
         blocks = []

@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1540" height="1416" viewBox="0 0 1540 1416" role="img" aria-labelledby="title desc">
-<title id="title">PaperReader 研究 Agent 双层工作流</title>
+<title id="title">LumiLeaf 研究 Agent 双层工作流</title>
 <desc id="desc">按委托分流。外层规划和评估研究，内层决定每一步取证动作。审查可以退回具体问题，发布后按需呈现。</desc>
 <rect x="0" y="0" width="1540" height="1416" rx="0" fill="#f8faf9" stroke="none" stroke-width="1.6"/>
 <g id="titlebar">
 <rect x="0" y="0" width="1540" height="144" rx="0" fill="#152f39" stroke="none" stroke-width="1.6"/>
 <path d="M57 45 L74 28 L91 45 L74 62 L57 45" fill="none" stroke="#5aded0" stroke-width="3.8" stroke-linejoin="round" stroke-linecap="round"/>
 <path d="M69 45 L74 40 L79 45 L74 50 L69 45" fill="none" stroke="#5aded0" stroke-width="3.3" stroke-linejoin="round" stroke-linecap="round"/>
-<text x="107" y="54" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="27" font-weight="600" fill="#82e5d6" text-anchor="start">PaperReader</text>
+<text x="107" y="54" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="27" font-weight="600" fill="#82e5d6" text-anchor="start">LumiLeaf</text>
 <text x="55" y="115" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="45" font-weight="700" fill="#ffffff" text-anchor="start">研究 Agent 工作流</text>
 <text x="1484" y="55" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="22" font-weight="500" fill="#b6dad8" text-anchor="end">目标架构    /    工作流总览</text>
 <text x="1484" y="111" font-family="PingFang SC, Microsoft YaHei, sans-serif" font-size="23" font-weight="500" fill="#ffffff" text-anchor="end">v0.4   /   2026-12-16</text>

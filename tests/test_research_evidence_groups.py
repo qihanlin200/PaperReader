@@ -2,7 +2,7 @@
 
 import unittest
 
-from paperreader.ui.research import ResearchWorkspace
+from lumileaf.ui.research import ResearchWorkspace
 
 
 class EvidenceGroupTests(unittest.TestCase):

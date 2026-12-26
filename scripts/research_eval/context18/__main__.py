@@ -1,4 +1,4 @@
-"""python -m scripts.research_eval.context18 check | score | run"""
+"""python -m scripts.research_eval.context18 check | score | run | intent | intent-score"""
 import argparse
 from datetime import datetime
 import json
@@ -41,13 +41,16 @@ def main(argv=None):
     sub = cli.add_subparsers(dest="command", required=True)
     smoke = sub.add_parser("check", help="检查 11 题和正反样例")
     smoke.add_argument("--out", type=Path, default=Path("build/research-eval/context18/check.json"))
-    for command in ("score", "run"):
-        task = sub.add_parser(command, help="核验并评分现有记录" if command == "score" else "准备新批次，显式授权后运行两端")
+    for command, help_text in (("score", "核验并评分现有记录"), ("run", "准备新批次，显式授权后运行两端"),
+                               ("intent", "仅评测 LumiLeaf 自动分流"), ("intent-score", "离线复评自动分流")):
+        live = command in ("run", "intent")
+        task = sub.add_parser(command, help=help_text)
         task.add_argument("folder", type=Path)
-        task.add_argument("--baseline", type=Path, help="同一评分版本的完整 report.json")
-        task.add_argument("--pdfs", type=Path, required=command == "run")
-        if command == "run":
-            task.add_argument("--live", action="store_true", help="实际请求两端 11 题，产生模型用量")
+        if command in ("run", "score"):
+            task.add_argument("--baseline", type=Path, help="同一评分版本的完整 report.json")
+        task.add_argument("--pdfs", type=Path, required=live)
+        if live:
+            task.add_argument("--live", action="store_true", help="实际请求 11 题，产生模型用量")
             task.add_argument("--workers", type=int, choices=range(1, 6), default=4)
         else:
             task.add_argument("--out", type=Path)
@@ -61,10 +64,10 @@ def main(argv=None):
         root = args.folder.resolve()
         project = None
         rc = 0
-        if args.command == "run":
+        if args.command in ("run", "intent"):
             project = HERE.parents[2]
             pdfs = args.pdfs.resolve()
-            if args.baseline:
+            if getattr(args, "baseline", None):
                 baseline = load(args.baseline)
                 require(baseline.get("validation", {}).get("verified")
                         and check()["fingerprints"] == baseline["fingerprints"], "基线不匹配")
@@ -72,11 +75,20 @@ def main(argv=None):
             if not args.live:
                 print("材料核验通过，离线预演已完成。实跑请使用新目录和 --live。")
                 return 0
-            env = dict(os.environ, PAPERREADER_PROJECT=str(project), PAPERREADER_CONTEXT_PDFS=str(pdfs))
-            rc = subprocess.call([sys.executable, "-Bu", str(root/"tools/batch.py"), "--live",
-                                  "--workers", str(args.workers)], cwd=root, env=env)
+            env = dict(os.environ, LUMILEAF_PROJECT=str(project), LUMILEAF_CONTEXT_PDFS=str(pdfs))
+            cmd = [sys.executable, "-Bu", str(root/"tools/batch.py"), "--live", "--workers", str(args.workers)]
+            if args.command == "intent":
+                cmd.append("--intent")
+            rc = subprocess.call(cmd, cwd=root, env=env)
             if not (root/"verification/start.json").is_file():
                 return rc or 1
+        if args.command in ("intent", "intent-score"):
+            from .intent_eval import score_intent
+            out = getattr(args, "out", None) or root/"reports/intent"
+            result = score_intent(root, out, args.pdfs)
+            print("研究模式", result["mode_hits"], "/11，目的", result["purpose_hits"],
+                  "/11，同时正确", result["joint_hits"], "/11", out/"report.md")
+            return int(bool(rc or result["joint_hits"] != 11))
         out = getattr(args, "out", None) or root/"reports/continuous"
         result = score(root, out, args.baseline, args.pdfs, project)
         print("配对完整交付", len(result["paired_ids"]), "/11，核验记录", result["validation"]["records"],

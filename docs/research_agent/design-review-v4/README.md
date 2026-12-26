@@ -1,4 +1,4 @@
-# PaperReader 研究 Agent 架构设计稿 V4
+# LumiLeaf 研究 Agent 架构设计稿 V4
 
 2026-12-18 · 评审稿 · [交互阅读版](index.html) · [上一版](../design-review-v3/README.md) · [重构构想](../Research%20Agent%20重构构想.md)
 
@@ -291,7 +291,7 @@
 | `nodes/summarize.py`、`nodes/review.py`、`publication.py` | 多个环节偏向全文引用与证据核查 | 以用户行动组织正文，按主张类型校验依据，保留原文、版本、冲突和实测检查 |
 | `domain_skills/*/instructions.json`、`answer_layout.py` | 学科指南可能引入额外研究维度，排版与脑图占用模型调用 | 领域方法只支持既有目标。默认先展示可读正文，增强排版与脑图按需触发 |
 
-文件位置以 `paperreader/` 为根，未标目录的研究模块位于 `research_agent/`。V3 的会话隔离、权限配置、并发提交、问题清单与历史结果兼容继续保留。新旧记录带协议版本，旧运行可读，不对历史消息自动发模型请求。
+文件位置以 `lumileaf/` 为根，未标目录的研究模块位于 `research_agent/`。V3 的会话隔离、权限配置、并发提交、问题清单与历史结果兼容继续保留。新旧记录带协议版本，旧运行可读，不对历史消息自动发模型请求。
 
 ### 分步验证
 

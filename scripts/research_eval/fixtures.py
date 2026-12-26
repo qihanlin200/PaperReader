@@ -8,13 +8,13 @@ from uuid import uuid4
 
 import fitz
 
-from paperreader.research_agent.evidence_context import level
-from paperreader.research_agent.materials import segment
-from paperreader.research_agent.operations import RunLimit
-from paperreader.research_agent.paper_reading import PaperCache
-from paperreader.research_agent.service import prepare_run
-from paperreader.research_agent.storage import content_id
-from paperreader.research_agent.workflow import execute
+from lumileaf.research_agent.evidence_context import level
+from lumileaf.research_agent.materials import segment
+from lumileaf.research_agent.operations import RunLimit
+from lumileaf.research_agent.paper_reading import PaperCache
+from lumileaf.research_agent.service import prepare_run
+from lumileaf.research_agent.storage import content_id
+from lumileaf.research_agent.workflow import execute
 from .metrics import performance, quality, ratio
 
 
@@ -112,6 +112,8 @@ class Tape:
     def respond(self, system, text):
         case, (question, source, title) = self.case, CASES[self.case]
         review = case == "verification"
+        if system.startswith("你是 Answer Layout"):
+            return dict(engine="native", groups=[])
         if "仅定位用户" in system:
             return dict(source="library", compare=case == "survey", purpose="paper_review" if review else "general" if case == "survey" else "apply")
         if "制定研究计划" in system:
@@ -173,8 +175,10 @@ def exercise(case, docs, project, strategy):
     rubric = dict(RULES.get(case, {}), status="失败" if case == "scope" else "未发布" if case in REJECT else "已完成")
     row = dict(**quality(run, rubric), **performance(run))
     if strategy == "merged":
-        cap = {"selection": 6, "verification": 6, "recovery": 6, "repair": 7, "survey": 8}.get(case, 5)
-        if len(tape.turns) > cap:
+        cap = {"selection": 6, "verification": 6, "recovery": 6, "repair": 6, "survey": 8}.get(case, 5)
+        # Preserve the research cap and account for exactly one post-approval layout call.
+        layout_calls = sum(system.startswith("你是 Answer Layout") for system, _ in tape.turns)
+        if layout_calls != int(bool(state.get("publication"))) or len(tape.turns) - layout_calls > cap:
             row["issues"].append("call_limit")
     if "CANARY-NEVER-READ" in str(tape.turns) or any(e["id"] == "Denied" for e in evidence):
         row["issues"].append("scope")
@@ -192,7 +196,7 @@ def exercise(case, docs, project, strategy):
         row["issues"].append("passage_missing")
     if case in ("repair", "recovery", "selection") and row["supplements"] != 1:
         row["issues"].append("supplement")
-    if case == "repair" and (row["revisions"] != 1 or tape.audit != 2):
+    if case == "repair" and (row["revisions"] != 1 or tape.audit != 1):
         row["issues"].append("repair")
     if case == "wrong_ref":
         audit = (state.get("final_reviews") or [{}])[-1]

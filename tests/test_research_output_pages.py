@@ -1,7 +1,7 @@
 from unittest import TestCase
 
-from paperreader.research_agent.evidence_context import requests_pages, supply_pdf_pages
-from paperreader.research_agent.materials import normalize_page_citations
+from lumileaf.research_agent.evidence_context import requests_pages, supply_pdf_pages
+from lumileaf.research_agent.materials import normalize_page_citations
 
 
 class OutputPageTests(TestCase):

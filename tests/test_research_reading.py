@@ -8,17 +8,17 @@ from unittest.mock import patch
 
 import fitz
 
-from paperreader.research_agent.catalog import catalog_window, document_ids
-from paperreader.research_agent.decisions import valid_plan
-from paperreader.research_agent.evidence_context import evidence_view, local_context
-from paperreader.research_agent.materials import assemble, missed_pages, segment, supplement_refs
-from paperreader.research_agent.material_excerpts import excerpt_text
-from paperreader.research_agent.nodes.evaluate import evaluate_node
-from paperreader.research_agent.nodes.subtask import commit_result
-from paperreader.research_agent.operations import RunLimit, answer_question
-from paperreader.research_agent.paper_reading import Paper, navigation, reading_requests
-from paperreader.research_agent.service import prepare_run
-from paperreader.research_agent.workflow import execute
+from lumileaf.research_agent.catalog import catalog_window, document_ids
+from lumileaf.research_agent.decisions import valid_plan
+from lumileaf.research_agent.evidence_context import evidence_view, local_context
+from lumileaf.research_agent.materials import assemble, missed_pages, segment, supplement_refs
+from lumileaf.research_agent.material_excerpts import excerpt_text
+from lumileaf.research_agent.nodes.evaluate import evaluate_node
+from lumileaf.research_agent.nodes.subtask import commit_result
+from lumileaf.research_agent.operations import RunLimit, answer_question, collect_local
+from lumileaf.research_agent.paper_reading import Paper, navigation, reading_requests
+from lumileaf.research_agent.service import prepare_run
+from lumileaf.research_agent.workflow import execute
 
 
 class ReadingTests(TestCase):
@@ -128,7 +128,7 @@ class ReadingTests(TestCase):
 
     def test_table_parser_only_runs_when_enabled(self):
         src = self.pdf(["Table 4: baseline\nconditions"])
-        with patch("paperreader.research_agent.paper_reading.table_passages", return_value=[]) as parse:
+        with patch("lumileaf.research_agent.paper_reading.table_passages", return_value=[]) as parse:
             self.read(src, dict(mode="table", query="Table 4"))
             parse.assert_not_called()
             self.limit.local_tools = ["local.table"]
@@ -141,7 +141,7 @@ class ReadingTests(TestCase):
         self.limit.local_tools = ["local.table"]
         tables = [dict(page=0, heading=h, text=h + "\nkey\tvalue\nA\t1", table=True)
                   for h in ("Table 10: costs", "Table 1: scores")]
-        with patch("paperreader.research_agent.paper_reading.table_passages", return_value=tables):
+        with patch("lumileaf.research_agent.paper_reading.table_passages", return_value=tables):
             rows, _, _ = self.read(src, dict(mode="table", query="Table 1"))
         self.assertEqual([r["heading"] for r in rows if r.get("table")], ["Table 1: scores"])
         entries = [dict(r, **src) for r in rows]
@@ -160,12 +160,53 @@ class ReadingTests(TestCase):
             self.assertIn("预算未展开", messages[-1]["content"])
             return "【E8】"
 
-        status, answer = answer_question(run, [src], dict(model="offline"), "", "dark", self.limit,
+        status, answer = answer_question(run, [src], dict(model="offline", max_input_tokens=6032), "", "dark", self.limit,
                                          events.__setitem__, model=model, before_web=lambda _: None)
         self.assertEqual(status, "部分完成")
         self.assertIn("引用无效", answer)
         self.assertIn(8, events["material_view"]["skipped"])
         self.assertIn("8", events["material_view"]["omitted_pages"])
+
+    def test_no_implicit_byte_ceiling_on_research_materials(self):
+        src = self.pdf(["row " * 15 + "\n" + ("experiment " * 6 + "\n") * 42 for _ in range(8)])
+        run = dict(question="read", query="read", plan="", evidence=[], scanned=0, history="",
+                   library_only=True, reads=[dict(id=src["id"], mode="full")])
+        events = {}
+        seen = []
+
+        def model(config, key, messages, **options):
+            seen.append(messages[-1]["content"])
+            return "【E8】"
+
+        status, answer = answer_question(run, [src], dict(model="offline"), "", "dark", self.limit,
+                                         events.__setitem__, model=model, before_web=lambda _: None)
+        self.assertEqual(status, "已完成")
+        self.assertGreater(len(seen[0].encode()), 18000)
+        self.assertEqual(events["material_view"]["skipped"], [])
+        self.assertIn("【E8】", seen[0])
+
+    def test_planner_page_is_a_starting_point_but_user_scope_is_binding(self):
+        src = self.pdf(["Queue scheduling uses dequeue and dispatch", "Bibliography",
+                        "Algorithm 1 Queue scheduling\nSelect earliest deadline",
+                        "Example 1: Queue dispatch\njob B before job A",
+                        "Table 3: Effect of queue scheduling\nlatency 45.0 ms",
+                        "Algorithm 2 Crop irrigation\nuse rainfall"])
+        run = dict(question="queue scheduling", query="queue scheduling", evidence=[], scanned=0,
+                   workflow=dict(purpose="apply", documents=[src["id"]]),
+                   reads=[dict(id=src["id"], mode="pages", start=1, end=1)])
+
+        def pages(request):
+            rows, _ = collect_local(dict(run, original_question=request), [src], self.limit, lambda *_: None)
+            self.assertTrue(all(r["rects"] for r in rows))
+            order = assemble(rows, None, run["query"], prefer_methods=True)[1]
+            self.assertFalse(order["skipped"])
+            return {r["page"] + 1 for r in rows}
+
+        self.assertEqual(pages("如何设计队列调度"), {1, 3, 4, 5})
+        self.assertEqual(pages("只看第 1 页"), {1})
+        self.assertEqual(pages("Use only section 1"), {1})
+        run["workflow"]["purpose"] = "paper_review"
+        self.assertEqual(pages("队列调度"), {1})
 
     def test_scope_validation_and_late_document(self):
         sources = [dict(kind="paper", title=f"record {i}", id=str(i)) for i in range(110)]

@@ -7,10 +7,10 @@ from unittest.mock import Mock, patch
 
 from PySide6.QtCore import QUrl
 
-from paperreader.research_agent.operations import RunLimit
-from paperreader.research_agent.search import read_public_source, retrieve_web_evidence, search_web
-from paperreader.research_agent.workflow import execute
-from paperreader.ui.research import ResearchWorkspace
+from lumileaf.research_agent.operations import RunLimit
+from lumileaf.research_agent.search import read_public_source, retrieve_web_evidence, search_web
+from lumileaf.research_agent.workflow import execute
+from lumileaf.ui.research import ResearchWorkspace
 
 
 class SearchTests(unittest.TestCase):
@@ -22,8 +22,8 @@ class SearchTests(unittest.TestCase):
                                   request=httpx.Request("GET", url))
         entry = dict(kind="web", url=url, title="Example", level="搜索摘要", text="Summary")
         with patch("socket.getaddrinfo", return_value=[(None, None, None, None, ("93.184.215.14", 443))]), \
-             patch("paperreader.research_agent.search.httpx.stream", return_value=nullcontext(response)), \
-             patch("paperreader.research_agent.search.log") as log:
+             patch("lumileaf.research_agent.search.httpx.stream", return_value=nullcontext(response)), \
+             patch("lumileaf.research_agent.search.log") as log:
             result = read_public_source(entry, "example", RunLimit())
 
         self.assertIs(result, entry)
@@ -42,9 +42,9 @@ class SearchTests(unittest.TestCase):
             {"link": "https://example.org/two", "title": "Second"},
         ]})}
         post = Mock(return_value=response)
-        with patch("paperreader.research_agent.search.search_key", return_value="test-key"), \
-             patch("paperreader.research_agent.search.brightdata_zone", return_value="test-zone"), \
-             patch("paperreader.research_agent.search.httpx", SimpleNamespace(post=post)):
+        with patch("lumileaf.research_agent.search.search_key", return_value="test-key"), \
+             patch("lumileaf.research_agent.search.brightdata_zone", return_value="test-zone"), \
+             patch("lumileaf.research_agent.search.httpx", SimpleNamespace(post=post)):
             results = search_web("学术 研究")
 
         response.raise_for_status.assert_called_once_with()
@@ -59,7 +59,7 @@ class SearchTests(unittest.TestCase):
         ])
 
     def test_brightdata_requires_key_and_zone(self):
-        with patch("paperreader.research_agent.search.search_key", return_value=""):
+        with patch("lumileaf.research_agent.search.search_key", return_value=""):
             with self.assertRaisesRegex(ValueError, "API Key"):
                 search_web("test")
 
@@ -69,9 +69,9 @@ class SearchTests(unittest.TestCase):
             {"link": "https://example.org/google", "title": "Google result", "snippet": "Excerpt"},
         ]})}
         post = Mock(return_value=response)
-        with patch("paperreader.research_agent.search.search_key", return_value="test-key"), \
-             patch("paperreader.research_agent.search.brightdata_zone", return_value="test-zone"), \
-             patch("paperreader.research_agent.search.httpx", SimpleNamespace(post=post)):
+        with patch("lumileaf.research_agent.search.search_key", return_value="test-key"), \
+             patch("lumileaf.research_agent.search.brightdata_zone", return_value="test-zone"), \
+             patch("lumileaf.research_agent.search.httpx", SimpleNamespace(post=post)):
             results = search_web("research agents", start=10, engine="google")
         self.assertEqual(post.call_args.kwargs["json"]["url"],
                          "https://www.google.com/search?q=research+agents&brd_json=1&start=10")
@@ -81,9 +81,9 @@ class SearchTests(unittest.TestCase):
         response = Mock()
         response.json.return_value = {"organic": []}
         post = Mock(return_value=response)
-        with patch("paperreader.research_agent.search.search_key", return_value="test-key"), \
-             patch("paperreader.research_agent.search.brightdata_zone", return_value="test-zone"), \
-             patch("paperreader.research_agent.search.httpx", SimpleNamespace(post=post)):
+        with patch("lumileaf.research_agent.search.search_key", return_value="test-key"), \
+             patch("lumileaf.research_agent.search.brightdata_zone", return_value="test-zone"), \
+             patch("lumileaf.research_agent.search.httpx", SimpleNamespace(post=post)):
             search_web("test", start=10)
         self.assertIn("&first=11", post.call_args.kwargs["json"]["url"])
 
@@ -102,23 +102,23 @@ class SearchTests(unittest.TestCase):
                 return '{"mode":"chat","source":"model"}'
             return "完成。"
 
-        with patch("paperreader.research_agent.workflow.retrieve_web_evidence", side_effect=web_evidence), \
-             patch("paperreader.research_agent.workflow.search_web",
+        with patch("lumileaf.research_agent.workflow.retrieve_web_evidence", side_effect=web_evidence), \
+             patch("lumileaf.research_agent.workflow.search_web",
                    side_effect=lambda query, **kwargs: captured.append(kwargs) or []):
             execute(run, [], {"model": "fake"}, "", "dark", RunLimit(),
                     lambda *args: None, model=model, academic=lambda query: [])
         self.assertEqual(captured, [{"engine": "google", "start": 10}])
-        with patch("paperreader.research_agent.search.search_key", return_value="test-key"), \
-             patch("paperreader.research_agent.search.brightdata_zone", return_value=""):
+        with patch("lumileaf.research_agent.search.search_key", return_value="test-key"), \
+             patch("lumileaf.research_agent.search.brightdata_zone", return_value=""):
             with self.assertRaisesRegex(ValueError, "SERP Zone"):
                 search_web("test")
 
     def test_brightdata_inner_error_is_not_treated_as_empty_results(self):
         response = Mock()
         response.json.return_value = {"status_code": 403, "body": ""}
-        with patch("paperreader.research_agent.search.search_key", return_value="test-key"), \
-             patch("paperreader.research_agent.search.brightdata_zone", return_value="test-zone"), \
-             patch("paperreader.research_agent.search.httpx", SimpleNamespace(post=Mock(return_value=response))):
+        with patch("lumileaf.research_agent.search.search_key", return_value="test-key"), \
+             patch("lumileaf.research_agent.search.brightdata_zone", return_value="test-zone"), \
+             patch("lumileaf.research_agent.search.httpx", SimpleNamespace(post=Mock(return_value=response))):
             with self.assertRaisesRegex(ValueError, "HTTP 403"):
                 search_web("test")
 
@@ -176,8 +176,8 @@ class SearchTests(unittest.TestCase):
                 return '{"mode":"chat","source":"model"}'
             return "两条来源均已查阅。"
 
-        with patch("paperreader.research_agent.workflow.retrieve_web_evidence", web_search), \
-             patch("paperreader.research_agent.workflow.read_public_source", side_effect=lambda item, *_: item):
+        with patch("lumileaf.research_agent.workflow.retrieve_web_evidence", web_search), \
+             patch("lumileaf.research_agent.workflow.read_public_source", side_effect=lambda item, *_: item):
             status, _ = execute(run, [], {"model": "fake"}, "", "dark", RunLimit(),
                                 lambda *args: None, model=model, academic=crossref)
         self.assertEqual(status, "已完成")

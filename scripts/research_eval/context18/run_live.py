@@ -14,8 +14,8 @@ import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
-PDF = Path(os.environ['PAPERREADER_CONTEXT_PDFS'])
-APP = Path(os.environ['PAPERREADER_PROJECT'])
+PDF = Path(os.environ['LUMILEAF_CONTEXT_PDFS'])
+APP = Path(os.environ['LUMILEAF_PROJECT'])
 CLI = os.environ.get('DUANYAN_CLI', '/Applications/端砚· Science Discovery.app/Contents/Resources/app-resources/cli/duanyan-cli')
 MODEL = 'deepseek-flash'
 SCOPE = '\n\n资料范围：仅使用当前任务提供的 18 篇 PDF，不联网检索，不修改原文件。请用中文直接给出完整回答。'
@@ -47,7 +47,8 @@ def write(path, data):
 
 
 def papers():
-    base = Path.home()/'Library/Application Support/PaperReader'
+    from lumileaf.services.identity import DATA_DIR
+    base = DATA_DIR
     spaces = json.loads((base/'research-spaces.json').read_text())
     # Access only the registered source metadata and project policy; never send historical content.
     for project in spaces:
@@ -57,61 +58,75 @@ def papers():
             mapping = {v.get('source_version_id'):v.get('source_id') for v in scope.get('sources', [])}
             if set(mapping) == set(NAMES) and set(mapping.values()) <= set(byid):
                 return base, project, [dict(byid[mapping[h]],path=str(PDF/name)) for h,name in NAMES.items()]
-    raise ValueError('PaperReader needs a registered scope with these 18 PDFs')
+    raise ValueError('LumiLeaf needs a registered scope with these 18 PDFs')
 
 
-def paperreader(d, row, check=False):
+def lumileaf(d, row, check=False):
     sys.path.insert(0,str(APP))
-    from paperreader.research_agent import capabilities as cap
-    from paperreader.research_agent.service import prepare_run,execute_run
-    from paperreader.research_agent.policy import read_policy,resolve,policy_guard
-    from paperreader.research_agent.operations import RunLimit
-    from paperreader.research_agent.storage import content_id
-    from paperreader.services.lazy import keyring
-    from paperreader.services.profiles import normalize_profiles, active_profile
+    from lumileaf.research_agent import capabilities as cap
+    from lumileaf.research_agent.service import prepare_run,execute_run
+    from lumileaf.research_agent.policy import read_policy,resolve,policy_guard
+    from lumileaf.research_agent.operations import RunLimit
+    from lumileaf.research_agent.storage import content_id
+    from lumileaf.services.identity import KEYRING_SERVICE
+    from lumileaf.services.lazy import keyring
+    from lumileaf.services.profiles import normalize_profiles, active_profile
     base,space,sources = papers()
     cfg=json.loads((base/'config.json').read_text())
     profile=active_profile(normalize_profiles(cfg))
     if profile['model'] != MODEL:
-        raise ValueError('PaperReader model changed')
+        raise ValueError('LumiLeaf model changed')
     project=space['id']
     settings=cap.runtime_settings(cap.load_profiles(base),project,{})
     policy=resolve(read_policy(base,project),space.get('research_policy',{}))
     def confirm(item):
         raise ValueError('Unapproved tool requested')
     policy=cap.authorize_run(settings,policy,sources,False,False,confirm)
+    intent_only=row.get('agent')=='intent'
     run=prepare_run(dict(id=project,runs=[]),sources,row['submitted_question'],profile,policy=policy,
-                    history="",paper_search=False,web_search=False,force_research=True,
-                    defer_versions=True,capability_version=cap.version(settings))
+                    history="",paper_search=False,web_search=False,force_research=not intent_only,
+                    defer_versions=not intent_only,capability_version=cap.version(settings))
+    if intent_only and (run['force_research'] or run['question']!=row['question']):
+        raise ValueError('Automatic routing requires the unmodified question')
     if len(run['sources'])!=18 or run['history'] or run['project_leads'] or run['conversation']:
         raise ValueError('Isolated run setup failed')
     if check:
-        print('PaperReader input verified. Model',profile['model'],'sources',len(sources),'limit',policy.get('max_model_calls'))
+        print('LumiLeaf input verified. Model',profile['model'],'sources',len(sources),'limit',policy.get('max_model_calls'))
         return
     limit=RunLimit()
     limit.capabilities=settings
     limit.authorized=cap.live_guard(base,project,{},settings,policy_guard(base,project,run['policy']))
-    key=keyring.get_password('PaperReader',profile.get('key_account','api')) or ''
+    key=keyring.get_password(KEYRING_SERVICE,profile.get('key_account','api')) or ''
     if not key:
-        raise ValueError('PaperReader key unavailable')
+        raise ValueError('LumiLeaf key unavailable')
     models,done=[],[]
+    stopped_at_intent=False
     began=time.monotonic()
-    row.update(run_id=run["id"],started=stamp(),theme=cfg['theme'],pid=os.getpid(),model=profile['model'])
+    row.update(run_id=run["id"],started=stamp(),theme=cfg['theme'],pid=os.getpid(),model=profile['model'],
+               force_research=run['force_research'],source_count=len(run['sources']))
     write(d/'started.json',row)
     def emit(kind,event):
+        nonlocal stopped_at_intent
         t=round(time.monotonic()-began,3)
         k,v,node=event['kind'],event['value'],event["node_id"]
+        if intent_only and k=='workflow':
+            # The first production snapshot is published by intent, before skill selection.
+            stopped_at_intent=bool(v[0].get('mode'))
+            limit.stop.set()
+            limit.check()
         if k in ('trace','trace_usage'):
             with (d/'trace.ndjson').open('a',encoding="utf8") as f:
                 f.write(json.dumps(dict(time_s=t,node=node,kind=k,value=v),ensure_ascii=False)+'\n')
             if k=='trace_usage':
-                print(row['case_id'],'PR',t,node,v,flush=True)
+                print(row['case_id'],'LumiLeaf',t,node,v,flush=True)
         if k=='trace_model':
             text='\n'.join(str(m['content']) for m in v['messages'])
             models.append(dict(end_s=t,node=node,model=v['model'],failed=bool(v['error']),chars=len(text),
                     prompt_hash=content_id(v['messages']),reply_chars=len(v['response']),
                     refs=sorted(set(map(int,re.findall(r'【E(\d+)】',text))))))
             write(d/'models.json',models)
+            if intent_only and not v['error'] and v['response'].lstrip().startswith('@ACT '):
+                write(d/'action.txt',v['response'])
             if node in ('draft','audit') and not v['error']:
                 # Retain visible replies for offline replay if publication fails.
                 write(d/('reply-%02d-%s.txt' % (len(models), node)),v['response'])
@@ -127,7 +142,8 @@ def paperreader(d, row, check=False):
     verified=check_pdf(PDF) and {x['source_version_id'] for x in run['scope']['sources']}==set(NAMES)
     write(d/'workflow.json',workflow)
     write(d/'timing.json',dict(timing=timing,usage=usage,policy=run['policy']))
-    write(d/'answer.txt',answer)
+    if not intent_only:
+        write(d/'answer.txt',answer)
     # Preserve the identity and actual page of each passage, not proprietary raw PDF text.
     versions={x['source_id']:x['source_version_id'] for x in run['scope']['sources']}
     cites={}
@@ -142,6 +158,16 @@ def paperreader(d, row, check=False):
     row.update(raw_status=status,elapsed_s=elapsed,ended=stamp(),input_tokens=tokens('prompt_tokens'),
                output_tokens=tokens('completion_tokens'),model_calls=usage['model_calls'],verified=verified,
                citations=cites,status={'已完成':'completed','部分完成':'partial','未发布':'withheld'}.get(status,'failed'))
+    if intent_only:
+        valid=(verified and stopped_at_intent and status=='已停止' and not evidence
+               and not workflow.get('tasks') and not workflow.get('draft') and not usage.get('searches'))
+        row.update(status='classified' if valid else 'failed',mode=workflow.get('mode'),
+                   initial_action=workflow.get('initial_action'),purpose=workflow.get('purpose'),
+                   source=workflow.get('source'),phase=workflow.get('phase'),evidence_count=len(evidence))
+        if not valid:
+            row['failure']=answer[:300]
+        write(d/'result.json',row)
+        return
     if row['status'] in ('completed','partial'):
         publication=workflow.get('publication') or {}
         if not (verified and publication.get('answer_id')==content_id(answer) and answer.strip()):
@@ -155,7 +181,7 @@ def paperreader(d, row, check=False):
     if workflow.get('withheld'):
         row['reason']=workflow['withheld']
     write(d/'result.json',row)
-    print(row['case_id'],'PR',status,elapsed,usage,flush=True)
+    print(row['case_id'],'LumiLeaf',status,elapsed,usage,flush=True)
 
 
 def cli(*args, stdin=None, wait=60):
@@ -183,7 +209,7 @@ def duanyan(d,row,resume=False):
         wd=Path((d/'workspace-path.txt').read_text())
         sid=row['session_id']
     else:
-        wd=Path(tempfile.mkdtemp(prefix='paperreader-v03-'+case+'-',dir=tempfile.gettempdir()))
+        wd=Path(tempfile.mkdtemp(prefix='lumileaf-v03-'+case+'-',dir=tempfile.gettempdir()))
         docs=wd/'任务资料'
         docs.mkdir()
         for name in NAMES.values():
@@ -192,7 +218,7 @@ def duanyan(d,row,resume=False):
         if not check_pdf(docs):
             raise ValueError('Workspace inputs changed')
         write(d/'workspace-path.txt',str(wd))
-        made=cli('workspace','create','--name','PaperReader 对照 '+case+' '+wd.name[-6:],'--path',str(wd))
+        made=cli('workspace','create','--name','LumiLeaf 对照 '+case+' '+wd.name[-6:],'--path',str(wd))
         ws=made.get('workspace',made)
         wid=ws.get('workspace_id') or ws.get("id")
         if not wid:
@@ -278,7 +304,7 @@ def duanyan(d,row,resume=False):
 
 def main():
     ap=argparse.ArgumentParser()
-    ap.add_argument('action',choices=('check','resume-duanyan','duanyan','paperreader'))
+    ap.add_argument('action',choices=('check','check-intent','intent','resume-duanyan','duanyan','lumileaf'))
     ap.add_argument('ids',nargs='*')
     args=ap.parse_args()
     for rel,h in json.loads((ROOT/'verification/frozen.json').read_text(encoding='utf8'))['hashes'].items():
@@ -292,14 +318,16 @@ def main():
         raise ValueError("Unknown or repeated case")
     if args.action=='resume-duanyan' and not args.ids:
         ap.error('Pass the existing case id')
-    if args.action in ('paperreader','duanyan') and os.environ.get('CONTEXT18_LIVE')!='1':
+    if args.action in ('lumileaf','duanyan','intent') and os.environ.get('CONTEXT18_LIVE')!='1':
         ap.error('Use the benchmark run command with --live')
     for k in ids:
         row=dict(case_id=k,question=qs[k],submitted_question=qs[k]+SCOPE,model=MODEL,status='failed',
                  elapsed_s=None,model_calls=None,input_tokens=None,output_tokens=None,report_file=None,
                  draft_file=None,citations={},corpus_hash=sha(ROOT/'verification/execution-manifest.json'),question_file_hash=HASH)
-        if args.action=='check':
-            paperreader(None,row,check=True)
+        if args.action in ('intent','check-intent'):
+            row.update(agent='intent',submitted_question=qs[k])
+        if args.action in ('check','check-intent'):
+            lumileaf(None,row,check=True)
             return
         who='duanyan' if args.action=='resume-duanyan' else args.action
         row['agent']=who
@@ -309,8 +337,8 @@ def main():
         if args.action!='resume-duanyan':
             d.mkdir(parents=True,exist_ok=False)
             write(d/'prompt.txt',row['submitted_question'])
-        if who=='paperreader':
-            paperreader(d,row)
+        if who in ('lumileaf','intent'):
+            lumileaf(d,row)
         else:
             duanyan(d,row,args.action=='resume-duanyan')
 

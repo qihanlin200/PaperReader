@@ -3,8 +3,8 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 import unittest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QPushButton
-from paperreader.ui.markdown import MarkdownBrowser
-from paperreader.ui.outline import AnalysisOutline
+from lumileaf.ui.markdown import MarkdownBrowser
+from lumileaf.ui.outline import AnalysisOutline
 
 
 class OutlineTests(unittest.TestCase):

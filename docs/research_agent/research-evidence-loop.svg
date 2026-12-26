@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="850" viewBox="0 0 1200 850">
 <rect width="1200" height="850" fill="#19150f"/>
-<text x="48" y="55" font-family="PingFang SC" font-size="20" fill="#ffa363" font-weight="600">PaperReader    /    研究模式     0.5</text>
+<text x="48" y="55" font-family="PingFang SC" font-size="20" fill="#ffa363" font-weight="600">LumiLeaf    /    研究模式     0.5</text>
 <text x="46" y="109" font-family="PingFang SC" font-size="36" fill="#ffeacd" font-weight="600">从研究计划到可核验的结论</text>
 <text x="48" y="148" font-family="PingFang SC" font-size="20" fill="#c6b9a7" font-weight="400">运行示例    ·    两篇论文独立取证，交叉分析后逐项审查</text>
 <rect x="48" y="184" width="712" height="88" rx="12" fill="#4b2d20" stroke="#ffa363" stroke-width="1.5"/>

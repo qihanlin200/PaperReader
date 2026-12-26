@@ -47,21 +47,21 @@ def verify_record(root, expected, item, files):
                                    'input_tokens','output_tokens','cached_input_tokens','reasoning_output_tokens')}
     row.update(prompt_sha256=digest(root/'prompt.txt'),report_sha256=digest(report) if report else None,
                result_sha256=digest(root/'result.json'), chars=len(content))
-    if agent == 'paperreader':
+    if agent == 'lumileaf':
         workflow = read(root/'workflow.json')
         usage = read(root/'timing.json')
-        require(abs(item['elapsed_s'] - usage['timing']['elapsed_ms']/1000) < 2, 'PaperReader 耗时不符')
+        require(abs(item['elapsed_s'] - usage['timing']['elapsed_ms']/1000) < 2, 'LumiLeaf 耗时不符')
         requests = usage['timing']['requests']
         n = item['model_calls']
-        require(n == usage['usage']['model_calls'] == len(requests), 'PaperReader 请求计数不符')
-        require(usage['usage']['searches']==0, 'PaperReader 额外检索')
+        require(n == usage['usage']['model_calls'] == len(requests), 'LumiLeaf 请求计数不符')
+        require(usage['usage']['searches']==0, 'LumiLeaf 额外检索')
         for field,receipt in [('input_tokens','prompt_tokens'),('output_tokens','completion_tokens')]:
             if item.get(field) is not None:
                 require(sum(r['usage'][receipt] for r in requests)==item[field], 'token 回执不符')
         pub = workflow.get('publication') or {}
-        require(published == bool(pub),'PaperReader 发布凭据不符')
+        require(published == bool(pub),'LumiLeaf 发布凭据不符')
         if published:
-            # Same canonical JSON digest used by paperreader.research_agent.storage.content_id.
+            # Same canonical JSON digest used by lumileaf.research_agent.storage.content_id.
             answer_id = hashlib.sha256(json.dumps(content,ensure_ascii=False,sort_keys=True).encode()).hexdigest()
             require(pub['answer_id'] == answer_id and content == (root/'answer.txt').read_text(encoding='utf-8'),
                     '正文与发布凭据不符')
@@ -117,7 +117,7 @@ def verify(root, pdfs=None, project=None):
         for name, row in files.items():
             require(digest(contained(pdfs,name))==row['sha256'], f'源文件变化 {name}')
     if project:
-        for name, h in start['paperreader_files'].items():
+        for name, h in start['lumileaf_files'].items():
             require(digest(contained(project,name))==h, f'工作区文件变化 {name}')
     data = [json.loads(x) for x in qs.read_text(encoding='utf-8').splitlines() if x.strip()]
     require([r['case_id'] for r in data]==start['cases'] and len(data)==11,'题号不符')
@@ -125,7 +125,7 @@ def verify(root, pdfs=None, project=None):
     for case in data:
         cid = case['case_id']
         pair = []
-        for name in ['paperreader','duanyan']:
+        for name in ['lumileaf','duanyan']:
             where = root/'runs'/cid/name
             try:
                 item=read(where/'result.json')
@@ -144,7 +144,7 @@ def verify(root, pdfs=None, project=None):
     if len(set(row['id'] for row in rows))!=len(rows):
         errors.append('多条记录复用了相同运行编号')
     return dict(complete=len(rows)==2*len(data) and not errors,validated_records=len(rows),
-                source_pdf_hashes_rechecked=bool(pdfs),paperreader_files_rechecked=bool(project),
+                source_pdf_hashes_rechecked=bool(pdfs),lumileaf_files_rechecked=bool(project),
                 outcomes=dict(Counter(r['status'] for r in rows)),rows=rows,errors=errors)
 
 

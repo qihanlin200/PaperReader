@@ -6,8 +6,8 @@ import unittest
 from unittest.mock import patch
 import fitz
 from PySide6.QtWidgets import QApplication
-from paperreader.services.library import Library
-from paperreader.ui.window import Window
+from lumileaf.services.library import Library
+from lumileaf.ui.window import Window
 
 
 class WindowTestCase(unittest.TestCase):
@@ -22,9 +22,15 @@ class WindowTestCase(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.library = Library(self.temp.name)
         self.paper = self.library.import_pdf(self.fixture_pdf, 'Test')
-        self.lib_patch = patch('paperreader.ui.window.Library', return_value=self.library)
-        self.key_patch = patch('paperreader.ui.window.keyring.get_password', return_value='test')
-        self.lib_patch.start(); self.key_patch.start()
+        self.lib_patch = patch('lumileaf.ui.window.Library', return_value=self.library)
+        self.lib_patch.start()
+        self.addCleanup(self.lib_patch.stop)
+        # Direct unittest runs also need isolation. Settings can remove the
+        # legacy account when a test imports a replacement profile list.
+        for method, value in (('get_password', 'test'), ('set_password', None), ('delete_password', None)):
+            guard = patch('lumileaf.services.lazy.keyring.' + method, return_value=value)
+            self.addCleanup(guard.stop)
+            setattr(self, 'mock_' + method, guard.start())
         self.window = Window(); self.window.reload(self.paper['id'])
         self.errors = []
         self.window.error = self.errors.append
@@ -32,7 +38,6 @@ class WindowTestCase(unittest.TestCase):
     def tearDown(self):
         self.wait()
         self.window.close()
-        self.lib_patch.stop(); self.key_patch.stop()
         self.library.db.close(); self.temp.cleanup()
 
     def wait(self):

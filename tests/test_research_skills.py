@@ -5,18 +5,18 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from paperreader.research_agent.answer_layout import generate_answer_layout, validate_layout
-from paperreader.research_agent.domain_registry import discover_domain_skills, load_domain_skill
-from paperreader.research_agent.nodes.evaluate import evaluate_node
-from paperreader.research_agent.nodes.intent import intent_node
-from paperreader.research_agent.nodes.plan import plan_node
-from paperreader.research_agent.nodes.subtask import subtask_node
-from paperreader.research_agent.nodes.summarize import summarize_node
-from paperreader.research_agent.operations import RunLimit, answer_question
-from paperreader.research_agent.service import prepare_run
-from paperreader.research_agent.skills import POSTPROCESS_SKILLS, SKILLS, WORKFLOW_SKILLS, should_layout
-from paperreader.research_agent.workflow import execute
-from paperreader.ui.research import ResearchWorkspace
+from lumileaf.research_agent.answer_layout import generate_answer_layout, validate_layout
+from lumileaf.research_agent.domain_registry import discover_domain_skills, load_domain_skill
+from lumileaf.research_agent.nodes.evaluate import evaluate_node
+from lumileaf.research_agent.nodes.intent import intent_node
+from lumileaf.research_agent.nodes.plan import plan_node
+from lumileaf.research_agent.nodes.subtask import subtask_node
+from lumileaf.research_agent.nodes.summarize import summarize_node
+from lumileaf.research_agent.operations import RunLimit, answer_question
+from lumileaf.research_agent.service import prepare_run
+from lumileaf.research_agent.skills import POSTPROCESS_SKILLS, SKILLS, WORKFLOW_SKILLS, should_layout
+from lumileaf.research_agent.workflow import execute
+from lumileaf.ui.research import ResearchWorkspace
 
 
 class ResearchSkillTests(unittest.TestCase):
@@ -199,7 +199,7 @@ class ResearchSkillTests(unittest.TestCase):
                 return json.dumps({"intent": "ordinary", "mode": "chat", "source": "web"})
             return "幻影刺客是一名英雄。【E1】"
 
-        with patch("paperreader.research_agent.workflow.retrieve_web_evidence", return_value=[source]):
+        with patch("lumileaf.research_agent.workflow.retrieve_web_evidence", return_value=[source]):
             status, answer = execute(run, [], {"model": "fake"}, "", "dark", RunLimit(),
                                      lambda kind, value: events.append((kind, value)), model=model)
         snapshots = [value for kind, value in events if kind == "workflow"]
@@ -237,7 +237,7 @@ class ResearchSkillTests(unittest.TestCase):
             seen.extend(local["evidence"])
             return "已完成", "沿用已核对的资料【E1】"
 
-        with patch("paperreader.research_agent.nodes.subtask.answer_question", side_effect=answer):
+        with patch("lumileaf.research_agent.nodes.subtask.answer_question", side_effect=answer):
             result = subtask_node({"cursor": 1}, state=state,
                                   run={"question": "如何玩好幻影刺客", "query": "幻影刺客", "plan": ""},
                                   limit=RunLimit(), publish=lambda _: None, emit=lambda *args: None,
@@ -273,7 +273,7 @@ class ResearchSkillTests(unittest.TestCase):
                 key: "测试指令" for key in ("plan", "draft", "answer", "evaluate", "summary")
             }, ensure_ascii=False), encoding="utf-8")
             self.assertEqual(load_domain_skill("new_field", directory).id, "new_field")
-            with patch("paperreader.research_agent.domain_registry.USER_DOMAIN_ROOT", Path(directory)):
+            with patch("lumileaf.research_agent.domain_registry.USER_DOMAIN_ROOT", Path(directory)):
                 self.assertIn("new_field", discover_domain_skills())
                 self.assertEqual(load_domain_skill("new_field").instructions["plan"], "测试指令")
 
@@ -473,7 +473,7 @@ if __name__ == "__main__":
 
 class ReportPresentationTests(unittest.TestCase):
     def test_failed_layout_model_preserves_diagram_as_typed_component(self):
-        from paperreader.research_agent.answer_layout import generate_answer_layout, validate_layout
+        from lumileaf.research_agent.answer_layout import generate_answer_layout, validate_layout
         answer = "### 执行流程\n\n```mermaid\nflowchart LR\n A[读取] --> B[核验]\n```\n\n流程说明【E1】。"
         result = generate_answer_layout(answer, lambda *args: "invalid json", force=True)
         self.assertIsNotNone(result)
@@ -484,7 +484,7 @@ class ReportPresentationTests(unittest.TestCase):
 
 class ReportCompositionTests(unittest.TestCase):
     def test_full_table_cannot_be_squeezed_into_side_by_side_cards(self):
-        from paperreader.research_agent.answer_layout import validate_layout
+        from lumileaf.research_agent.answer_layout import validate_layout
         blocks = ["| 方法 | 结果 |\n| --- | --- |\n| A | 82% |", "解释"]
         layout = {"groups": [{"component": "Row", "items": [
             {"title": "数据", "blocks": [0]}, {"title": "说明", "blocks": [1]}]}]}

@@ -1,4 +1,4 @@
-name: Build macOS app
+name: Build LumiLeaf macOS app
 
 on:
   workflow_dispatch:
@@ -17,17 +17,17 @@ jobs:
         with:
           python-version: '3.11'
           architecture: arm64
-      - name: Build macOS app
+      - name: Build LumiLeaf macOS app
         run: bash build-macos.command
       - name: Smoke test bundled app
         env:
           QT_QPA_PLATFORM: offscreen
-        run: dist/PaperReader.app/Contents/MacOS/PaperReader --smoke-test
+        run: dist/LumiLeaf.app/Contents/MacOS/LumiLeaf --smoke-test
       - name: Upload macOS artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PaperReader-macOS-arm64
-          path: dist/PaperReader-macOS-arm64.zip
+          name: LumiLeaf-macOS-arm64
+          path: dist/LumiLeaf-macOS-arm64.zip
           if-no-files-found: error
       - name: Publish macOS package
         if: startsWith(github.ref, 'refs/tags/v')
@@ -37,4 +37,4 @@ jobs:
           if ! gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --generate-notes || gh release view "$GITHUB_REF_NAME" >/dev/null
           fi
-          gh release upload "$GITHUB_REF_NAME" dist/PaperReader-macOS-arm64.zip --clobber
+          gh release upload "$GITHUB_REF_NAME" dist/LumiLeaf-macOS-arm64.zip --clobber

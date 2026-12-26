@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PaperReader 研究 Agent 架构设计稿 V5</title>
+<title>LumiLeaf 研究 Agent 架构设计稿 V5</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:light;--ink:#142f40;--text:#294654;--muted:#59717e;--teal:#006e61;--line:#d6e3e5;--bg:#f3f7f7;--soft:#e5f5f0;--warm:#99511e}
@@ -80,7 +80,7 @@ section,header{padding:23px 19px;border-radius:14px}header .eyebrow{font-size:11
 @media print{body{font-size:11pt;color:#111;background:white}.wrap{display:block;padding:0}aside,.quick,footer{display:none}header,section{border:none;background:white;padding:0;border-radius:0;color:#111;overflow:visible}header h1,header p,header strong,header .eyebrow,header .eyebrow b{color:#111;background:white}header p:first-of-type{font-size:12pt}section{margin:24px 0 0}h2,h3{break-after:avoid}h2{font-size:18pt}h3{font-size:14pt}figure,blockquote,tr{break-inside:avoid}table{font-size:10pt}td,th{padding:7px}.scroll{overflow:visible;border-radius:0}a{text-decoration:none;color:inherit}@page{margin:16mm}}
 </style>
 </head>
-<body id="top"><div class="wrap"><aside><a class="brand" href="#top"><span class="mark">V5</span> PaperReader</a><div class="label">研究 AGENT · 设计评审</div><nav aria-label="文档目录"><a href="#s01"><span>01</span>怎样才算答好了</a>
+<body id="top"><div class="wrap"><aside><a class="brand" href="#top"><span class="mark">V5</span> LumiLeaf</a><div class="label">研究 AGENT · 设计评审</div><nav aria-label="文档目录"><a href="#s01"><span>01</span>怎样才算答好了</a>
 <a href="#s02"><span>02</span>主 Agent 如何决策</a>
 <a href="#s03"><span>03</span>自主阅读与检索</a>
 <a href="#s04"><span>04</span>研究状态与上下文</a>
@@ -92,7 +92,7 @@ section,header{padding:23px 19px;border-radius:14px}header .eyebrow{font-size:11
 <a href="#s10"><span>10</span>改造边界与五个阶段</a>
 <a href="#s11"><span>11</span>实验与验收标准</a>
 <a href="#s12"><span>12</span>33 个评审问题</a></nav><div class="links"><a href="README.md">Markdown 原稿 ↗</a><a href="../研究%20Agent%20演进讨论稿.md">演进讨论稿 ↗</a><a href="../design-review-v4/index.html">上一版设计 ↗</a></div></aside><main>
-<header><div class="eyebrow">PAPERREADER　 /　 DESIGN　 V5 <b>初稿 · 待评审</b></div><h1>研究 Agent 架构设计稿</h1><p><strong>主 Agent 每读完一批材料，就要回答两个问题。现在能帮用户做出什么判断？还缺哪一条信息，可能改变这个判断？</strong> 把下一步阅读、转向和收尾的决定放在这里。研究时随手核对关键原文，交付前再独立检查漏答和误引。</p><p>本稿把 15 项议题和上轮评审意见收敛成一版可逐项验证的设计。首个试点只覆盖获准本地 PDF 上的实现类研究。保留普通对话、事实查询、逐篇核验和原有发布保护。下文的流程、预算和阈值都是设计建议，尚未实现或实测。</p><div class="quick"><a href="#s02">查看架构图 ↓</a><a href="#s06">看一次研究推演</a><a href="#s09">核对 5–6 次调用</a><a href="#s12">查看评审回应</a></div></header>
+<header><div class="eyebrow">LUMILEAF　 /　 DESIGN　 V5 <b>初稿 · 待评审</b></div><h1>研究 Agent 架构设计稿</h1><p><strong>主 Agent 每读完一批材料，就要回答两个问题。现在能帮用户做出什么判断？还缺哪一条信息，可能改变这个判断？</strong> 把下一步阅读、转向和收尾的决定放在这里。研究时随手核对关键原文，交付前再独立检查漏答和误引。</p><p>本稿把 15 项议题和上轮评审意见收敛成一版可逐项验证的设计。首个试点只覆盖获准本地 PDF 上的实现类研究。保留普通对话、事实查询、逐篇核验和原有发布保护。下文的流程、预算和阈值都是设计建议，尚未实现或实测。</p><div class="quick"><a href="#s02">查看架构图 ↓</a><a href="#s06">看一次研究推演</a><a href="#s09">核对 5–6 次调用</a><a href="#s12">查看评审回应</a></div></header>
 <section id="s01"><h2><span>01</span>先定义怎样才算答好了</h2>
 <p>用户问“如何实现上下文自进化”，读完回答后应能写出一条经验、看懂谁在什么情况下改它、解释为什么先用这种更新方式，并设计一个能推翻自己选择的对照实验。仅仅证明某个系统在基准上有提升，无法完成这些任务。</p>
 <div class="scroll" tabindex="0" role="region" aria-label="用户真正要做的决定、成品至少要说清、什么会使答案改变"><table class="three"><thead><tr><th scope="col">用户真正要做的决定</th><th scope="col">成品至少要说清</th><th scope="col">什么会使答案改变</th></tr></thead><tbody>
@@ -118,7 +118,7 @@ section,header{padding:23px 19px;border-radius:14px}header .eyebrow{font-size:11
 <rect width="1220" height="742" rx="24" fill="#f3f6f7"/>
 <g font-family="PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" fill="#153344">
 <text x="39" y="58" text-anchor="start" font-size="30" font-weight="600" fill="#153344">谁决定下一步读什么</text>
-<text x="1181" y="56" text-anchor="end" font-size="15" font-weight="600" fill="#4d6c7a">PAPERREADER     /     RESEARCH AGENT     /     V5</text>
+<text x="1181" y="56" text-anchor="end" font-size="15" font-weight="600" fill="#4d6c7a">LUMILEAF     /     RESEARCH AGENT     /     V5</text>
 <rect x="39" y="104" width="263" height="156" rx="15" fill="#ffffff" stroke="#cbd8df" stroke-width="1.6"/>
 <text x="59" y="135" text-anchor="start" font-size="16" font-weight="600" fill="#44627a">01    用户与程序</text>
 <text x="59" y="172" text-anchor="start" font-size="24" font-weight="600" fill="#102f40">锁定本轮要求</text>
@@ -274,7 +274,7 @@ section,header{padding:23px 19px;border-radius:14px}header .eyebrow{font-size:11
 <tr><td data-head="一次分页漏读"><div>拒绝或发布</div></td><td data-head="具体发生什么"><div>若取全数据却陷入重复游标循环，拒绝提交，旧版继续工作。通过后记录版本并只在匹配任务注入，线上退化则回滚</div></td><td data-head="依据和边界"><div>一次修复不能证明泛化。另留未参与生成的任务检验迁移</div></td></tr>
 </tbody></table></div>
 <p><strong>为什么先用增量更新。</strong> ACE 第 20 页表 18 中，DeepSeek-V3.1 在 AppWorld 离线适配的 test-normal 条件下，关闭和开启增量更新的均分分别为 56.9 和 70.3，相差 13.4 分。这是选择局部更新的直接实验线索。保留旧条目、便于定位和回滚，是本方案的工程理由。本地任务仍应对照整体重写。</p>
-<p><strong>参数从哪里来。</strong> ACE 第 21 页表 19 的 1、3、5、10 轮对应 61.3、65.8、67.6、65.2。曲线在 10 轮回落。建议本地先比较 1、3、5 轮，在相同模型和任务上同时记录质量、时间与费用，选择满足目标的最少轮数。不能据此给 PaperReader 的终审设置 5 轮。</p>
+<p><strong>参数从哪里来。</strong> ACE 第 21 页表 19 的 1、3、5、10 轮对应 61.3、65.8、67.6、65.2。曲线在 10 轮回落。建议本地先比较 1、3、5 轮，在相同模型和任务上同时记录质量、时间与费用，选择满足目标的最少轮数。不能据此给 LumiLeaf 的终审设置 5 轮。</p>
 <p><strong>历史太长怎么办。</strong> 参考 MUSE 第 27 页附录 G，保留可回放历史和当前工作链。超过总预算后先压缩中间较大的节点，必要时再合并中段。表 11 的 60% 到 74% 来自记忆系统整体开关。要判断压缩本身的贡献，需要在同一记忆系统中只切换压缩策略。这一组合尚未验证。</p>
 <h3>如果补读失败</h3>
 <p>若附录不可读，仍能建议第一版只开放新增，理由改为“降低误删影响且便于回滚”。删除“原实现仅支持新增”的事实断言。若表 18 根本没有找到，局部更新只能作为待比较的工程选择。若用户明确要求核验表 18，相关目标必须保留缺证。相同缺口对不同问题有不同后果。</p>
@@ -305,7 +305,7 @@ section,header{padding:23px 19px;border-radius:14px}header .eyebrow{font-size:11
 <tr><td data-head="结果"><div>无法补读或新材料仍不足</div></td><td data-head="执行路径"><div>只有审查明确认可的可独立段落和有效引用才能限定发布，列出缺口与影响</div></td><td data-head="发布边界"><div>单纯 <code>REWORK</code> 不能自动变成 <code>LIMITED</code>。无合格内容则不发布</div></td></tr>
 <tr><td data-head="结果"><div>缺来源、用户停止、版本已变或审查失败</div></td><td data-head="执行路径"><div>保留中间工作，说明具体原因。修复授权或版本后重新检查</div></td><td data-head="发布边界"><div>不把未核实草稿当成正式报告</div></td></tr>
 </tbody></table></div>
-<p><strong>复用当前发布约束。</strong> <a href="../../../paperreader/research_agent/publication.py">publication.release</a> 要求每个已满足的正式目标所关联段落合计有可回读原文，限定交付逐段需要有效引用。工程推导可以依附有原文支撑的目标，允许明确标注的新判断。未实测的执行目标不能标记满足。更新审查指纹时加入目标、发现、来源及草稿版本，保留未解决争议的阻断关系。</p>
+<p><strong>复用当前发布约束。</strong> <a href="../../../lumileaf/research_agent/publication.py">publication.release</a> 要求每个已满足的正式目标所关联段落合计有可回读原文，限定交付逐段需要有效引用。工程推导可以依附有原文支撑的目标，允许明确标注的新判断。未实测的执行目标不能标记满足。更新审查指纹时加入目标、发现、来源及草稿版本，保留未解决争议的阻断关系。</p>
 <h3>多个出处能算几份独立支持</h3>
 <p>先用 DOI、arXiv ID、规范化链接和内容指纹识别同一作品，再按具体主张追溯原始实验。A 报告实验，B、C 引述 A，D 转载 B，E 独立复现，保留五处出处和两组独立实验。共用部分数据或无法判定来源时标部分相关或未知。作者重叠只提示核查。程序检查循环依赖，模型说明归组依据，来源质量另评。首版先保留来源链、直接对照与不确定性，完整分组和逐条复核按风险后置。</p>
 </section>
@@ -325,16 +325,16 @@ section,header{padding:23px 19px;border-radius:14px}header .eyebrow{font-size:11
 <p>以 180 秒为示例，若本地处理与发布在关键路径上占 20 秒，六次串行模型请求合计只剩 160 秒，平均每次约 26.7 秒。120 秒目标下同样条件只剩约 16.7 秒。这里的 20 秒是演算假设。实际要分开测首字等待与持续生成，作者和审查通常需要不同额度。如果单次长输出就吃掉大量时间，先减少重复材料、结构化长输出与无效重写，再验证模型配置和合并调用。</p>
 <p>记录排队、索引、查找、阅读、上下文组装、网络首字、生成、工具、审查、修订、落盘的起止时刻，按请求 ID 关联阶段、目标与依赖。并行段按实际墙钟和关键路径统计，费用和 Token 逐次求和。服务商未披露的用量或思考时间记为未知。前端进度来自已有事件，无需为展示再调用模型。</p>
 </section>
-<section id="s10"><h2><span>10</span>怎样接入现有 PaperReader</h2>
+<section id="s10"><h2><span>10</span>怎样接入现有 LumiLeaf</h2>
 <p>下表以当前工作区为设计基线。文件是拟改动边界。本稿没有执行迁移。每一步用独立开关与原路径对比，先打通一条可回放的本地研究，再扩到通用请求。</p>
 <div class="scroll" tabindex="0" role="region" aria-label="接入位置、当前需要处理的约束、建议的最小变更"><table class="three"><thead><tr><th scope="col">接入位置</th><th scope="col">当前需要处理的约束</th><th scope="col">建议的最小变更</th></tr></thead><tbody>
-<tr><td data-head="接入位置"><div><a href="../../../paperreader/research_agent/nodes/intent.py">intent</a>、<a href="../../../paperreader/research_agent/nodes/plan.py">plan</a>、<a href="../../../paperreader/research_agent/catalog.py">catalog</a>、<a href="../../../paperreader/research_agent/decisions.py">decisions</a></div></td><td data-head="当前需要处理的约束"><div>入口、候选与校验有前 24 篇截断。首选集合可能成为后续上限</div></td><td data-head="建议的最小变更"><div>用稳定文献 ID 和分页目录贯穿全链。在 <code>load_skill</code> 保留完整授权集，另存首选与必读集</div></td></tr>
-<tr><td data-head="接入位置"><div><a href="../../../paperreader/services/retrieval.py">retrieval</a>、<a href="../../../paperreader/research_agent/operations.py">operations</a>、<a href="../../../paperreader/research_agent/local_tools.py">local_tools</a></div></td><td data-head="当前需要处理的约束"><div>固定片段和少量命中页无法表达全文、整表与上下文。PDF 访问有共享锁</div></td><td data-head="建议的最小变更"><div>先在现有读取边界增加版本化页索引、目录和对象展开。缓存不可变结果，实测锁等待后再优化并发</div></td></tr>
-<tr><td data-head="接入位置"><div><a href="../../../paperreader/research_agent/nodes/subtask.py">subtask</a>、<a href="../../../paperreader/research_agent/evidence_context.py">evidence_context</a>、<a href="../../../paperreader/research_agent/storage.py">storage</a></div></td><td data-head="当前需要处理的约束"><div>上游材料继承、字节与字符截断、去重口径分散</div></td><td data-head="建议的最小变更"><div>统一请求预算和实际可见清单，沿用稳定证据标识，避免相同文本吞掉不同页</div></td></tr>
-<tr><td data-head="接入位置"><div><a href="../../../paperreader/research_agent/nodes/dispatch.py">dispatch</a>、<a href="../../../paperreader/research_agent/nodes/evaluate.py">evaluate</a>、<a href="../../../paperreader/research_agent/workflow.py">workflow</a></div></td><td data-head="当前需要处理的约束"><div>依赖调度已有，判断下一步偏晚，补查目标易丢失</div></td><td data-head="建议的最小变更"><div>复用当前调度。每批后一次更新和选动作，缺口独立于旧主张。定向动作强制校验文献 ID</div></td></tr>
-<tr><td data-head="接入位置"><div><a href="../../../paperreader/research_agent/nodes/review.py">review</a>、<a href="../../../paperreader/research_agent/publication.py">publication</a></div></td><td data-head="当前需要处理的约束"><div>当前终审可回综合，缺少带问题的阅读回路</div></td><td data-head="建议的最小变更"><div>增加退回类型与有界补读路径，集中管理修订计数，扩展审批指纹，继续走原发布校验</div></td></tr>
-<tr><td data-head="接入位置"><div><a href="../../../paperreader/research_agent/policy.py">policy</a>、<a href="../../../paperreader/research_agent/service.py">service</a>、<a href="../../../paperreader/services/network.py">network</a></div></td><td data-head="当前需要处理的约束"><div>研究调用预留和新目标版本需要贯穿全程</div></td><td data-head="建议的最小变更"><div>在原额度管理中加入阶段预留，动作带代次，记录取消、重连及真实用量。按提供方能力测试输出限制</div></td></tr>
-<tr><td data-head="接入位置"><div><a href="../../../paperreader/ui/research.py">研究界面</a></div></td><td data-head="当前需要处理的约束"><div>已有追踪、引用与报告展示</div></td><td data-head="建议的最小变更"><div>首屏优先回答，过程和逐项目标按需展开。展示正在核对什么、改变了什么、为什么收尾。导出与发布范围一致</div></td></tr>
+<tr><td data-head="接入位置"><div><a href="../../../lumileaf/research_agent/nodes/intent.py">intent</a>、<a href="../../../lumileaf/research_agent/nodes/plan.py">plan</a>、<a href="../../../lumileaf/research_agent/catalog.py">catalog</a>、<a href="../../../lumileaf/research_agent/decisions.py">decisions</a></div></td><td data-head="当前需要处理的约束"><div>入口、候选与校验有前 24 篇截断。首选集合可能成为后续上限</div></td><td data-head="建议的最小变更"><div>用稳定文献 ID 和分页目录贯穿全链。在 <code>load_skill</code> 保留完整授权集，另存首选与必读集</div></td></tr>
+<tr><td data-head="接入位置"><div><a href="../../../lumileaf/services/retrieval.py">retrieval</a>、<a href="../../../lumileaf/research_agent/operations.py">operations</a>、<a href="../../../lumileaf/research_agent/local_tools.py">local_tools</a></div></td><td data-head="当前需要处理的约束"><div>固定片段和少量命中页无法表达全文、整表与上下文。PDF 访问有共享锁</div></td><td data-head="建议的最小变更"><div>先在现有读取边界增加版本化页索引、目录和对象展开。缓存不可变结果，实测锁等待后再优化并发</div></td></tr>
+<tr><td data-head="接入位置"><div><a href="../../../lumileaf/research_agent/nodes/subtask.py">subtask</a>、<a href="../../../lumileaf/research_agent/evidence_context.py">evidence_context</a>、<a href="../../../lumileaf/research_agent/storage.py">storage</a></div></td><td data-head="当前需要处理的约束"><div>上游材料继承、字节与字符截断、去重口径分散</div></td><td data-head="建议的最小变更"><div>统一请求预算和实际可见清单，沿用稳定证据标识，避免相同文本吞掉不同页</div></td></tr>
+<tr><td data-head="接入位置"><div><a href="../../../lumileaf/research_agent/nodes/dispatch.py">dispatch</a>、<a href="../../../lumileaf/research_agent/nodes/evaluate.py">evaluate</a>、<a href="../../../lumileaf/research_agent/workflow.py">workflow</a></div></td><td data-head="当前需要处理的约束"><div>依赖调度已有，判断下一步偏晚，补查目标易丢失</div></td><td data-head="建议的最小变更"><div>复用当前调度。每批后一次更新和选动作，缺口独立于旧主张。定向动作强制校验文献 ID</div></td></tr>
+<tr><td data-head="接入位置"><div><a href="../../../lumileaf/research_agent/nodes/review.py">review</a>、<a href="../../../lumileaf/research_agent/publication.py">publication</a></div></td><td data-head="当前需要处理的约束"><div>当前终审可回综合，缺少带问题的阅读回路</div></td><td data-head="建议的最小变更"><div>增加退回类型与有界补读路径，集中管理修订计数，扩展审批指纹，继续走原发布校验</div></td></tr>
+<tr><td data-head="接入位置"><div><a href="../../../lumileaf/research_agent/policy.py">policy</a>、<a href="../../../lumileaf/research_agent/service.py">service</a>、<a href="../../../lumileaf/services/network.py">network</a></div></td><td data-head="当前需要处理的约束"><div>研究调用预留和新目标版本需要贯穿全程</div></td><td data-head="建议的最小变更"><div>在原额度管理中加入阶段预留，动作带代次，记录取消、重连及真实用量。按提供方能力测试输出限制</div></td></tr>
+<tr><td data-head="接入位置"><div><a href="../../../lumileaf/ui/research.py">研究界面</a></div></td><td data-head="当前需要处理的约束"><div>已有追踪、引用与报告展示</div></td><td data-head="建议的最小变更"><div>首屏优先回答，过程和逐项目标按需展开。展示正在核对什么、改变了什么、为什么收尾。导出与发布范围一致</div></td></tr>
 </tbody></table></div>
 <h3>五阶段与 15 个议题</h3>
 <div class="scroll" tabindex="0" role="region" aria-label="阶段与优先级、议题和交付物、进入下一步的条件"><table class="three"><thead><tr><th scope="col">阶段与优先级</th><th scope="col">议题和交付物</th><th scope="col">进入下一步的条件</th></tr></thead><tbody>
@@ -402,4 +402,4 @@ section,header{padding:23px 19px;border-radius:14px}header .eyebrow{font-size:11
 <tr><td data-head="评审问题"><div><b>R33</b> 自评偏差和负迁移</div></td><td data-head="议题"><div>09、15</div></td><td data-head="本版决定"><div>留出集、独立评阅、失败保留和版本回滚</div></td><td data-head="用什么检验"><div>一个课题受益但另一类任务退化时不推广</div></td></tr>
 </tbody></table></div>
 <p><strong>下一次建议只讨论 05。</strong> 以同一份短论文、带跨页表的长论文和无目录扫描件为输入，逐项确定 Agent 可以请求什么、实际得到什么、无法满足时如何继续。确认阅读边界后，再分别评审 06 的定位质量和 08 的上下文取舍。</p>
-</section><footer><span>PaperReader　/　研究 Agent 架构设计稿 V5</span><a href="#top">回到目录 ↑</a></footer></main></div></body></html>
+</section><footer><span>LumiLeaf　/　研究 Agent 架构设计稿 V5</span><a href="#top">回到目录 ↑</a></footer></main></div></body></html>

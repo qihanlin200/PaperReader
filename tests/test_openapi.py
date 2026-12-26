@@ -6,11 +6,12 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
-from paperreader.research_agent import capabilities as cap, openapi_client as client, openapi_tools as api
-from paperreader.research_agent.operations import RunLimit
-from paperreader.research_agent.policy import Allowance, resolve
-from paperreader.research_agent.service import prepare_run
-from paperreader.research_agent.workflow import execute
+from lumileaf.services.identity import KEYRING_SERVICE
+from lumileaf.research_agent import capabilities as cap, openapi_client as client, openapi_tools as api
+from lumileaf.research_agent.operations import RunLimit
+from lumileaf.research_agent.policy import Allowance, resolve
+from lumileaf.research_agent.service import prepare_run
+from lumileaf.research_agent.workflow import execute
 
 SAMPLE = Path(__file__).resolve().parents[1] / "docs/research_agent/crossref-get.yaml"
 
@@ -71,7 +72,7 @@ class OpenAPITests(unittest.TestCase):
             secret = "private+123"
             with patch.object(client, "keyring") as ring, patch.object(client, "_PublicConnection") as conn:
                 client.credential(entry, secret)
-                ring.set_password.assert_called_once_with("PaperReader", client.account(entry), secret)
+                ring.set_password.assert_called_once_with(KEYRING_SERVICE, client.account(entry), secret)
                 ring.get_password.return_value = secret
                 response = conn.return_value.getresponse.return_value.__enter__.return_value
                 response.status = 200
@@ -164,7 +165,7 @@ class OpenAPIRunTests(unittest.TestCase):
         responses = iter(['@ACT {"action":"lookup"}', json.dumps({"source": "web", "openapi": self.request}), '答案【E1】'])
         send = Mock()
         with patch.object(client, "invoke", return_value=dict(url=self.entry.address, text="book info")) as invoke, \
-                patch("paperreader.research_agent.workflow.search_web", self.fail):
+                patch("lumileaf.research_agent.workflow.search_web", self.fail):
             status, answer = execute(run, [], {"model": "test"}, "", "dark", self.limit, send,
                                      model=lambda *args, **kwargs: next(responses), academic=self.fail)
         invoke.assert_called_once_with(self.entry, self.request["params"], self.limit.before_dispatch)

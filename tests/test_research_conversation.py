@@ -3,14 +3,14 @@ import json
 import unittest
 from unittest.mock import Mock, patch
 
-from paperreader.research_agent.conversation import recent_messages
-from paperreader.research_agent.evidence_context import review_claims
-from paperreader.research_agent.interactions import receive, snapshot_question, quick_reply, accept_reply
-from paperreader.research_agent.nodes.review import validate
-from paperreader.research_agent.operations import RunLimit
-from paperreader.research_agent.policy import Allowance
-from paperreader.research_agent.service import prepare_run
-from paperreader.research_agent.workflow import execute
+from lumileaf.research_agent.conversation import recent_messages
+from lumileaf.research_agent.evidence_context import review_claims
+from lumileaf.research_agent.interactions import receive, snapshot_question, quick_reply, accept_reply
+from lumileaf.research_agent.nodes.review import validate
+from lumileaf.research_agent.operations import RunLimit
+from lumileaf.research_agent.policy import Allowance
+from lumileaf.research_agent.service import prepare_run
+from lumileaf.research_agent.workflow import execute
 
 
 class ConversationTests(unittest.TestCase):
@@ -34,7 +34,7 @@ class ConversationTests(unittest.TestCase):
             return json.dumps(response, ensure_ascii=False)
 
         web, academic = Mock(return_value=[]), Mock(return_value=[])
-        with patch("paperreader.research_agent.workflow.retrieve_web_evidence", web):
+        with patch("lumileaf.research_agent.workflow.retrieve_web_evidence", web):
             status, answer = execute(run, self.sources, self.config, "", theme, RunLimit(),
                                      lambda k, v: events.append((k, v)), model=model, academic=academic)
         web.assert_not_called()
@@ -54,7 +54,7 @@ class ConversationTests(unittest.TestCase):
             self.assertNotIn("蛤蟆丸", messages[0]["content"])
 
     def test_chat_correction_topic_change_and_scope_resolution(self):
-        with patch("paperreader.research_agent.operations.find_passages") as find:
+        with patch("lumileaf.research_agent.operations.find_passages") as find:
             self.turn("讲讲 ACE 的更新", dict(action="chat", subject="ACE 更新"), "分为生成和整理。")
             self.turn("我关心的是第二步", dict(action="chat", subject="ACE 整理"), "整理时会去重。")
             run, calls, events = self.turn("不联网，打个比方", dict(action="chat", subject="用比喻说明去重"),
@@ -73,7 +73,7 @@ class ConversationTests(unittest.TestCase):
             self.assertEqual(messages[-1]["content"], run["question"])
         _, calls, _ = self.turn("换个话题，讲下缓存", dict(action="chat", subject="缓存"), "缓存保存热点数据。")
         self.assertEqual(calls[-1][-1]["content"], "换个话题，讲下缓存")
-        with patch("paperreader.research_agent.operations.find_passages", return_value=[]) as search:
+        with patch("lumileaf.research_agent.operations.find_passages", return_value=[]) as search:
             run, calls, _ = self.turn("回到刚才的第二步，查原文", dict(action="lookup", subject="ACE 整理去重"),
                                       dict(source="library", documents=[1]))
             self.assertIn("ACE 整理去重", search.call_args.args[1])
@@ -131,7 +131,7 @@ class ConversationTests(unittest.TestCase):
         messages = recent_messages(self.space, records, set())
         self.assertIn("开头", messages[-1]["content"])
         self.assertIn("末尾", messages[-1]["content"])
-        self.assertLess(sum(len(m["content"]) for m in messages), 6100)
+        self.assertEqual(messages[-1]["content"], records[-1]["answer"])
 
     def test_live_chat_before_evidence_continues_after_completion(self):
         run = prepare_run(self.space, [], "研究缓存", self.config)

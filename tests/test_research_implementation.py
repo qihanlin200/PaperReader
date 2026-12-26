@@ -7,12 +7,14 @@ from unittest.mock import Mock
 
 import fitz
 
-from paperreader.research_agent.evidence_context import evidence_view
-from paperreader.research_agent.implementation_sources import implementation_sources
-from paperreader.research_agent.inquiry import apply_updates, reading_guide
-from paperreader.research_agent.nodes.evaluate import evaluate_node
-from paperreader.research_agent.operations import RunLimit
-from paperreader.research_agent.synthesis import decision_materials, first_passages, visible_materials
+from lumileaf.research_agent.evidence_context import evidence_view
+from lumileaf.research_agent.implementation_sources import implementation_sources
+from lumileaf.research_agent.inquiry import apply_updates, reading_guide
+from lumileaf.research_agent.nodes.evaluate import evaluate_node
+from lumileaf.research_agent.nodes.summarize import summarize_node
+from lumileaf.services.analysis import ModelContextLimitError
+from lumileaf.research_agent.operations import RunLimit
+from lumileaf.research_agent.synthesis import decision_materials, first_passages, visible_materials
 
 
 class ImplementationTests(TestCase):
@@ -81,15 +83,84 @@ class ImplementationTests(TestCase):
         self.assertEqual(self.decide(call)["delta"]["materials"], [2])
         self.assertEqual(call.call_count, 5)
 
-    def test_missed_section_replaces_old_full_window(self):
+    def test_section_survives_long_first_passage(self):
         self.evidence[0]["text"] = "A" * 23900
         self.evidence[1].update(text="target " * 100, heading="Incremental Updates",
                                 reading="section", priority=(0, 0))
         self.task.update(refs=[1, 2], material_view=dict(visible=[1], skipped=[2], omitted_pages="p.2"))
         call = Mock(return_value=json.dumps(dict(action="finish", target=1, gap="incremental updates")))
-        self.assertNotIn(2, self.decide(call)["visible"])
-        self.assertIn(2, self.decide(call)["delta"]["materials"])
+        self.assertIn(2, self.decide(call)["visible"])
+        self.assertEqual(self.decide(call)["reused"], "1")
         self.assertIn("target ", call.call_args.args[1])
+
+    def test_long_material_and_solution_pass_through_both_stages(self):
+        self.evidence[0]["text"] = "长原文" * 37000 + "在末段提供输出条件"
+        self.evidence[1]["text"] = "另一篇的输入条件"
+        self.task["answer"] = "发现" * 3000 + "保留结尾"
+        solution = dict(answer="连接两项做法", route="先形成候选，再分配资源", refs=[1, "E2"])
+        call = Mock(return_value=json.dumps(dict(action="finish", solution=solution, updates=[])))
+        decision = self.decide(call)
+        self.assertEqual(decision["skipped"], [])
+        self.assertIn("在末段提供输出条件", call.call_args.args[1])
+        self.assertIn("保留结尾", call.call_args.args[1])
+        writer = Mock(return_value="由候选确定资源分配【E1】【E2】")
+        summarize_node({}, state=self.state, evidence=self.evidence, run={}, call=writer,
+                       emit=self.emit, publish=Mock())
+        prompt = writer.call_args.args[1]
+        for text in ("在末段提供输出条件", "另一篇的输入条件", solution["route"]):
+            self.assertIn(text, prompt)
+        self.assertEqual(self.state["writing_view"]["skipped"], [])
+        self.assertNotIn("下一次使用", reading_guide(self.state, "如何安排行车时刻表"))
+
+    def test_rejected_overlong_request_partitions_references_and_filters_invented_solution(self):
+        for i, row in enumerate(self.evidence):
+            row["text"] = str(i) * 12000
+        attempts = []
+
+        def call(system, prompt):
+            attempts.append(prompt)
+            if len(attempts) == 1:
+                raise ModelContextLimitError("limit")
+            return json.dumps(dict(action="finish", updates=[],
+                                   solution=dict(answer="unverified", route="invalid", refs=[1, 2, 3])))
+
+        review = self.decide(call)
+        self.assertEqual(len(attempts), 3)
+        self.assertEqual(sorted(review["visible"]), [1, 2, 3])
+        self.assertFalse(review["skipped"])
+        self.assertNotIn("solutions", self.state)
+        for row in self.evidence:
+            self.assertEqual(sum(row["text"] in p for p in attempts[1:]), 1)
+
+    def test_writer_rebuilds_visible_sources_only_on_pre_output_refusal(self):
+        for i, row in enumerate(self.evidence):
+            row["text"] = str(i) * 12000
+        args = dict(state=self.state, evidence=self.evidence, run={}, emit=self.emit, publish=Mock())
+        writer = Mock(side_effect=[ModelContextLimitError("limit"), "只读到一条【E1】【E3】"])
+        result = summarize_node({}, call=writer, **args)
+        self.assertIn("引用待验证", result["summary"])
+        self.assertEqual(writer.call_count, 2)
+        self.assertEqual(len(self.state["writing_view"]["visible"]), 1)
+        self.assertIn(self.evidence[2]["text"], writer.call_args_list[0].args[1])
+        self.assertNotIn(self.evidence[2]["text"], writer.call_args_list[1].args[1])
+        failure = ModelContextLimitError("limit")
+        failure.partial_output = True
+        writer = Mock(side_effect=failure)
+        with self.assertRaises(ModelContextLimitError):
+            summarize_node({}, call=writer, **args)
+        writer.assert_called_once()
+
+    def test_model_capacity_is_accounted_for_in_every_decision_batch(self):
+        for row in self.evidence:
+            row["text"] = "a" * 12000
+        self.state["reviews"] = [dict(id="one", batch=[1])]
+        call = Mock(return_value='{"action":"finish","updates":[]}')
+        evaluate_node({}, state=self.state, evidence=self.evidence, call=call, emit=self.emit,
+                      model_config=dict(max_input_tokens=8032))
+        self.assertGreater(call.call_count, 1)
+        for args, _ in call.call_args_list:
+            self.assertLessEqual(sum(len(text.encode()) for text in args), 24000)
+        self.assertEqual(sorted(self.state["reviews"][0]["visible"]), [1, 2, 3])
 
     def test_same_page_steps_and_basis_on_another_page(self):
         self.update(finding="两步", refs=["E1", "E2", "E3"], mechanisms=[

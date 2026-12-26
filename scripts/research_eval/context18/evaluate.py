@@ -16,7 +16,7 @@ if __package__:
 else:
     from review_match import DIMS, matched, segment
 
-AGENTS = {"paperreader": "PaperReader", "duanyan": "端砚"}
+AGENTS = {"lumileaf": "LumiLeaf", "duanyan": "端砚"}
 STATUS = {"completed": "完整交付", "partial": "部分交付", "withheld": "未发布",
           "failed": "失败", "missing": "无记录", "invalid": "记录不一致"}
 DELIVERED = {"completed", "partial"}
@@ -155,10 +155,10 @@ def time_summary(rows):
 
 
 def existing_metrics(rows, project, ratings):
-    """Optional PaperReader aggregate and hash-bound double reader evaluation."""
+    """Optional LumiLeaf aggregate and hash-bound double reader evaluation."""
     if not project:
         if ratings:
-            raise ValueError("--ratings 需要 --paperreader-root")
+            raise ValueError("--ratings 需要 --lumileaf-root")
         return {}
     if not (project / "scripts" / "research_eval" / "metrics.py").is_file():
         raise ValueError("指定目录中没有 scripts/research_eval")
@@ -223,7 +223,7 @@ def evaluate(cases, runs, project=None, ratings=None):
         if pair[0] and pair[1] and pair[0]["rating_schema"] != pair[1]["rating_schema"]:
             raise ValueError("双方人工评分维度不一致")
     return dict(schema=1, fingerprints=fingerprints, rows=rows, summary=summary, pairs=pairs,
-                paired_ids=paired_ids, paperreader_metrics=stats,
+                paired_ids=paired_ids, lumileaf_metrics=stats,
                 questions={k: r["question"] for k, r in grading.items()})
 
 
@@ -345,12 +345,12 @@ def main():
     parser.add_argument("--cases", type=Path, default=Path("cases"))
     parser.add_argument("--runs", type=Path, default=Path("runs"))
     parser.add_argument("--out", type=Path, default=Path("reports/automatic"))
-    parser.add_argument("--paperreader-root", type=Path, help="可选。可信的 PaperReader 项目根目录，复用统计与双人评分接口")
+    parser.add_argument("--lumileaf-root", type=Path, help="可选。可信的 LumiLeaf 项目根目录，复用统计与双人评分接口")
     parser.add_argument("--ratings", type=Path, help="可选。按题号/系统编号提供两份外部评分")
     parser.add_argument("--require-complete", action="store_true", help="任何结果未完整交付时也返回 1")
     args = parser.parse_args()
     try:
-        data = evaluate(args.cases, args.runs, args.paperreader_root, args.ratings)
+        data = evaluate(args.cases, args.runs, args.lumileaf_root, args.ratings)
         save(data, args.out)
     except (ValueError, TypeError, KeyError, AttributeError, OSError, re.error, ImportError) as exc:
         parser.error(str(exc))

@@ -1,7 +1,7 @@
 import json
 import unittest
 from unittest.mock import patch
-from paperreader.services.analysis import run_analysis, quick_context
+from lumileaf.services.analysis import run_analysis, quick_context
 
 
 class AnalysisTests(unittest.TestCase):
@@ -91,7 +91,7 @@ class AnalysisTests(unittest.TestCase):
             number = len(calls)
             return (f'详细分段内容 {number}\n\n# 证据索引\n'
                     f'主题：主题 {number}\n- 主张：发现 {number}；依据：第 {number} 页；条件：已核查')
-        with patch('paperreader.services.analysis.deep_page_chunks',
+        with patch('lumileaf.services.analysis.deep_page_chunks',
                    return_value=[f'[第 {i+1} 页]\n正文' for i in range(22)]):
             result = run_analysis([(0, '正文')], {}, '', 'deep', model, lambda _: None)
         self.assertEqual(len(calls), 23)
@@ -111,7 +111,7 @@ class AnalysisTests(unittest.TestCase):
             {'title': '全文精读 · 第 1/1 段', 'text': '已完成分段'},
             {'title': '精读证据整理 · 第 5 轮 1/4 组', 'text': '旧整理内容'}],
             'profile': ['old', 'test']}
-        with patch('paperreader.services.analysis.deep_page_chunks',
+        with patch('lumileaf.services.analysis.deep_page_chunks',
                    return_value=['[第 1 页]\n正文']):
             result = run_analysis([(0, '正文')], {}, '', 'deep', model,
                                   lambda value: events.append(json.loads(value)), resume=resume)
@@ -130,7 +130,7 @@ class AnalysisTests(unittest.TestCase):
             {'title': '全文精读 · 第 1/1 段', 'text': '已完成分段'}],
             'title': '精读证据整理 · 第 5 轮 1/4 组',
             'partial': '旧整理残稿', 'profile': ['old', 'test']}
-        with patch('paperreader.services.analysis.deep_page_chunks',
+        with patch('lumileaf.services.analysis.deep_page_chunks',
                    return_value=['[第 1 页]\n正文']):
             result = run_analysis([(0, '正文')], {}, '', 'deep', model,
                                   lambda _: None, resume=resume)
@@ -145,7 +145,7 @@ class AnalysisTests(unittest.TestCase):
             content = messages[1]['content']
             calls.append(content)
             return '最终报告' if '基于这些记录综合' in content else '旧证据。' * 26000
-        with patch('paperreader.services.analysis.deep_page_chunks',
+        with patch('lumileaf.services.analysis.deep_page_chunks',
                    return_value=['[第 1 页]\n正文']):
             report = run_analysis([(0, '正文')],
                                   {'endpoint': 'https://api.deepseek.com/v1', 'model': 'deepseek-flash'},
@@ -165,7 +165,7 @@ class AnalysisTests(unittest.TestCase):
             {'title': '全文精读 · 第 1/2 段',
              'text': '第一段正文\n\n# 证据索引\n主题：方法\n- 主张：第一段发现；依据：第 1 页'}],
             'profile': ['old', 'test']}
-        with patch('paperreader.services.analysis.deep_page_chunks',
+        with patch('lumileaf.services.analysis.deep_page_chunks',
                    return_value=['[第 1 页]\n正文', '[第 2 页]\n正文']):
             report = run_analysis([(0, '正文')], {}, '', 'deep', model,
                                   lambda _: None, resume=resume)

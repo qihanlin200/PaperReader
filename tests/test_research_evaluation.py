@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from paperreader.research_agent.storage import content_id
+from lumileaf.research_agent.storage import content_id
 from scripts.research_eval.fixtures import CASES, samples
 from scripts.research_eval.history import history_samples, load_run, reader_scores, validate_rubric
 from scripts.research_eval.metrics import compare, performance, quality, summarize
@@ -22,12 +22,14 @@ class EvaluationTests(TestCase):
         self.assertEqual([(r["key"], r["issues"]) for r in rows if r["issues"]], [])
         self.assertTrue(all(row["actual_calls"] == 0 for row in rows))
         by_id = {r["key"]: r for r in rows}
-        self.assertEqual(by_id["selection/reverse/cold/1"]["calls"], 6)
+        self.assertEqual(by_id["selection/reverse/cold/1"]["calls"], 7)
         self.assertEqual(by_id["implementation/normal/cold/1"]["cache_rate"], 0)
         self.assertEqual(by_id["implementation/normal/warm/1"]["cache_rate"], 1)
         for case in ("wrong_ref", "omission", "empty", "budget"):
             self.assertEqual(by_id[case + "/normal/cold/1"]["status"], "未发布")
         self.assertEqual(by_id["repair/reverse/cold/1"]["revisions"], 1)
+        self.assertEqual(by_id["repair/reverse/cold/1"]["calls"], 7)  # Includes layout.
+        self.assertEqual(by_id["repair/reverse/cold/1"]["goal_coverage"], 0)
         self.assertEqual(by_id["verification/reverse/cold/1"]["condition_retention"], 1)
 
     def test_cost_requires_complete_provider_data_and_latency_is_wall_time(self):

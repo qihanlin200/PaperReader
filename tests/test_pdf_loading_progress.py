@@ -7,7 +7,7 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
 import fitz
 from PySide6.QtWidgets import QApplication
-from paperreader.ui.pdf import ContinuousPDF
+from lumileaf.ui.pdf import ContinuousPDF
 
 
 class PDFLoadingProgressTests(unittest.TestCase):

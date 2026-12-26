@@ -1,5 +1,5 @@
 import unittest
-from paperreader.services.profiles import normalize_profiles, new_profile, active_profile, export_profiles, import_profiles
+from lumileaf.services.profiles import normalize_profiles, new_profile, active_profile, export_profiles, import_profiles
 
 
 class ProfileTests(unittest.TestCase):

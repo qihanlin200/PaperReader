@@ -1,4 +1,4 @@
-# PaperReader 研究 Agent 与数字实验室 · 设计评审稿 01
+# LumiLeaf 研究 Agent 与数字实验室 · 设计评审稿 01
 
 2026-12-17　｜　设计提案，待确认　｜　[讨论稿](<../Research Agent 重构构想.md>) · [现有执行架构](../架构设计说明书.md) · [打开交互稿](index.html)
 
@@ -101,8 +101,8 @@ flowchart LR
 
 **与现有工程衔接的建议**
 
-- 在 [ResearchStore](../../../paperreader/research_agent/storage.py) 现有课题与 runs 之间增加会话归属。旧课题各建一个默认会话，原运行、资料、引用编号和追踪关系保持不变。先备份再迁移，重复执行不产生重复会话。实验室初始为空，用户可预览历史候选再导入。
-- 在 [工作流](../../../paperreader/research_agent/workflow.py) 与 [任务服务](../../../paperreader/research_agent/service.py) 之间增加运行中消息处理和计划版本检查，保留现有依赖调度与局部重做。停止、预算耗尽或没有新增证据时退出补查。
+- 在 [ResearchStore](../../../lumileaf/research_agent/storage.py) 现有课题与 runs 之间增加会话归属。旧课题各建一个默认会话，原运行、资料、引用编号和追踪关系保持不变。先备份再迁移，重复执行不产生重复会话。实验室初始为空，用户可预览历史候选再导入。
+- 在 [工作流](../../../lumileaf/research_agent/workflow.py) 与 [任务服务](../../../lumileaf/research_agent/service.py) 之间增加运行中消息处理和计划版本检查，保留现有依赖调度与局部重做。停止、预算耗尽或没有新增证据时退出补查。
 - 每个实验室条目记录课题、来源会话、运行、成果版本、主张、证据定位、适用条件和核验状态。学习记录另以用户、课题和活动为键，防止一次研究更新覆盖用户进度。按用户权限过滤后再检索和呈现。
 
 ## 06　分阶段验收

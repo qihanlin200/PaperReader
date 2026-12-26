@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1500" height="922" viewBox="0 0 1500 922" role="img" aria-labelledby="title desc">
-<title id="title">PaperReader 研究与学习闭环</title>
+<title id="title">LumiLeaf 研究与学习闭环</title>
 <desc id="desc">主 Agent 先明确验收目标，可自行处理或按需委派，形成草稿后再由独立上下文审查。退回时只重开受影响任务。已审成果经收录判断进入数字实验室，学习问题可返回研究。</desc>
 <defs>
 <marker id="head" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0 0L6 3L0 6" fill="none" stroke="#efa766" stroke-width="1.2"/></marker>
 <style>text{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}.serif{font-family:"Songti SC","Noto Serif CJK SC",serif}</style>
 </defs><rect width="1500" height="922" rx="20" fill="#191611"/>
-<text x="44" y="54" font-size="20" font-weight="600" fill="#ffad69" text-anchor="start" class="">PaperReader    /    研究模式</text>
+<text x="44" y="54" font-size="20" font-weight="600" fill="#ffad69" text-anchor="start" class="">LumiLeaf    /    研究模式</text>
 <text x="1454" y="54" font-size="18" font-weight="500" fill="#c6b69e" text-anchor="end" class="">设计评审    02      ·      2026.12</text>
 <text x="44" y="112" font-size="38" font-weight="700" fill="#f8ead2" text-anchor="start" class="serif">研究如何变成可以继续验证的知识？</text>
 <text x="1454" y="109" font-size="17" font-weight="400" fill="#c6b69e" text-anchor="end" class="">实线表示推进　 ·　 虚线表示退回或补查</text>

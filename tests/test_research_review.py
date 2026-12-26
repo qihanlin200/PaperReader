@@ -4,14 +4,14 @@ import json
 from unittest import TestCase
 from unittest.mock import Mock
 
-from paperreader.research_agent.dependencies import dependencies, task_layers
-from paperreader.research_agent.evidence_context import evidence_view, review_claims
-from paperreader.research_agent.execution_path import dependency_view, execution_path
-from paperreader.research_agent.nodes.evaluate import evaluate_node
-from paperreader.research_agent.nodes.summarize import summarize_node
-from paperreader.research_agent.operations import RunLimit
-from paperreader.research_agent.service import prepare_run
-from paperreader.research_agent.workflow import execute
+from lumileaf.research_agent.dependencies import dependencies, task_layers
+from lumileaf.research_agent.evidence_context import evidence_view, review_claims
+from lumileaf.research_agent.execution_path import dependency_view, execution_path
+from lumileaf.research_agent.nodes.evaluate import evaluate_node
+from lumileaf.research_agent.nodes.summarize import summarize_node
+from lumileaf.research_agent.operations import RunLimit
+from lumileaf.research_agent.service import prepare_run
+from lumileaf.research_agent.workflow import execute
 
 
 def task(name, parents):
@@ -62,6 +62,10 @@ class ResearchReviewTests(TestCase):
         self.assertEqual(view["visible"], [26, 27, 8])
         self.assertNotIn("【E1】", excerpts)
         evidence[7]["text"] = "unseen" * 5000
+        result = summarize_node({}, publish=lambda _: None, **args)
+        self.assertIn("【E8】", result["summary"])
+        self.assertIn(evidence[7]["text"], prompts[-1])
+        args["model_config"] = dict(max_input_tokens=9000)
         result = summarize_node({}, publish=lambda _: None, **args)
         self.assertNotIn("【E8】", result["summary"])
         self.assertIn(8, self.state["delivery_view"]["skipped"])

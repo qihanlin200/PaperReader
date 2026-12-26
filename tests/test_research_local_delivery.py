@@ -8,17 +8,17 @@ from unittest.mock import Mock
 
 import fitz
 
-from paperreader.research_agent.decisions import advance, contract
-from paperreader.research_agent.evidence_context import evidence_view
-from paperreader.research_agent.implementation_sources import implementation_sources
-from paperreader.research_agent.materials import normalize_page_citations
-from paperreader.research_agent.nodes.plan import plan_node
-from paperreader.research_agent.nodes.subtask import commit_result
-from paperreader.research_agent.operations import RunLimit
-from paperreader.research_agent.publication import GoalMappingError, invalid_citation_blocks, release
-from paperreader.research_agent.revisions import patch_draft, review_issues
-from paperreader.research_agent.service import prepare_run
-from paperreader.research_agent.workflow import execute
+from lumileaf.research_agent.decisions import advance, contract
+from lumileaf.research_agent.evidence_context import evidence_view
+from lumileaf.research_agent.implementation_sources import implementation_sources
+from lumileaf.research_agent.materials import normalize_page_citations
+from lumileaf.research_agent.nodes.plan import plan_node
+from lumileaf.research_agent.nodes.subtask import commit_result
+from lumileaf.research_agent.operations import RunLimit
+from lumileaf.research_agent.publication import GoalMappingError, invalid_citation_blocks, release
+from lumileaf.research_agent.revisions import patch_draft, review_issues
+from lumileaf.research_agent.service import prepare_run
+from lumileaf.research_agent.workflow import execute
 
 
 class PageCitationTests(TestCase):

@@ -12,9 +12,9 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QLabel, QPushButton
 
-from paperreader.research_agent import domain_registry
-from paperreader.services.library import Library
-from paperreader.ui.window import Window
+from lumileaf.research_agent import domain_registry
+from lumileaf.services.library import Library
+from lumileaf.ui.window import Window
 
 
 class SkillLibraryLayoutTests(unittest.TestCase):
@@ -28,8 +28,8 @@ class SkillLibraryLayoutTests(unittest.TestCase):
         self.root_patch = patch.object(domain_registry, "USER_DOMAIN_ROOT", self.root / "skills")
         self.root_patch.start()
         self.library = Library(self.root / "library")
-        self.lib_patch = patch("paperreader.ui.window.Library", return_value=self.library)
-        self.key_patch = patch("paperreader.ui.window.keyring.get_password", return_value="test")
+        self.lib_patch = patch("lumileaf.ui.window.Library", return_value=self.library)
+        self.key_patch = patch("lumileaf.ui.window.keyring.get_password", return_value="test")
         self.lib_patch.start(); self.key_patch.start()
         self.window = Window()
         self.window.toggle_skills()

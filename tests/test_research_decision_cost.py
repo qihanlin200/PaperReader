@@ -3,8 +3,8 @@ import json
 from unittest import TestCase
 from unittest.mock import Mock
 
-from paperreader.research_agent.inquiry import initialize
-from paperreader.research_agent.nodes.evaluate import evaluate_node
+from lumileaf.research_agent.inquiry import initialize
+from lumileaf.research_agent.nodes.evaluate import evaluate_node
 
 
 class DecisionCostTests(TestCase):

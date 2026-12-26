@@ -3,7 +3,7 @@ from unittest.mock import patch
 from PySide6.QtGui import QTextTable, QTextLength
 
 from tests.ui.base import WindowTestCase
-from paperreader.ui.reading_report import ReadingReportBrowser
+from lumileaf.ui.reading_report import ReadingReportBrowser
 
 
 class FullReadingUITests(WindowTestCase):
@@ -15,7 +15,7 @@ class FullReadingUITests(WindowTestCase):
             text = '## 整体架构与数据流\n\n完整报告。\n\n## 关键证据\n\n第 1 页'
             on_chunk(text)
             return text
-        with patch('paperreader.ui.window.complete', side_effect=model):
+        with patch('lumileaf.ui.window.complete', side_effect=model):
             self.window.analyze()
             self.wait()
         self.assertEqual(len(calls), 1)
@@ -24,13 +24,13 @@ class FullReadingUITests(WindowTestCase):
         self.assertNotIn('deep', analyses)
         self.assertIn('完整报告', self.window.summary.toPlainText())
         self.assertIsInstance(self.window.summary, ReadingReportBrowser)
-        self.assertIn('paperreader-page://', self.window.summary.toHtml())
+        self.assertIn('lumileaf-page://', self.window.summary.toHtml())
         self.window.analysis_mode.setCurrentIndex(2)
         self.assertNotIn('完整报告', self.window.summary.toPlainText())
         self.window.analysis_mode.setCurrentIndex(1)
         self.assertIn('完整报告', self.window.summary.toPlainText())
         self.window.analysis_mode.setCurrentIndex(2)
-        with patch('paperreader.ui.window.complete', side_effect=model):
+        with patch('lumileaf.ui.window.complete', side_effect=model):
             self.window.analyze()
             self.wait()
         saved = self.library.get(self.paper['id'])['analyses']
@@ -48,7 +48,7 @@ class FullReadingUITests(WindowTestCase):
         def router(config, key, messages, **kwargs):
             captured.append(messages)
             return '{"intent":"deep","target":"analysis"}'
-        with patch('paperreader.ui.window_parts.followup.complete', side_effect=router), \
+        with patch('lumileaf.ui.window_parts.followup.complete', side_effect=router), \
                 patch.object(self.window, 'analyze') as analyze:
             self.window.submit_request()
             self.wait()

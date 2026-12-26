@@ -7,13 +7,13 @@ from PySide6.QtWidgets import QPushButton
 
 class FollowupColumnTests(WindowTestCase):
     def test_chat_translation_notes_markdown(self):
-        with patch('paperreader.ui.window.complete', side_effect=self.model):
+        with patch('lumileaf.ui.window.complete', side_effect=self.model):
             self.window.question.setPlainText('**Question**\n\n- detail')
             self.window.ask(); self.wait()
             self.assertIn('<h2', self.window.chat.document().toHtml())
             self.assertEqual(len(self.library.all()[0]['messages']), 2)
             self.window.show_translation('Original'); self.wait()
-            from paperreader.ui.markdown import MarkdownBrowser
+            from lumileaf.ui.markdown import MarkdownBrowser
             browsers = self.window.translation_dialog.findChildren(MarkdownBrowser)
             self.assertIn('Markdown result', browsers[-1].toPlainText())
             self.window.translation_dialog.close()
@@ -50,7 +50,7 @@ class FollowupColumnTests(WindowTestCase):
         chat.viewport().installEventFilter(paints)
 
         self.window.question.setPlainText("新问题")
-        with patch('paperreader.ui.window.complete', return_value="新回答已显示"):
+        with patch('lumileaf.ui.window.complete', return_value="新回答已显示"):
             self.window.ask()
             self.wait()
 
@@ -91,7 +91,7 @@ class FollowupColumnTests(WindowTestCase):
                     finish.wait(3)
                     return first + tail
 
-                with patch('paperreader.ui.window.complete', side_effect=model):
+                with patch('lumileaf.ui.window.complete', side_effect=model):
                     self.window.question.setPlainText("测试滚动")
                     start()
                     bar = browser.verticalScrollBar()
@@ -119,7 +119,7 @@ class FollowupColumnTests(WindowTestCase):
         def broken(config, key, messages, on_chunk=None):
             on_chunk('partial answer')
             raise ValueError('disconnected')
-        with patch('paperreader.ui.window.complete', side_effect=broken):
+        with patch('lumileaf.ui.window.complete', side_effect=broken):
             self.window.question.setPlainText('question')
             self.window.ask(); self.wait()
         answer = self.library.all()[0]['messages'][-1]['content']
@@ -139,7 +139,7 @@ class FollowupColumnTests(WindowTestCase):
             on_chunk('Answer')
             return 'Answer'
         try:
-            with patch('paperreader.ui.window.complete', side_effect=delayed):
+            with patch('lumileaf.ui.window.complete', side_effect=delayed):
                 self.window.question.setPlainText('First question')
                 self.window.ask()
                 self.assertEqual(self.window.question.toPlainText(), '')
@@ -162,14 +162,14 @@ class FollowupColumnTests(WindowTestCase):
                 self.assertNotIn('正在调用模型，等待首段内容', rendered)
                 self.assertIn('已收到模型内容', status.log.toPlainText())
                 from PySide6.QtCore import QUrl
-                self.window.chat.anchorClicked.emit(QUrl('paperreader-status:toggle?message=0'))
+                self.window.chat.anchorClicked.emit(QUrl('lumileaf-status:toggle?message=0'))
                 self.assertTrue(status.toggle.isChecked())
                 self.assertIn('正在调用模型，等待首段内容', self.window.chat.toPlainText())
                 self.window.ask(); self.wait()
                 rendered = self.window.chat.toPlainText()
                 self.assertEqual(rendered.count('已完成'), 2)
                 self.assertLess(rendered.index('Next question draft'), rendered.rindex('已完成'))
-                self.window.chat.anchorClicked.emit(QUrl('paperreader-status:toggle?message=0'))
+                self.window.chat.anchorClicked.emit(QUrl('lumileaf-status:toggle?message=0'))
                 self.assertNotIn('正在调用模型，等待首段内容', self.window.chat.toPlainText())
         finally: release.set()
 
@@ -185,7 +185,7 @@ class FollowupColumnTests(WindowTestCase):
         first_id = self.window.paper['id']
         first_session = self.window.paper['active_session']
         try:
-            with patch('paperreader.ui.window.complete', side_effect=delayed):
+            with patch('lumileaf.ui.window.complete', side_effect=delayed):
                 self.window.question.setPlainText('First paper question')
                 self.window.ask()
                 self.assertIn('等待模型响应', self.window.chat.toPlainText())
@@ -234,11 +234,11 @@ class FollowupColumnTests(WindowTestCase):
         from PySide6.QtCore import Qt
         from PySide6.QtGui import QTextCursor
         from PySide6.QtTest import QTest
-        from paperreader.ui.composer import QuestionEdit
+        from lumileaf.ui.composer import QuestionEdit
 
         for macos, modifier in ((False, Qt.KeyboardModifier.ControlModifier),
                                 (True, Qt.KeyboardModifier.AltModifier)):
-            with self.subTest(macos=macos), patch('paperreader.ui.composer.MACOS', macos):
+            with self.subTest(macos=macos), patch('lumileaf.ui.composer.MACOS', macos):
                 editor = QuestionEdit()
                 submitted = []
                 editor.submitRequested.connect(lambda: submitted.append(True))
@@ -261,8 +261,8 @@ class FollowupColumnTests(WindowTestCase):
             if '你只负责判断' in messages[0]['content']:
                 return '{"intent":"followup","target":"auto"}'
             return self.model(config, key, messages, on_chunk, cancel=cancel)
-        with patch('paperreader.ui.window_parts.followup.complete', side_effect=routed_model), \
-             patch('paperreader.ui.window.complete', side_effect=routed_model):
+        with patch('lumileaf.ui.window_parts.followup.complete', side_effect=routed_model), \
+             patch('lumileaf.ui.window.complete', side_effect=routed_model):
             QTest.keyClick(self.window.question, Qt.Key.Key_Return)
             self.wait()
         self.assertEqual(self.window.question.toPlainText(), '')
@@ -277,8 +277,8 @@ class FollowupColumnTests(WindowTestCase):
             return '{"intent":"followup","target":"auto"}'
 
         try:
-            with patch('paperreader.ui.window_parts.followup.complete', side_effect=delayed_intent), \
-                 patch('paperreader.ui.window.complete', side_effect=self.model):
+            with patch('lumileaf.ui.window_parts.followup.complete', side_effect=delayed_intent), \
+                 patch('lumileaf.ui.window.complete', side_effect=self.model):
                 self.window.question.setPlainText('First submitted question')
                 self.window.submit_request()
                 self.assertEqual(self.window.question.toPlainText(), '')
@@ -306,7 +306,7 @@ class FollowupColumnTests(WindowTestCase):
                              request_label='快速概要', paper=kwargs['paper'])
 
         try:
-            with patch('paperreader.ui.window_parts.followup.complete',
+            with patch('lumileaf.ui.window_parts.followup.complete',
                        return_value='{"intent":"quick","target":"analysis"}'), \
                  patch.object(self.window, 'analyze', side_effect=analyze):
                 self.window.question.setPlainText('简要分析这篇论文')
@@ -327,7 +327,7 @@ class FollowupColumnTests(WindowTestCase):
 
     def test_read_button_analysis_does_not_create_submission_message(self):
         before = list(self.window.paper['messages'])
-        with patch('paperreader.ui.window.complete', side_effect=self.model):
+        with patch('lumileaf.ui.window.complete', side_effect=self.model):
             self.window.analyze(mode='quick')
             self.wait()
         self.assertNotIn('submission_feedback', self.window.paper_runtime())
@@ -340,13 +340,13 @@ class FollowupColumnTests(WindowTestCase):
         self.assertEqual(self.window.question.toPlainText(), 'Keep unsent input')
 
     def test_intent_recognition_can_be_stopped(self):
-        from paperreader.services.analysis import AnalysisStopped
+        from lumileaf.services.analysis import AnalysisStopped
         def waiting_model(config, key, messages, on_chunk=None, *, cancel=None):
             if cancel.wait(2):
                 raise AnalysisStopped()
             return '{"intent":"quick","target":"analysis"}'
         self.window.question.setPlainText('分析这篇文章')
-        with patch('paperreader.ui.window_parts.followup.complete', side_effect=waiting_model):
+        with patch('lumileaf.ui.window_parts.followup.complete', side_effect=waiting_model):
             self.window.submit_request()
             self.assertEqual(self.window.send_button.text(), '停止')
             self.assertFalse(self.window.read_button.isEnabled())
@@ -360,7 +360,7 @@ class FollowupColumnTests(WindowTestCase):
 
     def test_followup_stop_and_natural_language_continue(self):
         from PySide6.QtTest import QTest
-        from paperreader.services.analysis import AnalysisStopped
+        from lumileaf.services.analysis import AnalysisStopped
         calls = []
         def model(config, key, messages, on_chunk=None, *, cancel=None):
             if '你只负责判断' in messages[0]['content']:
@@ -376,8 +376,8 @@ class FollowupColumnTests(WindowTestCase):
             return '后半段。'
 
         self.window.question.setPlainText('解释这个概念')
-        with patch('paperreader.ui.window_parts.followup.complete', side_effect=model), \
-             patch('paperreader.ui.window.complete', side_effect=model):
+        with patch('lumileaf.ui.window_parts.followup.complete', side_effect=model), \
+             patch('lumileaf.ui.window.complete', side_effect=model):
             self.window.submit_request()
             deadline = time.monotonic() + 2
             while '前半段。' not in self.window.chat.toPlainText() and time.monotonic() < deadline:
@@ -402,7 +402,7 @@ class FollowupColumnTests(WindowTestCase):
     def test_followup_without_open_paper_replies_in_chat(self):
         self.window.paper = None
         self.window.question.setPlainText('这篇论文讲什么？')
-        with patch('paperreader.ui.window.complete') as complete:
+        with patch('lumileaf.ui.window.complete') as complete:
             self.window.ask()
         complete.assert_not_called()
         self.assertIn('请先导入或打开一篇论文', self.window.chat.toPlainText())
@@ -419,7 +419,7 @@ class FollowupColumnTests(WindowTestCase):
                 return "嗯……让老夫看看这组对照。"
             return "第二个回答。"
 
-        with patch('paperreader.ui.window.complete', side_effect=model) as complete:
+        with patch('lumileaf.ui.window.complete', side_effect=model) as complete:
             self.assertTrue(self.window.change_theme('naruto'))
             self.window.question.setPlainText("先看什么？")
             self.window.ask()
@@ -441,11 +441,11 @@ class FollowupColumnTests(WindowTestCase):
         self.assertEqual([m['assistant_name'] for m in answers], ['蛤蟆丸', '无情的阅读机器'])
 
     def test_sessions_preserve_history_and_isolate_context(self):
-        from paperreader.services.sessions import ensure_sessions
+        from lumileaf.services.sessions import ensure_sessions
         paper = self.window.paper
         original = ensure_sessions(paper)['id']
         self.window.question.setPlainText('First question')
-        with patch('paperreader.ui.window.complete', side_effect=self.model):
+        with patch('lumileaf.ui.window.complete', side_effect=self.model):
             self.window.ask(); self.wait()
         self.window.new_session()
         self.assertEqual(paper['messages'], [])
@@ -455,7 +455,7 @@ class FollowupColumnTests(WindowTestCase):
         def model(config, key, messages, on_chunk=None):
             self.assertFalse(any('First question' in m['content'] for m in messages))
             return self.model(config, key, messages, on_chunk)
-        with patch('paperreader.ui.window.complete', side_effect=model):
+        with patch('lumileaf.ui.window.complete', side_effect=model):
             self.window.ask(); self.wait()
         self.window.switch_session(original)
         self.assertEqual(paper['messages'][0]['question'], 'First question')
@@ -463,7 +463,7 @@ class FollowupColumnTests(WindowTestCase):
         self.assertEqual(self.window.question_navigation.items, ['First question'])
 
     def test_deleting_session_removes_saved_messages_and_request_context(self):
-        from paperreader.services.sessions import ensure_sessions
+        from lumileaf.services.sessions import ensure_sessions
         paper = self.window.paper
         first = ensure_sessions(paper)
         first['messages'].extend([
@@ -499,7 +499,7 @@ class FollowupColumnTests(WindowTestCase):
     def test_history_right_click_deletes_selected_session(self):
         from PySide6.QtCore import Qt
         from PySide6.QtTest import QTest
-        from paperreader.ui.window_parts.sessions_notes import SessionHistoryMenu
+        from lumileaf.ui.window_parts.sessions_notes import SessionHistoryMenu
         paper = self.window.paper
         old_id = paper['active_session']
         self.window.new_session()
@@ -520,7 +520,7 @@ class FollowupColumnTests(WindowTestCase):
         self.assertEqual(self.library.get(paper['id'])['active_session'], active_id)
 
     def test_deleting_active_session_switches_to_existing_history(self):
-        from paperreader.services.sessions import ensure_sessions
+        from lumileaf.services.sessions import ensure_sessions
         paper = self.window.paper
         first = ensure_sessions(paper)
         first['messages'].extend([
@@ -544,7 +544,7 @@ class FollowupColumnTests(WindowTestCase):
             {"role": "assistant", "content": "首页提到了论文背景"},
         ])
         self.window.question.setPlainText("你是谁？")
-        with patch("paperreader.ui.window.complete", return_value="我是无情的阅读机器。") as complete:
+        with patch("lumileaf.ui.window.complete", return_value="我是无情的阅读机器。") as complete:
             self.window.ask(); self.wait()
         messages = complete.call_args.args[2]
         self.assertEqual([m["role"] for m in messages], ["system", "user"])
@@ -564,7 +564,7 @@ class FollowupColumnTests(WindowTestCase):
         self.window.show()
         self.window.question.setPlainText("消融怎么做？")
         answer = "作者移除了检索模块【E1】。无效引用【E99】。代码 `【E1】`。"
-        with patch("paperreader.ui.window.complete", return_value=answer) as complete:
+        with patch("lumileaf.ui.window.complete", return_value=answer) as complete:
             self.window.ask(); self.wait()
         messages = complete.call_args.args[2]
         self.assertIn("【E1】第 2 页\nAblation", messages[-1]["content"])
@@ -580,7 +580,7 @@ class FollowupColumnTests(WindowTestCase):
         cursor.setPosition(cursor.selectionStart())
         cursor.movePosition(QTextCursor.MoveOperation.NextCharacter)
         href = cursor.charFormat().anchorHref()
-        self.assertTrue(href.startswith("paperreader-cite://"))
+        self.assertTrue(href.startswith("lumileaf-cite://"))
         self.window.chat.anchorClicked.emit(QUrl(href))
         self.assertEqual(self.window.view.citation_page, 1)
         self.assertEqual(self.window.view.pages[1].citation_rects, saved["citations"]["E1"]["rects"])
@@ -646,7 +646,7 @@ class FollowupColumnTests(WindowTestCase):
         self.assertEqual(markers[5].diameter, 17)
 
     def test_chat_bubbles_keep_alignment_after_indented_markdown(self):
-        from paperreader.services.sessions import ensure_sessions
+        from lumileaf.services.sessions import ensure_sessions
         session = ensure_sessions(self.window.paper)
         session['messages'] = self.window.paper['messages'] = [
             {'role': 'user', 'content': '> 引用\n\n- 列表'},
@@ -681,7 +681,7 @@ class FollowupColumnTests(WindowTestCase):
             self.assertIn('来源：AI 分析', messages[-1]['content'])
             return self.model(config, key, messages, on_chunk)
         self.window.question.setPlainText('为什么？')
-        with patch('paperreader.ui.window.complete', side_effect=model):
+        with patch('lumileaf.ui.window.complete', side_effect=model):
             self.window.ask(); self.wait()
         self.assertIn('来源：AI 分析', self.library.all()[0]['messages'][0]['content'])
         self.assertEqual(self.window.quote, '')
@@ -697,7 +697,7 @@ class FollowupColumnTests(WindowTestCase):
         for question, response, expected in routes:
             with self.subTest(expected=expected):
                 self.window.question.setPlainText(question)
-                with patch('paperreader.ui.window_parts.followup.complete', return_value=response), \
+                with patch('lumileaf.ui.window_parts.followup.complete', return_value=response), \
                      patch.object(self.window, 'analyze') as analyze, \
                      patch.object(self.window, 'ask') as ask:
                     self.window.submit_request(); self.wait()

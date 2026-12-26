@@ -1,6 +1,7 @@
 # Runtime dependencies shared by macOS and Windows installers.
 PySide6>=6.8,<7
 PyYAML>=6,<7
+pydantic>=2.7,<3
 PyMuPDF>=1.24,<2
 httpx>=0.27,<1
 platformdirs>=4,<5

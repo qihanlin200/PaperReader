@@ -21,7 +21,7 @@ def labels(values):
 
 
 def main(argv=None):
-    cli = argparse.ArgumentParser(description="PaperReader 本地持续评测，无网络和真实模型请求。")
+    cli = argparse.ArgumentParser(description="LumiLeaf 本地持续评测，无网络和真实模型请求。")
     cli.add_argument("--out", type=Path, default=Path("build/research-eval"))
     commands = cli.add_subparsers(dest="action", required=True)
     suite = commands.add_parser("suite", help="运行固定题和反例，包含 18 篇论文的 11 道评分回归题")

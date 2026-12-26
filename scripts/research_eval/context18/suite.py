@@ -28,7 +28,8 @@ def check(cases=CASES):
     for key, spec in grading.items():
         require(Counter(rule["dimension"] for rule in spec["checks"]) == {d: 3 for d in DIMS}
                 and len(spec["errors"]) >= 2 and spec["reference"], key + " 评分项不完整")
-        coverage[key] = dict(purpose=spec["purpose"], risks=len(spec["errors"]))
+        require(spec["purpose"] in ("apply", "general", "paper_review"), key + " 研究目的无效")
+        coverage[key] = dict(mode="research", purpose=spec["purpose"], risks=len(spec["errors"]))
     for sample in fixtures["samples"]:
         key, kind = sample["case_id"], sample["kind"]
         require((key, kind) in expected, "重复或未知样例")

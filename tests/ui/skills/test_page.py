@@ -10,10 +10,10 @@ from unittest.mock import patch
 
 from PySide6.QtWidgets import QApplication, QFileDialog, QInputDialog, QMessageBox
 
-from paperreader.research_agent import domain_registry, skill_packages
-from paperreader.services.library import Library
-from paperreader.ui.skill_library import SkillLibrary
-from paperreader.ui.window import Window
+from lumileaf.research_agent import domain_registry, skill_packages
+from lumileaf.services.library import Library
+from lumileaf.ui.skill_library import SkillLibrary
+from lumileaf.ui.window import Window
 
 
 class SkillLibraryUITests(unittest.TestCase):
@@ -117,8 +117,8 @@ class SkillLibraryUITests(unittest.TestCase):
 
     def test_rail_entry_switches_between_reader_research_and_skills(self):
         library = Library(self.root / "library")
-        with (patch("paperreader.ui.window.Library", return_value=library),
-              patch("paperreader.ui.window.keyring.get_password", return_value="test")):
+        with (patch("lumileaf.ui.window.Library", return_value=library),
+              patch("lumileaf.ui.window.keyring.get_password", return_value="test")):
             window = Window()
             try:
                 rail = window.skills_rail_button.parentWidget().layout()

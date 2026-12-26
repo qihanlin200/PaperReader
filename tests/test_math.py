@@ -3,9 +3,9 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 import re
 import unittest
 from PySide6.QtWidgets import QApplication
-from paperreader.ui.math_render import markdown_html
-from paperreader.ui.markdown import MarkdownBrowser
-from paperreader.ui.flowchart import parse_flow
+from lumileaf.ui.math_render import markdown_html
+from lumileaf.ui.markdown import MarkdownBrowser
+from lumileaf.ui.flowchart import parse_flow
 
 
 class MathTests(unittest.TestCase):
@@ -49,7 +49,7 @@ class MathTests(unittest.TestCase):
         self.assertIn(f'width="{image.width() / 2:.0f}"', result)
 
     def test_multiline_cases_formula_and_common_math_aliases(self):
-        from paperreader.ui.math_render import render_formula
+        from lumileaf.ui.math_render import render_formula
         resources, sources = {}, {}
         formula = (r'\[' '\n' r'U_{\text{final}}=' '\n'
                    r'\begin{cases}' '\n'
@@ -134,25 +134,25 @@ class MathTests(unittest.TestCase):
         resources, sources = {}, {}
         result = markdown_html(source, resources, sources)
         self.assertEqual(len(resources), 3)
-        self.assertEqual(result.count('paperreader-math:'), 3)
+        self.assertEqual(result.count('lumileaf-math:'), 3)
         self.assertIn('API_KEY = value</span>', result)
         self.assertTrue(any('h^{*}' in math for math in sources.values()))
 
     def test_research_flow_block_renders_as_narrow_diagram(self):
-        source = ('## 研究流程图\n\n```paperreader-flow\n'
+        source = ('## 研究流程图\n\n```lumileaf-flow\n'
                   '任务输入 | 给出原始任务和约束（第2页）\n'
                   '候选生成 | 生成可执行方案（第3页）\n'
                   '评估反馈 | 按奖励筛选，再回到候选生成（第4页）\n'
                   '```\n\n后续分析。')
         resources = {}
         result = markdown_html(source, resources, {}, width=320)
-        self.assertIn('<img src="paperreader-flow:', result)
+        self.assertIn('<img src="lumileaf-flow:', result)
         self.assertNotIn('<table', result)
         self.assertEqual(len(resources), 1)
         self.assertLessEqual(next(iter(resources.values())).width() / 2, 320)
         self.assertNotIn('<pre', result)
         self.assertIn('后续分析', result)
-        from paperreader.ui.math_render import _flow_plain_text
+        from lumileaf.ui.math_render import _flow_plain_text
         self.assertEqual(_flow_plain_text(r'模板 \(W_{\text{temp}}\)'), '模板 W₍temp₎')
         view = MarkdownBrowser(reading_style=True)
         view.resize(340, 500)
@@ -161,19 +161,19 @@ class MathTests(unittest.TestCase):
         self.app.processEvents()
         self.assertLessEqual(view.document().size().width(), view.viewport().width())
         view.close()
-        invalid = markdown_html('```paperreader-flow\nA | one\nB | two\n```', {}, {})
+        invalid = markdown_html('```lumileaf-flow\nA | one\nB | two\n```', {}, {})
         self.assertIn('A | one', invalid)
-        unsafe = markdown_html('```paperreader-flow\nA | <script>\nB | b\nC | c\n```', {}, {})
+        unsafe = markdown_html('```lumileaf-flow\nA | <script>\nB | b\nC | c\n```', {}, {})
         self.assertIn('&lt;script&gt;', unsafe)
 
     def test_research_flow_accepts_windows_lines_and_connector_arrows(self):
         steps = [f'步骤{i} | 执行并核对第{i}步的结果（第{i}页）'
                  for i in range(1, 9)]
-        source = ('```paperreader-flow\n' + '\n↓\n'.join(steps)
+        source = ('```lumileaf-flow\n' + '\n↓\n'.join(steps)
                   + '\n```\n\n后续内容').replace('\n', '\r\n')
         resources = {}
         result = markdown_html(source, resources, {}, width=360)
-        self.assertIn('<img src="paperreader-flow:', result)
+        self.assertIn('<img src="lumileaf-flow:', result)
         self.assertNotIn('<pre', result)
         self.assertEqual(len(resources), 1)
         self.assertIn('后续内容', result)
@@ -181,14 +181,14 @@ class MathTests(unittest.TestCase):
     def test_research_flow_accepts_fifty_nodes(self):
         steps = '\n'.join(f'步骤{i} | 执行步骤{i}' for i in range(1, 51))
         resources = {}
-        result = markdown_html(f'```paperreader-flow\n{steps}\n```', resources, {}, width=260)
-        self.assertIn('<img src="paperreader-flow:', result)
+        result = markdown_html(f'```lumileaf-flow\n{steps}\n```', resources, {}, width=260)
+        self.assertIn('<img src="lumileaf-flow:', result)
         self.assertEqual(len(resources), 1)
-        too_many = markdown_html(f'```paperreader-flow\n{steps}\n步骤51 | 额外一步\n```', {}, {})
+        too_many = markdown_html(f'```lumileaf-flow\n{steps}\n步骤51 | 额外一步\n```', {}, {})
         self.assertIn('步骤51', too_many)
 
     def test_structured_flow_renders_branches_loops_and_merge(self):
-        source = ('```paperreader-flow\n'
+        source = ('```lumileaf-flow\n'
                   'N1 | start | 开始 | 接收研究任务（第1页）\n'
                   'N2 | input | 输入 | 收集数据（第2页）\n'
                   'N3 | decision | 条件判断 | 数据是否足够（第3页）\n'
@@ -201,12 +201,12 @@ class MathTests(unittest.TestCase):
                   'N3 -[否]-> N4\nN4 -[重试]-> N2\n'
                   'N3 -[是]-> N5\nN5 -> N6\nN6 -> N7\nN7 -> N8\n'
                   '```')
-        parsed = parse_flow(source.removeprefix('```paperreader-flow\n').removesuffix('\n```'))
+        parsed = parse_flow(source.removeprefix('```lumileaf-flow\n').removesuffix('\n```'))
         self.assertEqual(len(parsed[0]), 8)
         self.assertIn(('N4', 'N2', '重试'), parsed[1])
         resources = {}
         result = markdown_html(source.replace('\n', '\r\n'), resources, {}, width=340)
-        self.assertIn('<img src="paperreader-flow:', result)
+        self.assertIn('<img src="lumileaf-flow:', result)
         self.assertNotIn('<pre', result)
         self.assertEqual(len(resources), 1)
         self.assertLessEqual(next(iter(resources.values())).width() / 2, 340)
@@ -226,8 +226,8 @@ class MathTests(unittest.TestCase):
         source = '\n'.join(nodes + edges)
         self.assertEqual(len(parse_flow(source)[0]), 50)
         resources = {}
-        result = markdown_html(f'```paperreader-flow\n{source}\n```', resources, {}, width=260)
-        self.assertIn('<img src="paperreader-flow:', result)
+        result = markdown_html(f'```lumileaf-flow\n{source}\n```', resources, {}, width=260)
+        self.assertIn('<img src="lumileaf-flow:', result)
         self.assertEqual(len(resources), 1)
 
     def test_analysis_heading_paragraph_and_list_share_line_spacing(self):
@@ -270,6 +270,11 @@ class MathTests(unittest.TestCase):
         self.assertNotIn('**【推断】**实验说明', rendered)
         self.assertIn('**【事实】**原样', rendered)
 
+    def test_bold_opening_sentence_followed_by_cjk_text(self):
+        rendered = markdown_html('**反馈决定规则的更新。**验证后发布。\n\n`**示例。**保留`', {}, {})
+        self.assertIn('font-weight:700;">反馈决定规则的更新。</span>验证后发布。', rendered)
+        self.assertIn('**示例。**保留', rendered)
+
     def test_mermaid_block_uses_rendered_resource(self):
         from PySide6.QtGui import QImage
         image = QImage(400, 200, QImage.Format.Format_ARGB32)
@@ -279,7 +284,7 @@ class MathTests(unittest.TestCase):
         source = '```mermaid\nflowchart TD\nA([开始]) --> B{判断}\n```'
         result = markdown_html(source, resources, {}, width=180,
                                mermaid_renderer=lambda code: image)
-        self.assertIn('paperreader-mermaid:', result)
+        self.assertIn('lumileaf-mermaid:', result)
         self.assertIn('width="180"', result)
         self.assertEqual(len(resources), 1)
         self.assertNotIn('flowchart TD', result)
@@ -308,7 +313,7 @@ class MathTests(unittest.TestCase):
 
 
     def test_formula_transparent_background_and_table_alignment(self):
-        from paperreader.ui.math_render import render_formula
+        from lumileaf.ui.math_render import render_formula
         from PySide6.QtCore import Qt
         from PySide6.QtGui import QTextTable
         image = render_formula(r"x_i^2 + \tau")

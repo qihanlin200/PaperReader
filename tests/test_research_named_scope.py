@@ -3,8 +3,8 @@ import json
 import unittest
 from unittest.mock import Mock, patch
 
-from paperreader.research_agent.catalog import catalog_window, named_document, title_mentions
-from paperreader.research_agent.nodes.intent import intent_node
+from lumileaf.research_agent.catalog import catalog_window, named_document, title_mentions
+from lumileaf.research_agent.nodes.intent import intent_node
 
 
 class NamedScopeTests(unittest.TestCase):
@@ -17,7 +17,7 @@ class NamedScopeTests(unittest.TestCase):
         state = {}
         response = json.dumps(dict(source="library", purpose="apply", documents=documents))
         regular, quick = Mock(return_value=response), Mock(return_value=response)
-        with patch("paperreader.research_agent.nodes.intent.discover_domain_skills", return_value={}):
+        with patch("lumileaf.research_agent.nodes.intent.discover_domain_skills", return_value={}):
             intent_node({}, run=dict(question=question, force_research=True, **options),
                         state=state, sources=self.sources, emit=Mock(), publish=Mock(),
                         call=regular, local_scope=quick)

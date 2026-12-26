@@ -2,8 +2,8 @@
 import json
 import unittest
 
-from paperreader.services.analysis import ModelContextLimitError, run_analysis
-from paperreader.ui.prompts.intent import parse_intent, INTENT_INSTRUCTION
+from lumileaf.services.analysis import ModelContextLimitError, run_analysis
+from lumileaf.ui.prompts.intent import parse_intent, INTENT_INSTRUCTION
 
 
 class FullReadingTests(unittest.TestCase):

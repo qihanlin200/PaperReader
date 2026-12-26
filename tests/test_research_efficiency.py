@@ -8,11 +8,11 @@ from unittest.mock import patch
 
 import fitz
 
-from paperreader.research_agent.memory import navigation_leads
-from paperreader.research_agent.operations import RunLimit
-from paperreader.research_agent.paper_reading import Paper, PaperCache
-from paperreader.research_agent.service import execute_run, prepare_run, snapshot
-from paperreader.research_agent.workflow import execute
+from lumileaf.research_agent.memory import navigation_leads
+from lumileaf.research_agent.operations import RunLimit
+from lumileaf.research_agent.paper_reading import Paper, PaperCache
+from lumileaf.research_agent.service import execute_run, prepare_run, snapshot
+from lumileaf.research_agent.workflow import execute
 
 
 class EfficiencyTests(TestCase):
@@ -141,7 +141,7 @@ class EfficiencyTests(TestCase):
         self.space["runs"].append(summary)
         self.write_pdf("incremental delta changed")
         run = self.prepare(defer_versions=True)
-        with patch("paperreader.research_agent.service.execute",
+        with patch("lumileaf.research_agent.service.execute",
                    side_effect=lambda *args: execute(*args, model=self.model)):
             execute_run(run, self.sources, self.config, "", "dark", RunLimit(), lambda *_: None)
         self.assertIn("独立对话", run["history"])
@@ -166,7 +166,7 @@ class EfficiencyTests(TestCase):
         self.write_pdf("incremental delta changed")
         run = self.prepare(defer_versions=True)
         self.assertTrue(run["history_versions"])
-        with patch("paperreader.research_agent.service.execute",
+        with patch("lumileaf.research_agent.service.execute",
                    side_effect=lambda *args: execute(*args, model=self.model)):
             execute_run(run, self.sources, self.config, "", "dark", RunLimit(), lambda *_: None)
         self.assertFalse(run["conversation"])

@@ -5,8 +5,8 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from paperreader.research_agent import domain_registry
-from paperreader.research_agent.skill_library import (
+from lumileaf.research_agent import domain_registry
+from lumileaf.research_agent.skill_library import (
     delete_domain_skill, restore_domain_skill, save_domain_skill,
 )
 

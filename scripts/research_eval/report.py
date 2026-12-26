@@ -4,15 +4,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from paperreader.research_agent.storage import atomic_write, content_id
+from lumileaf.research_agent.storage import atomic_write, content_id
 from .metrics import compare, summarize
 
 
 def revision():
     root = Path(__file__).resolve().parents[2]
-    files = [p for folder in ("paperreader/research_agent", "scripts/research_eval")
+    files = [p for folder in ("lumileaf/research_agent", "scripts/research_eval")
              for p in (root / folder).rglob("*.py") if "bundled_skills" not in p.parts]
-    files.append(root / "paperreader/services/retrieval.py")
+    files.append(root / "lumileaf/services/retrieval.py")
     return content_id([(p.relative_to(root).as_posix(), content_id(p.read_text(encoding="utf-8")))
                        for p in sorted(files)])
 
@@ -35,7 +35,7 @@ def make_report(rows, strategy, prices=None, baseline=None):
 
 
 def markdown(report):
-    lines = ["# PaperReader 持续评测", "",
+    lines = ["# LumiLeaf 持续评测", "",
              f"**{'通过' if report['passed'] else '未通过'}**　策略 `{report['strategy']}`　代码 `{report['revision'][:12]}`",
              "", "固定响应只验证程序行为。回放次数代表模拟请求，离线耗时不能用于预测线上交付时间。"
              if report["strategy"] != "history" else

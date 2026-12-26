@@ -1,1 +1,1 @@
-"""PaperReader tests and shared Qt test helpers."""
+"""LumiLeaf tests and shared Qt test helpers."""

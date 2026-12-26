@@ -13,9 +13,9 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
 from tests.ui.base import WindowTestCase
-from paperreader.services.library import Library
-from paperreader.ui.research import DiscussionQuestion
-from paperreader.ui.window import Window
+from lumileaf.services.library import Library
+from lumileaf.ui.research import DiscussionQuestion
+from lumileaf.ui.window import Window
 
 
 class ResearchDiscussionCopyTests(unittest.TestCase):
@@ -80,7 +80,9 @@ class ResearchSizingTests(WindowTestCase):
         self.assertEqual(pulse.state(), pulse.State.Running)
         pulse.setCurrentTime(pulse.duration() // 2)
         dim = thinking.title_opacity.opacity()
-        self.assertTrue(0.5 < dim < 1.0)
+        self.assertTrue(0.3 < dim < 0.45)
+        self.assertTrue(thinking.glow.isEnabled())
+        self.assertLess(thinking.glow.color().alphaF(), 0.1)
         thinking.bind(run, {}, "运行中")
         self.assertEqual(thinking.title_opacity.opacity(), dim)
         pulse.setCurrentTime(pulse.duration())
@@ -98,9 +100,10 @@ class ResearchSizingTests(WindowTestCase):
             thinking.bind(run, {}, status)
             self.assertEqual(pulse.state(), pulse.State.Stopped)
             self.assertEqual(thinking.title_opacity.opacity(), 1.0)
+            self.assertFalse(thinking.glow.isEnabled())
 
     def test_full_answer_only_for_partial_preview(self):
-        from paperreader.research_agent.answer_layout import layout_blocks, local_layout
+        from lumileaf.research_agent.answer_layout import layout_blocks, local_layout
 
         self.window.show()
         self.window.toggle_research()
@@ -130,7 +133,7 @@ class ResearchSizingTests(WindowTestCase):
         workspace.add_space_item(space["name"])
         workspace.space_list.setCurrentRow(len(workspace.spaces) - 1)
         workspace.composer.setPlainText("当前我的知识库有哪些资料？")
-        with patch("paperreader.ui.research.keyring.get_password") as password:
+        with patch("lumileaf.ui.research.keyring.get_password") as password:
             workspace.start()
             password.assert_not_called()
         deadline = time.monotonic() + 5
@@ -178,7 +181,7 @@ class ResearchSizingTests(WindowTestCase):
         self.assertGreater(thinking.body.verticalScrollBar().maximum(), 0)
 
     def test_wrapped_label_shrinks_when_viewport_widens(self):
-        from paperreader.ui.research_overview import WrappedOverviewLabel
+        from lumileaf.ui.research_overview import WrappedOverviewLabel
         label = WrappedOverviewLabel()
         label.setWordWrap(True)
         label.resize(140, 80)

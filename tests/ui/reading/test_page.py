@@ -64,7 +64,7 @@ class ReadingPageTests(WindowTestCase):
 
     def test_scrollbar_reveal_hides_whole_bar_without_changing_layout(self):
         self.window.show(); self.app.processEvents()
-        controller = self.app._paperreader_hover_scrollbars
+        controller = self.app._lumileaf_hover_scrollbars
         self.window.chat.set_markdown('line\n\n'*100)
         self.app.processEvents()
         area = self.window.chat

@@ -5,10 +5,10 @@ from pathlib import Path
 import unittest
 from unittest.mock import Mock, patch
 
-from paperreader.research_agent.delivery import expands_scope
-from paperreader.research_agent.nodes.intent import intent_node
-from paperreader.research_agent.nodes.plan import plan_node
-from paperreader.research_agent.nodes.review import scoped_review
+from lumileaf.research_agent.delivery import expands_scope
+from lumileaf.research_agent.nodes.intent import intent_node
+from lumileaf.research_agent.nodes.plan import plan_node
+from lumileaf.research_agent.nodes.review import scoped_review
 
 
 CASES = Path(__file__).resolve().parents[1] / "scripts" / "research_eval" / "context18" / "cases"
@@ -32,6 +32,62 @@ class Context18IntentTests(unittest.TestCase):
             if purpose != "paper_review":
                 with self.subTest(case=cid):
                     self.assertTrue(expands_scope(dict(question=question), dict(tasks=[dict(title="逐篇核查论文")])))
+
+    def route(self, question, first, scope=None, conversation=None):
+        state = {}
+        run = dict(question=question, force_research=False, conversation=conversation or [])
+        sources = [dict(id="a", title="Agentic Context Engineering: Evolving Contexts", kind="paper"),
+                   dict(id="b", title="Unrelated", kind="paper")]
+        calls = []
+
+        def model(system, request, stream=None):
+            calls.append((system, request))
+            if stream is not None:
+                stream(first[:3])
+                stream(first[3:])
+                return first
+            self.assertIsNotNone(scope)
+            return json.dumps(scope)
+
+        with patch("lumileaf.research_agent.nodes.intent.discover_domain_skills", return_value={}):
+            intent_node({}, run=run, state=state, sources=sources, call=model, publish=Mock(), emit=Mock())
+        self.assertEqual(len(calls), 1 if scope is None else 2)
+        return state, calls
+
+    def test_short_request_uses_titles_as_context_without_forcing_the_route(self):
+        question = "如何实现上下文自进化"
+        history = [dict(role="user", content=question), dict(role="assistant", content="初步想法")]
+        state, calls = self.route(question, "@ACT research", dict(source="mixed", purpose="apply"), history)
+        self.assertEqual((state["initial_action"], state["mode"], state["purpose"]), ("research", "research", "apply"))
+        first = calls[0][1][-1]["content"]
+        self.assertIn("Agentic Context Engineering", first)
+        self.assertNotIn("Unrelated", first)
+        self.assertTrue(first.endswith(question))
+        self.assertEqual(state["subject"], question)
+        state, _ = self.route("把上下文自进化这个标题翻译成英文", "Context self-evolution")
+        self.assertEqual(state["mode"], "chat")
+        state, _ = self.route("Agentic Context Engineering 的作者是谁", "@ACT lookup",
+                              dict(source="library", purpose="general"))
+        self.assertEqual(state["mode"], "lookup")
+
+    def test_scope_can_correct_a_lookup_without_a_third_call(self):
+        for purpose in ("general", "apply", "paper_review"):
+            with self.subTest(purpose=purpose):
+                scope = dict(source="library", purpose=purpose, research=purpose == "general")
+                state, _ = self.route("请结合材料分析", "@ACT lookup", scope)
+                self.assertEqual((state["initial_action"], state["mode"], state["purpose"]),
+                                 ("lookup", "research", purpose))
+
+    def test_scope_restatement_does_not_request_clarification(self):
+        state, _ = self.route("设计协作流程", "@ACT research", dict(
+            source="library", purpose="apply", question="如何为团队设计协作流程？"))
+        self.assertEqual(state["mode"], "research")
+        for scope in (dict(clarification="请指定文章"), dict(question="请指定文章")):
+            state, _ = self.route("分析那篇文章", "@ACT research", scope)
+            self.assertEqual(state["mode"], "clarify")
+            self.assertEqual(state["ask_user"]["question"], "请指定文章")
+        state, _ = self.route("分析一下", "@ACT research trailing")
+        self.assertNotIn("mode", state)
 
     def test_scope_survives_a_conflicting_plan_and_review(self):
         for cid, question, purpose in self.cases:
@@ -61,7 +117,7 @@ class Context18IntentTests(unittest.TestCase):
         sources = [dict(id=str(n), title=f"Paper {n}", kind="paper") for n in range(1, 19)]
         args = dict(run=run, state=state, sources=sources, publish=Mock(), emit=Mock())
         scope = Mock(return_value=json.dumps(dict(source="library", purpose=purpose)))
-        with patch("paperreader.research_agent.nodes.intent.discover_domain_skills", return_value={}):
+        with patch("lumileaf.research_agent.nodes.intent.discover_domain_skills", return_value={}):
             intent_node({}, call=scope, **args)
         scope.assert_called_once()
         self.assertEqual(state["mode"], "research")

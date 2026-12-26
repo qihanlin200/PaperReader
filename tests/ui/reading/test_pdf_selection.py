@@ -6,7 +6,7 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
-from paperreader.ui.pdf import PageView
+from lumileaf.ui.pdf import PageView
 
 
 class PDFDirectionTests(unittest.TestCase):

@@ -78,9 +78,9 @@
 
 | 现有位置 | 设计变化与兼容条件 |
 | --- | --- |
-| [意图入口](../../../paperreader/research_agent/nodes/intent.py) | 目录直达保留，移出一次性技能和资料编号裁决。区分「未指定」「明确无权」「限定集合」。旧格式中的空数组只能在已授权集合内解析，绝不把权限空集解释成全库 |
-| [任务服务](../../../paperreader/research_agent/service.py) | 增加会话归属、控制消息、关联运行与计划提交。按课题、会话、任务、运行、事件序号路由，按事件 ID 幂等。缺序补拉快照，历史图不接受当前运行事件 |
-| [工作流](../../../paperreader/research_agent/workflow.py) · [依赖](../../../paperreader/research_agent/dependencies.py) | 沿用 LangGraph，按稳定节点 ID 和有效尝试调度。旧序号依赖导入时转换。动态改图拒绝非法边，不能猜测独立性。可执行与实际并发分开记录 |
-| [技能](../../../paperreader/research_agent/skills.py) · [操作](../../../paperreader/research_agent/operations.py) | 旧技能适配声明，工具统一执行。模型时间限制之外新增多维预留、校验、结算和恢复 |
-| [本地存储](../../../paperreader/research_agent/storage.py) | 旧课题建立默认会话，原运行 ID、来源、追踪和 E 编号映射不变。迁移前备份，失败恢复，重复执行不重复导入。应用内单写入队列串行提交并做版本检查，原子替换。多进程写入未获独占权时只读，避免最后写入覆盖 |
+| [意图入口](../../../lumileaf/research_agent/nodes/intent.py) | 目录直达保留，移出一次性技能和资料编号裁决。区分「未指定」「明确无权」「限定集合」。旧格式中的空数组只能在已授权集合内解析，绝不把权限空集解释成全库 |
+| [任务服务](../../../lumileaf/research_agent/service.py) | 增加会话归属、控制消息、关联运行与计划提交。按课题、会话、任务、运行、事件序号路由，按事件 ID 幂等。缺序补拉快照，历史图不接受当前运行事件 |
+| [工作流](../../../lumileaf/research_agent/workflow.py) · [依赖](../../../lumileaf/research_agent/dependencies.py) | 沿用 LangGraph，按稳定节点 ID 和有效尝试调度。旧序号依赖导入时转换。动态改图拒绝非法边，不能猜测独立性。可执行与实际并发分开记录 |
+| [技能](../../../lumileaf/research_agent/skills.py) · [操作](../../../lumileaf/research_agent/operations.py) | 旧技能适配声明，工具统一执行。模型时间限制之外新增多维预留、校验、结算和恢复 |
+| [本地存储](../../../lumileaf/research_agent/storage.py) | 旧课题建立默认会话，原运行 ID、来源、追踪和 E 编号映射不变。迁移前备份，失败恢复，重复执行不重复导入。应用内单写入队列串行提交并做版本检查，原子替换。多进程写入未获独占权时只读，避免最后写入覆盖 |
 | [执行路径](../执行路径与追踪设计.md) | 中央依赖图、右栏调用树和时间线从同一运行事件恢复。图上标明正在执行、等待、复用、退回及重做。回看旧版本不触发执行 |

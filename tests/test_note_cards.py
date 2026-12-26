@@ -1,5 +1,5 @@
 import unittest
-from paperreader.ui.note_cards import note_template, split_note_cards
+from lumileaf.ui.note_cards import note_template, split_note_cards
 
 
 class NoteCardTemplateTests(unittest.TestCase):

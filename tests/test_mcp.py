@@ -7,11 +7,11 @@ from unittest.mock import Mock, patch
 
 import httpx
 
-from paperreader.research_agent import capabilities as cap, mcp_client, mcp_research, openalex_auth
-from paperreader.research_agent.operations import RunLimit
-from paperreader.research_agent.policy import Allowance, resolve
-from paperreader.research_agent.service import prepare_run
-from paperreader.research_agent.workflow import execute
+from lumileaf.research_agent import capabilities as cap, mcp_client, mcp_research, openalex_auth
+from lumileaf.research_agent.operations import RunLimit
+from lumileaf.research_agent.policy import Allowance, resolve
+from lumileaf.research_agent.service import prepare_run
+from lumileaf.research_agent.workflow import execute
 
 
 class MCPTests(unittest.TestCase):
@@ -247,7 +247,7 @@ class MCPTests(unittest.TestCase):
             run = prepare_run(dict(id="p"), [], "arXiv 1706.03762", {"model":"test"},
                               paper_search=True, web_search=True)
             with patch.object(mcp_research, "session", connect), \
-                 patch("paperreader.research_agent.workflow.retrieve_web_evidence") as web:
+                 patch("lumileaf.research_agent.workflow.retrieve_web_evidence") as web:
                 status, answer = execute(run, [], {"model":"test"}, "", "dark", limit,
                     lambda k,v: events.append((k,v)), model=model, academic=self.fail)
                 web.assert_not_called()

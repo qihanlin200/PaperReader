@@ -94,6 +94,8 @@ def main(argv=None):
     tests_dir = args.tests_dir.resolve()
     env = os.environ.copy()
     env.setdefault('QT_QPA_PLATFORM', 'offscreen')
+    # A temporary library still shares OS credentials with the installed app.
+    env['PYTHON_KEYRING_BACKEND'] = 'keyring.backends.null.Keyring'
     env['PYTHONPATH'] = os.pathsep.join(filter(None, (
         str(ROOT), str(tests_dir), env.get('PYTHONPATH', ''))))
     inventory = list(discover_cases(tests_dir))

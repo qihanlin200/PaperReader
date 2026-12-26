@@ -5,12 +5,12 @@ from threading import Barrier, Event
 from unittest import TestCase
 from unittest.mock import patch
 
-from paperreader.research_agent.dependencies import affected_tasks, task_layers
-from paperreader.research_agent.execution_path import dependency_view, execution_path
-from paperreader.research_agent.nodes.plan import plan_node
-from paperreader.research_agent.nodes.revise import revise_node
-from paperreader.research_agent.nodes.subtask import subtask_node
-from paperreader.research_agent.operations import RunLimit
+from lumileaf.research_agent.dependencies import affected_tasks, task_layers
+from lumileaf.research_agent.execution_path import dependency_view, execution_path
+from lumileaf.research_agent.nodes.plan import plan_node
+from lumileaf.research_agent.nodes.revise import revise_node
+from lumileaf.research_agent.nodes.subtask import subtask_node
+from lumileaf.research_agent.operations import RunLimit
 
 
 def make_tasks(parents):
@@ -38,6 +38,62 @@ class ResearchDependencyTests(TestCase):
         self.assertEqual(nodes["check-3"]["entered_from"], ["extra-2"])
         self.assertEqual(nodes["draft"]["depends_on"], ["check-3"])
         self.assertEqual(nodes["check-3"]["status"], "执行中")
+
+    def test_cross_batch_inputs_survive_reassignment_and_mixed_supplements(self):
+        tasks = make_tasks([[], [], [2], [1, 3], [4]])
+        for task in tasks:
+            task["status"] = "已完成"
+        state = dict(tasks=tasks, path_step="check-4", reviews=[
+            dict(id="check-1", batch=[1, 2], next_tasks=[3]),
+            dict(id="check-2", batch=[3], target=1, followup=True,
+                 inputs={"tasks": {"1": "", "2": "", "3": ""}},
+                 added=2, new_refs=[9, 2, 9], reopened_refs=[2]),
+            dict(id="check-3", next_tasks=[4], input_tasks=[1, 2, 3]),
+            dict(id="check-4", batch=[4], input_tasks=[1, 3, 4], next_tasks=[5])])
+        raw = execution_path(dict(status="运行中", workflow=state))
+        original = deepcopy(raw)
+        columns, returns = dependency_view(raw)
+        self.assertEqual(original, raw)
+        self.assertFalse(returns)
+        cards = {n["id"]: n for layer in columns for n in layer}
+        self.assertEqual(cards["task-3"]["data_inputs"], ["task-2"])
+        self.assertEqual(cards["task-3"]["depends_on"], ["check-1"])
+        self.assertEqual(cards["check-2"]["data_inputs"], ["task-1", "task-2", "task-3"])
+        self.assertEqual(cards["check-4"]["data_inputs"], ["task-1", "task-3", "task-4"])
+        extra = cards["extra-2"]
+        self.assertEqual(extra["data_inputs"], ["task-1"])
+        self.assertEqual(extra["detail"], "新增 1 段（E9） · 重读 1 段（E2）")
+        self.assertEqual(extra["added_refs"], [9])
+        self.assertIn("extra-2", cards["check-3"]["data_inputs"])
+        self.assertEqual(cards["task-4"]["data_inputs"], ["task-1", "task-3"])
+
+    def test_dispatch_log_overrides_inferred_order_without_rewriting_data_inputs(self):
+        tasks = make_tasks([[], [], [2]])
+        state = dict(tasks=tasks, path_step="tasks",
+                     reviews=[dict(id="check-1", followup=True, target=1, added=0, next_tasks=[3])],
+                     path_transitions=[dict(target="check-1", sources=["task-1", "task-2"]),
+                                       dict(target="extra-1", sources=["check-1"]),
+                                       dict(target="task-3", sources=["check-1"])])
+        columns, returns = dependency_view(execution_path(dict(status="运行中", workflow=state)))
+        cards = {n["id"]: n for layer in columns for n in layer}
+        self.assertFalse(returns)
+        self.assertEqual(cards["check-1"]["data_inputs"], ["task-1", "task-2"])
+        self.assertEqual(cards["task-3"]["depends_on"], ["check-1"])
+        self.assertEqual(cards["task-3"]["data_inputs"], ["task-2"])
+
+    def test_global_and_repeated_supplements_keep_separate_assessments(self):
+        tasks = make_tasks([[], []])
+        state = dict(tasks=tasks, path_step="check-3", reviews=[
+            dict(id="check-1", batch=[1, 2], followup=True, added_refs=[7]),
+            dict(id="check-2", followup=True, target=2, new_refs=[3], reopened_refs=[3]),
+            dict(id="check-3")])
+        columns, returns = dependency_view(execution_path(dict(status="运行中", workflow=state)))
+        self.assertFalse(returns)
+        cards = {n["id"]: n for layer in columns for n in layer}
+        self.assertEqual(cards["extra-1"]["input_text"], "新增 1 段 · 重读 0 段")
+        self.assertEqual(cards["extra-2"]["input_text"], "新增 0 段 · 重读 1 段")
+        self.assertEqual(cards["extra-2"]["status"], "已完成")
+        self.assertEqual(cards["check-3"]["depends_on"], ["extra-2"])
 
     def plan(self, tasks):
         state = {}
@@ -81,7 +137,7 @@ class ResearchDependencyTests(TestCase):
             emit("checkpoint", local["evidence"] + [dict(id=name, text=name)])
             return "已完成", name
 
-        with patch("paperreader.research_agent.nodes.subtask.answer_question", side_effect=answer):
+        with patch("lumileaf.research_agent.nodes.subtask.answer_question", side_effect=answer):
             subtask_node(dict(cursor=0), state=dict(tasks=tasks), run=dict(plan="", policy=dict(parallelism=2)),
                          limit=RunLimit(), publish=lambda _: None, emit=lambda *a: None, evidence=[],
                          sources=[], model_config={}, key="", theme="dark", model=None, academic=None, call=None)

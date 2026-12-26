@@ -1,8 +1,8 @@
 import tempfile
 import unittest
 import fitz
-from paperreader.services.titles import paper_title
-from paperreader.services.library import Library
+from lumileaf.services.titles import paper_title
+from lumileaf.services.library import Library
 
 
 class TitleTests(unittest.TestCase):

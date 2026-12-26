@@ -4,7 +4,7 @@ from unittest.mock import patch
 import httpx
 import fitz
 
-from paperreader.services.research_pdf import PDFDownloadBlocked, download_citation_pdf, page_pdf_links
+from lumileaf.services.research_pdf import PDFDownloadBlocked, download_citation_pdf, page_pdf_links
 
 
 class ResearchPDFTests(unittest.TestCase):
@@ -43,7 +43,7 @@ class ResearchPDFTests(unittest.TestCase):
             return httpx.Response(404)
 
         client = httpx.Client(transport=httpx.MockTransport(serve), follow_redirects=True)
-        with patch("paperreader.services.research_pdf.httpx.Client", return_value=client):
+        with patch("lumileaf.services.research_pdf.httpx.Client", return_value=client):
             result = download_citation_pdf({
                 "id": "10.1234/demo", "url": "https://doi.org/10.1234/demo",
                 "pdf_urls": ["https://doi.org/10.1234/demo"],
@@ -55,7 +55,7 @@ class ResearchPDFTests(unittest.TestCase):
         client = httpx.Client(transport=httpx.MockTransport(
             lambda request: httpx.Response(200, text="<html>No full text available</html>",
                                            headers={"Content-Type": "text/html"})))
-        with patch("paperreader.services.research_pdf.httpx.Client", return_value=client):
+        with patch("lumileaf.services.research_pdf.httpx.Client", return_value=client):
             self.assertIsNone(download_citation_pdf({
                 "id": "10.1234/demo", "url": "https://doi.org/10.1234/demo",
                 "pdf_urls": ["https://publisher.test/article/42"],
@@ -78,7 +78,7 @@ class ResearchPDFTests(unittest.TestCase):
         client = httpx.Client(transport=httpx.MockTransport(
             lambda request: httpx.Response(200, text="<html><title>Access Denied</title></html>",
                                            headers={"Content-Type": "text/html"})))
-        with patch("paperreader.services.research_pdf.httpx.Client", return_value=client):
+        with patch("lumileaf.services.research_pdf.httpx.Client", return_value=client):
             with self.assertRaises(PDFDownloadBlocked):
                 download_citation_pdf({
                     "id": "10.1234/demo", "url": "https://www.preprints.org/manuscript/202608.0199",

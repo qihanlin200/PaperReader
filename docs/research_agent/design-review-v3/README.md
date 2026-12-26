@@ -1,4 +1,4 @@
-# PaperReader · 研究 Agent 与数字实验室
+# LumiLeaf · 研究 Agent 与数字实验室
 
 **设计评审稿 03**　·　2026-12-17　·　架构与行为设计　·　[首版试用与权限配置](implementation.md)
 

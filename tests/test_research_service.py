@@ -5,9 +5,9 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from paperreader.research_agent.service import execute_run, prepare_run
-from paperreader.research_agent.storage import ResearchStore, identify_evidence
-from paperreader.ui.research import ResearchWorkspace
+from lumileaf.research_agent.service import execute_run, prepare_run
+from lumileaf.research_agent.storage import ResearchStore, identify_evidence
+from lumileaf.ui.research import ResearchWorkspace
 
 
 class ResearchServiceTests(unittest.TestCase):
@@ -94,7 +94,7 @@ class ResearchServiceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "research-spaces.json"
             path.write_text("[]")
-            with patch("paperreader.research_agent.storage.os.replace", side_effect=OSError):
+            with patch("lumileaf.research_agent.storage.os.replace", side_effect=OSError):
                 with self.assertRaises(OSError):
                     ResearchStore(path).save([self.space])
             self.assertEqual(path.read_text(), "[]")
@@ -109,7 +109,7 @@ class ResearchServiceTests(unittest.TestCase):
         identify_evidence(other)
         self.assertEqual(run["citation_map"], other["citation_map"])
         other.pop("citation_map")
-        with patch("paperreader.research_agent.storage.content_id", side_effect=AssertionError("重复计算证据标识")):
+        with patch("lumileaf.research_agent.storage.content_id", side_effect=AssertionError("重复计算证据标识")):
             identify_evidence(other)
         self.assertEqual(run["citation_map"], other["citation_map"])
 
@@ -125,7 +125,7 @@ class ResearchServiceTests(unittest.TestCase):
             return "已完成", "answer"
 
         events = []
-        with patch("paperreader.research_agent.service.execute", side_effect=workflow):
+        with patch("lumileaf.research_agent.service.execute", side_effect=workflow):
             execute_run(run, [], self.config, "", "", None,
                         lambda kind, value: events.append((kind, value)))
         self.assertEqual([value["sequence"] for _, value in events], [1, 2])

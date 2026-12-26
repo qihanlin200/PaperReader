@@ -1,7 +1,7 @@
 import unittest
 
-from paperreader.research_agent.nodes.summarize import revision_view
-from paperreader.research_agent.revisions import patch_draft
+from lumileaf.research_agent.nodes.summarize import revision_view
+from lumileaf.research_agent.revisions import patch_draft
 
 
 class RevisionMaterials(unittest.TestCase):
@@ -27,7 +27,7 @@ class RevisionMaterials(unittest.TestCase):
             self.assertEqual(bool(edited), ok)
 
     def test_window_and_metadata_do_not_grant_visibility(self):
-        body, view = self.view(dict(max_input_tokens=5100))
+        body, view = self.view(dict(max_input_tokens=6000))
         self.assertEqual(view["visible"], [2])
         self.assertNotIn("【E1】", body)
         self.evidence[0].update(level="题录")

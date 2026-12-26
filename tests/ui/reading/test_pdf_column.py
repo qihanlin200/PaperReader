@@ -9,7 +9,7 @@ class PdfColumnTests(WindowTestCase):
     def test_analysis_page_references_open_the_pdf_page(self):
         from PySide6.QtCore import QUrl
         from PySide6.QtGui import QTextCursor
-        from paperreader.ui.markdown import link_analysis_pages
+        from lumileaf.ui.markdown import link_analysis_pages
 
         pdf = fitz.open()
         for page in range(3):
@@ -26,7 +26,7 @@ class PdfColumnTests(WindowTestCase):
         cursor.setPosition(cursor.selectionStart())
         cursor.movePosition(QTextCursor.MoveOperation.NextCharacter)
         href = cursor.charFormat().anchorHref()
-        self.assertIn('paperreader-page://open', href)
+        self.assertIn('lumileaf-page://open', href)
         self.window.summary.anchorClicked.emit(QUrl(href))
         self.assertEqual(self.window.view.citation_page, 1)
         self.assertIn('p.3', self.window.summary.toPlainText())
@@ -48,14 +48,14 @@ class PdfColumnTests(WindowTestCase):
         self.assertIn('原文图 1', browser.toPlainText())
         self.assertLess(browser.toPlainText().index('原文图 1'),
                         browser.toPlainText().index('下一段分析'))
-        self.assertTrue(any(key.startswith('paperreader-figure:')
+        self.assertTrue(any(key.startswith('lumileaf-figure:')
                             for key in browser.math_resources))
-        self.assertIn('paperreader-page://open', browser.document().toHtml())
+        self.assertIn('lumileaf-page://open', browser.document().toHtml())
         self.assertIn('原文图 1', browser.document().toHtml())
 
         self.window.paper['analyses']['quick']['text'] = 'Figure 9 没有对应的原文图。'
         self.window.refresh_analysis()
-        self.assertFalse(any(key.startswith('paperreader-figure:')
+        self.assertFalse(any(key.startswith('lumileaf-figure:')
                              for key in browser.math_resources))
 
     def test_continuous_scroll_lazy_render_and_selection_page(self):
@@ -84,7 +84,7 @@ class PdfColumnTests(WindowTestCase):
         from PySide6.QtTest import QTest
         from PySide6.QtCore import QPoint, Qt
         from PySide6.QtGui import QContextMenuEvent
-        from paperreader.ui.pdf import PageView
+        from lumileaf.ui.pdf import PageView
         doc = fitz.open()
         page = doc.new_page(); page.insert_text((72, 72), 'Alpha Beta Gamma')
         view = PageView(); view.display(page, []); view.show()
@@ -101,7 +101,7 @@ class PdfColumnTests(WindowTestCase):
         from unittest.mock import MagicMock
         menu = MagicMock()
         menu.exec.return_value.text.return_value = "复制"
-        with patch('paperreader.ui.pdf.QMenu', return_value=menu):
+        with patch('lumileaf.ui.pdf.QMenu', return_value=menu):
             view.contextMenuEvent(QContextMenuEvent(QContextMenuEvent.Reason.Mouse, end, view.mapToGlobal(end)))
         self.assertEqual(emitted[0][0], '复制')
         self.assertEqual(emitted[0][1], 'Alpha Beta')
@@ -113,7 +113,7 @@ class PdfColumnTests(WindowTestCase):
     def test_pdf_drag_selects_exact_characters_in_both_directions(self):
         from PySide6.QtCore import QPoint, Qt
         from PySide6.QtTest import QTest
-        from paperreader.ui.pdf import PageView
+        from lumileaf.ui.pdf import PageView
         doc = fitz.open()
         page = doc.new_page(); page.insert_text((72, 72), 'Alpha Beta')
         view = PageView(); view.display(page, []); view.show()
@@ -146,7 +146,7 @@ class PdfColumnTests(WindowTestCase):
     def test_pdf_drag_selects_across_pages_in_both_directions(self):
         from PySide6.QtCore import QPoint, Qt
         from PySide6.QtTest import QTest
-        from paperreader.ui.pdf import ContinuousPDF
+        from lumileaf.ui.pdf import ContinuousPDF
         doc = fitz.open()
         for number, text in enumerate(('Alpha Beta', 'Second Page', 'Third End'), 1):
             page = doc.new_page(width=300, height=260)
@@ -223,7 +223,7 @@ class PdfColumnTests(WindowTestCase):
         from math import ceil
         from PySide6.QtCore import QPoint, QPointF, Qt
         from PySide6.QtGui import QNativeGestureEvent, QPointingDevice
-        from paperreader.ui.pdf import PageView
+        from lumileaf.ui.pdf import PageView
         doc = fitz.open(); page = doc.new_page()
         page.insert_text((72, 72), 'Retina test')
         view = PageView()
@@ -566,7 +566,7 @@ class PdfColumnTests(WindowTestCase):
             self.assertTrue(all(not item.icon().isNull() for item in actions))
             self.assertFalse(action.icon().isNull())
             action.setEnabled.assert_called_with(True)
-        with patch('paperreader.ui.pdf.QMenu', FakeMenu), patch.object(
+        with patch('lumileaf.ui.pdf.QMenu', FakeMenu), patch.object(
                 self.window, 'edit_markdown', side_effect=AssertionError('不应弹出编辑窗口')):
             FakeMenu.assertions = staticmethod(check_action)
             page_view.show_context_menu(QPoint(90, 100), QPoint(90, 100))
@@ -581,7 +581,7 @@ class PdfColumnTests(WindowTestCase):
     def test_pdf_click_shows_caret_only_on_text(self):
         from PySide6.QtCore import QPoint, Qt
         from PySide6.QtTest import QTest
-        from paperreader.ui.pdf import PageView
+        from lumileaf.ui.pdf import PageView
         doc = fitz.open()
         page = doc.new_page()
         page.insert_text((72, 72), 'Paper text')
@@ -601,7 +601,7 @@ class PdfColumnTests(WindowTestCase):
     def test_double_click_word_blank_and_rotated_page(self):
         from PySide6.QtTest import QTest
         from PySide6.QtCore import QPoint, Qt
-        from paperreader.ui.pdf import PageView
+        from lumileaf.ui.pdf import PageView
         doc = fitz.open(); page = doc.new_page()
         page.insert_text((72, 72), 'Alpha Beta Gamma')
         for rotation in (0, 90):
@@ -623,7 +623,7 @@ class PdfColumnTests(WindowTestCase):
     def test_triple_click_selects_only_clicked_paragraph(self):
         from PySide6.QtCore import QPoint, Qt
         from PySide6.QtTest import QTest
-        from paperreader.ui.pdf import PageView
+        from lumileaf.ui.pdf import PageView
 
         with fitz.open() as doc:
             page = doc.new_page(width=600, height=800)
@@ -654,7 +654,7 @@ class PdfColumnTests(WindowTestCase):
     def test_pdf_background_switch_persists_and_ignores_theme_when_off(self):
         from PySide6.QtCore import Qt
         from PySide6.QtTest import QTest
-        from paperreader.services.themes import get_theme
+        from lumileaf.services.themes import get_theme
 
         self.window.show()
         reader = self.window.view
@@ -684,7 +684,7 @@ class PdfColumnTests(WindowTestCase):
 
     def test_drag_stays_in_starting_column(self):
         from PySide6.QtCore import QPoint
-        from paperreader.ui.pdf import PageView
+        from lumileaf.ui.pdf import PageView
         doc = fitz.open(); page = doc.new_page(width=600, height=800)
         for row in range(8):
             page.insert_text((50,100+row*18), f'LEFT{row} some words for this paper', fontsize=11)

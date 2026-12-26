@@ -37,7 +37,7 @@ class PaperTaskRuntimeTests(unittest.TestCase):
             if not release.wait(4): raise RuntimeError('test timeout')
             return dict(scope='all', text='RESULT B' if second else 'RESULT A', segments=1)
         try:
-            with patch('paperreader.ui.window.run_analysis', side_effect=analyze) as model:
+            with patch('lumileaf.ui.window.run_analysis', side_effect=analyze) as model:
                 self.window.analyze(); self.until(started_a.is_set)
                 self.window.analyze()
                 self.assertEqual(model.call_count, 1)
@@ -70,7 +70,7 @@ class PaperTaskRuntimeTests(unittest.TestCase):
             on_chunk('ANSWER A')
             return 'ANSWER A'
         try:
-            with patch('paperreader.ui.window.complete', side_effect=answer):
+            with patch('lumileaf.ui.window.complete', side_effect=answer):
                 self.window.question.setPlainText('你是谁')
                 self.window.ask(); self.until(started.is_set)
                 self.window.reload(b['id'])
@@ -96,8 +96,8 @@ class PaperTaskRuntimeTests(unittest.TestCase):
             analysis_started.set(); analysis_release.wait(4)
             return dict(scope='all', text='ROUTED A', segments=1)
         try:
-            with patch('paperreader.ui.window_parts.followup.complete', side_effect=router), \
-                    patch('paperreader.ui.window.run_analysis', side_effect=analyze):
+            with patch('lumileaf.ui.window_parts.followup.complete', side_effect=router), \
+                    patch('lumileaf.ui.window.run_analysis', side_effect=analyze):
                 self.window.question.setPlainText('分析这篇论文')
                 self.window.submit_request(); self.until(router_started.is_set)
                 self.window.reload(b['id'])
@@ -125,7 +125,7 @@ class PaperTaskRuntimeTests(unittest.TestCase):
                 cancel.wait(4)
             return dict(scope='all', text='B complete' if second else 'A partial', segments=1)
         try:
-            with patch('paperreader.ui.window.run_analysis', side_effect=analyze):
+            with patch('lumileaf.ui.window.run_analysis', side_effect=analyze):
                 self.window.analyze(); self.until(started_a.is_set)
                 self.window.reload(b['id']); self.window.analyze(); self.until(started_b.is_set)
                 cancel_b = self.window.analysis_cancel
@@ -152,7 +152,7 @@ class PaperTaskRuntimeTests(unittest.TestCase):
             started.set(); fail_now.wait(4)
             raise ValueError('A model failed')
         try:
-            with patch('paperreader.ui.window.run_analysis', side_effect=analyze):
+            with patch('lumileaf.ui.window.run_analysis', side_effect=analyze):
                 self.window.analyze(); self.until(started.is_set)
                 self.window.reload(b['id'])
                 self.window.question.setPlainText('继续阅读 B')

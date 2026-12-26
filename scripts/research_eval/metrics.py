@@ -5,10 +5,10 @@ from math import ceil
 import re
 from statistics import median
 
-from paperreader.research_agent.evidence_context import citations, level
-from paperreader.research_agent.storage import content_id
-from paperreader.research_agent.operations import CITATION
-from paperreader.research_agent.revisions import split_blocks
+from lumileaf.research_agent.evidence_context import citations, level
+from lumileaf.research_agent.storage import content_id
+from lumileaf.research_agent.operations import CITATION
+from lumileaf.research_agent.revisions import split_blocks
 
 
 def ratio(n, d):
@@ -109,13 +109,24 @@ def quality(run, rubric=None):
     met = ({c["goal"] for c in checks if c.get("status") == "已满足"} if checks else
            {g["id"] for g in state.get("requirements", []) if g.get("status") == "已满足"})
     problems = []
-    if delivered and (pub.get("verdict") != ("PASS" if status == "已完成" else "LIMITED")
+    # A revision is delivered but has no second semantic verdict. Require a matching
+    # edit record instead of crediting any goals as independently verified.
+    revised = pub.get("verdict") == "REVISED"
+    if revised:
+        audits, edits = state.get("final_reviews", []), state.get("revision_history", [])
+        if (status != "已完成" or len(audits) != 1 or audits[0].get("verdict") != "REWORK"
+                or len(edits) != 1 or edits[0].get("after") != content_id(state.get("draft_blocks"))
+                or answer != "\n\n".join(state.get("draft_blocks", []))):
+            problems.append("revision")
+        met = set()
+    allowed = ("PASS", "REVISED") if status == "已完成" else ("LIMITED",)
+    if delivered and (pub.get("verdict") not in allowed
                       or pub.get("answer_id") != content_id(answer) or not refs
                       or set(refs) != approved or not approved <= originals):
         problems.append("publication")
     if not delivered and pub:
         problems.append("unexpected_publication")
-    if status == "已完成" and goals - met:
+    if status == "已完成" and not revised and goals - met:
         problems.append("missing_goals")
     sources = {evidence[i-1].get("id") for i in refs if i in originals}
     # Literal checks are annotations for a frozen fixture, not semantic judgments.

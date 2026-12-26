@@ -2,8 +2,8 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
-from paperreader.services.persona import assistant_name, with_persona
-from paperreader.services.themes import THEMES, get_theme, load_themes
+from lumileaf.services.persona import assistant_name, with_persona
+from lumileaf.services.themes import THEMES, get_theme, load_themes
 
 
 class PersonaTests(unittest.TestCase):

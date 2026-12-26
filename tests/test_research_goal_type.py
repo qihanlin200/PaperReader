@@ -1,8 +1,8 @@
 """Contract classification and the unchanged publication boundary."""
 from unittest import TestCase
 
-from paperreader.research_agent.decisions import contract
-from paperreader.research_agent.publication import release
+from lumileaf.research_agent.decisions import contract
+from lumileaf.research_agent.publication import release
 
 
 class GoalTypeTests(TestCase):

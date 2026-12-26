@@ -34,6 +34,7 @@ def work(cid,side):
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--live',action='store_true')
+    parser.add_argument('--intent',action='store_true')
     parser.add_argument('--workers',type=int,choices=range(1,6),default=4)
     args=parser.parse_args()
     ids=list(freeze(ROOT/'cases')[0])
@@ -41,26 +42,29 @@ def main():
         if sha(ROOT/file)!=h:
             raise ValueError('Suite changed: '+file)
     exe=str(ROOT/'tools/run_live.py')
-    subprocess.run([sys.executable,'-B',exe,'check'],check=True)
+    subprocess.run([sys.executable,'-B',exe,'check-intent' if args.intent else 'check'],check=True)
     if not args.live:
-        print('Dry run',len(ids),'x 2')
+        print('Dry run',len(ids),'intent only' if args.intent else 'x 2')
         return
     os.environ['CONTEXT18_LIVE']='1'
     start=ROOT/'verification/start.json'
     if start.exists() or any(RUNS.glob('*/*')):
         raise ValueError('Refusing duplicate live batch')
-    files={str(f.relative_to(APP)):sha(f) for f in sorted((APP/'paperreader').rglob('*'))
+    files={str(f.relative_to(APP)):sha(f) for f in sorted((APP/'lumileaf').rglob('*'))
            if f.is_file() and f.suffix in ('.py','.md','.json') and '__pycache__' not in f.parts}
     if not files:
         raise ValueError('No source code found')
     with start.open('x',encoding='utf-8') as out:
-        json.dump(dict(started=stamp(),model=MODEL,cases=ids,workers_per_side=args.workers,
-            sha256_questions=sha(CASES),sha256_corpus=sha(ROOT/'corpus.json'),paperreader_files=files),
+        json.dump(dict(started=stamp(),model=MODEL,cases=ids,workers_per_side=args.workers,intent_only=args.intent,
+            sha256_questions=sha(CASES),sha256_corpus=sha(ROOT/'corpus.json'),lumileaf_files=files),
             out,ensure_ascii=False,indent=2)
     with ThreadPoolExecutor(max_workers=args.workers) as pr, ThreadPoolExecutor(max_workers=args.workers) as du:
-        futures=[pool.submit(work,cid,side) for cid in ids for pool,side in [(pr,'paperreader'),(du,'duanyan')]]
+        sides=[(pr,'intent')] if args.intent else [(pr,'lumileaf'),(du,'duanyan')]
+        futures=[pool.submit(work,cid,side) for cid in ids for pool,side in sides]
         for f in as_completed(futures):
             print(stamp(),f.result() if not f.exception() else str(f.exception())[:120],flush=True)
+    if args.intent:
+        return int(any(f.exception() or f.result()[2]!='classified' for f in futures))
     report=evaluate(ROOT/'cases',RUNS)
     save(report, ROOT/'reports/automatic')
     check=verify(ROOT,PDF,APP)

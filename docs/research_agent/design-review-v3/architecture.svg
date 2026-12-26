@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1090" viewBox="0 0 1500 1090" role="img" aria-labelledby="title desc">
-<title id="title">PaperReader 研究与学习闭环</title>
+<title id="title">LumiLeaf 研究与学习闭环</title>
 <desc id="desc">主 Agent 核对用户原话与研究状态，按证据缺口选择自行处理或委派。结果回到状态，草稿经独立审查，发布前复验关键反例和控制权。已审成果经收录判断进入数字实验室，学习问题可返回研究。</desc>
 <defs>
 <marker id="head" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto" markerUnits="strokeWidth"><path d="M0 0L6 3L0 6" fill="none" stroke="#efa766" stroke-width="1.2"/></marker>
 <style>text{font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif}.serif{font-family:"Songti SC","Noto Serif CJK SC",serif}</style>
 </defs><rect width="1500" height="1090" rx="20" fill="#191611"/>
-<text x="44" y="54" font-size="20" font-weight="600" fill="#ffad69" text-anchor="start" class="">PaperReader    /    研究模式</text>
+<text x="44" y="54" font-size="20" font-weight="600" fill="#ffad69" text-anchor="start" class="">LumiLeaf    /    研究模式</text>
 <text x="1454" y="54" font-size="18" font-weight="500" fill="#c6b69e" text-anchor="end" class="">设计评审    03      ·      2026.12</text>
 <text x="44" y="112" font-size="38" font-weight="700" fill="#f8ead2" text-anchor="start" class="serif">主 Agent 如何决定继续调查，还是交付？</text>
 <text x="1454" y="109" font-size="17" font-weight="400" fill="#c6b69e" text-anchor="end" class="">实线表示执行　 ·　 虚线表示反馈与复核</text>

@@ -7,11 +7,11 @@ from unittest.mock import Mock, patch
 
 import httpx
 
-from paperreader.research_agent.execution_path import execution_path, task_layers, trace_payload
-from paperreader.research_agent.nodes.subtask import subtask_node
-from paperreader.research_agent.operations import RunLimit
-from paperreader.research_agent.service import execute_run, prepare_run
-from paperreader.research_agent.workflow import execute
+from lumileaf.research_agent.execution_path import execution_path, task_layers, trace_payload
+from lumileaf.research_agent.nodes.subtask import subtask_node
+from lumileaf.research_agent.operations import RunLimit
+from lumileaf.research_agent.service import execute_run, prepare_run
+from lumileaf.research_agent.workflow import execute
 
 
 class ExecutionPathTests(TestCase):
@@ -51,7 +51,7 @@ class ExecutionPathTests(TestCase):
             if self.tasks[1]["status"] == "已完成":
                 committed.set()
 
-        with patch("paperreader.research_agent.nodes.subtask.answer_question", side_effect=answer):
+        with patch("lumileaf.research_agent.nodes.subtask.answer_question", side_effect=answer):
             result = subtask_node({"cursor": 0}, state=self.run["workflow"], run=self.run,
                                   limit=RunLimit(), publish=publish, emit=lambda *args: events.append(args),
                                   evidence=evidence, sources=[], model_config=self.config, key="",
@@ -81,7 +81,7 @@ class ExecutionPathTests(TestCase):
             return "研究结果【E1】"
 
         external = Mock(return_value=[])
-        with patch("paperreader.research_agent.service.execute",
+        with patch("lumileaf.research_agent.service.execute",
                    side_effect=lambda *args: execute(*args, model=model, academic=external)) as runner:
             execute_run(deepcopy(run), documents, self.config, "", "dark", RunLimit(),
                         lambda kind, event: events.append(event))
@@ -110,7 +110,7 @@ class ExecutionPathTests(TestCase):
         self.tasks[1]["web"] = True
         external = Mock(side_effect=[httpx.TimeoutException("timeout"), []])
         events = []
-        with patch("paperreader.research_agent.service.execute",
+        with patch("lumileaf.research_agent.service.execute",
                    side_effect=lambda *args: execute(*args, model=lambda *args, **kwargs: "{}",
                                                       academic=external)):
             execute_run(self.run, [], self.config, "", "dark", RunLimit(),

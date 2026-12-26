@@ -12,9 +12,9 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QPushButton, QSpinBox
-from paperreader.logger import configure_logging, get_logger, shutdown_logging
-from paperreader.services.library import Library
-from paperreader.ui.window import Window
+from lumileaf.logger import configure_logging, get_logger, shutdown_logging
+from lumileaf.services.library import Library
+from lumileaf.ui.window import Window
 
 
 class LoggerSettingsTests(unittest.TestCase):
@@ -23,7 +23,7 @@ class LoggerSettingsTests(unittest.TestCase):
         cls.app = QApplication.instance() or QApplication([])
 
     def test_typed_limits_save_immediately_but_prune_only_after_editing(self):
-        with tempfile.TemporaryDirectory() as directory, patch("paperreader.ui.settings.configure_logging") as apply:
+        with tempfile.TemporaryDirectory() as directory, patch("lumileaf.ui.settings.configure_logging") as apply:
             library = Library(directory)
             window = Window(library=library)
             window.show()
@@ -37,7 +37,7 @@ class LoggerSettingsTests(unittest.TestCase):
                 QTest.keyClicks(days, "30")
                 self.assertEqual(library.config()["log_retention_days"], 30)
                 apply.assert_not_called()
-                with patch("paperreader.ui.settings.QFileDialog.getSaveFileName", return_value=("", "")) as export:
+                with patch("lumileaf.ui.settings.QFileDialog.getSaveFileName", return_value=("", "")) as export:
                     QTest.keyClick(days, Qt.Key.Key_Return)
                     export.assert_not_called()
                 self.assertTrue(panel.isVisible())
@@ -64,7 +64,7 @@ class LoggerSettingsTests(unittest.TestCase):
             configure_logging(directory)
             window = Window(library=library)
             archive = str(Path(directory) / "export.zip")
-            get_logger("paperreader.tests").warning("保留这一行")
+            get_logger("lumileaf.tests").warning("保留这一行")
 
             def edit(panel):
                 try:
@@ -83,15 +83,15 @@ class LoggerSettingsTests(unittest.TestCase):
                     panel.back.click()
 
             try:
-                with patch("paperreader.ui.settings.QFileDialog.getSaveFileName",
+                with patch("lumileaf.ui.settings.QFileDialog.getSaveFileName",
                            return_value=(archive, "ZIP 文件 (*.zip)")):
                     edit(window.settings())
                 self.assertEqual(library.config()["log_size_mb"], 4)
                 self.assertEqual(library.config()["log_retention_days"], 7)
                 with zipfile.ZipFile(archive) as exported:
-                    self.assertIn("保留这一行", exported.read("paperreader.log").decode())
-                with patch("paperreader.ui.settings.keyring.get_password", return_value=""), \
-                     patch("paperreader.ui.settings.keyring.set_password"):
+                    self.assertIn("保留这一行", exported.read("lumileaf.log").decode())
+                with patch("lumileaf.ui.settings.keyring.get_password", return_value=""), \
+                     patch("lumileaf.ui.settings.keyring.set_password"):
                     from PySide6.QtWidgets import QDialog, QFormLayout
                     dialog = QDialog(window)
                     save = window.build_model_settings(dialog, QFormLayout(dialog))

@@ -7,19 +7,19 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
-from paperreader.research_agent import agent_skills, capabilities
-from paperreader.research_agent.decisions import valid_plan
-from paperreader.research_agent.execution_path import dependency_view, execution_path, trace_payload
-from paperreader.research_agent.interactions import receive, snapshot_question, quick_reply, accept_reply
-from paperreader.research_agent.nodes.review import validate
-from paperreader.research_agent.operations import RunLimit
-from paperreader.research_agent.policy import Allowance, Exhausted, read_policy, resolve
-from paperreader.research_agent.presentation import REPORT_VOICE
-from paperreader.research_agent.service import prepare_run, execute_run
-from paperreader.research_agent.storage import ResearchStore, session_history
-from paperreader.research_agent.workflow import execute
-from paperreader.services.analysis import AnalysisStopped
-from paperreader.services.persona import assistant_name
+from lumileaf.research_agent import agent_skills, capabilities
+from lumileaf.research_agent.decisions import valid_plan
+from lumileaf.research_agent.execution_path import dependency_view, execution_path, trace_payload
+from lumileaf.research_agent.interactions import receive, snapshot_question, quick_reply, accept_reply
+from lumileaf.research_agent.nodes.review import validate
+from lumileaf.research_agent.operations import RunLimit
+from lumileaf.research_agent.policy import Allowance, Exhausted, read_policy, resolve
+from lumileaf.research_agent.presentation import REPORT_VOICE
+from lumileaf.research_agent.service import prepare_run, execute_run
+from lumileaf.research_agent.storage import ResearchStore, session_history
+from lumileaf.research_agent.workflow import execute
+from lumileaf.services.analysis import AnalysisStopped
+from lumileaf.services.persona import assistant_name
 
 
 class ResearchLoopTests(unittest.TestCase):
@@ -55,7 +55,7 @@ class ResearchLoopTests(unittest.TestCase):
             return json.dumps(self.scope)
         if "制定研究计划" in system:
             return json.dumps(self.plan)
-        if "150 字内初步判断" in system:
+        if "根据本地摘录给出初步判断" in system:
             return self.local
         if "你是研究与通用对话助手" in system:
             return "finding【E1】"
@@ -84,7 +84,7 @@ class ResearchLoopTests(unittest.TestCase):
         self.assertEqual(self.execute("cat")[0], "已完成")
         self.assertIn(assistant_name("cat"), self.calls[0][0])
         self.assertIn("仅定位用户", self.calls[1][0])
-        self.assertTrue(any("150 字内初步判断" in s for s, _ in self.calls))
+        self.assertTrue(any("根据本地摘录给出初步判断" in s for s, _ in self.calls))
         for system, _ in self.calls[1:]:
             self.assertNotIn(assistant_name("cat"), system)
             self.assertNotIn("本喵大人", system)
@@ -115,6 +115,24 @@ class ResearchLoopTests(unittest.TestCase):
                 requests.append(authors)
         self.assertEqual(requests[0], requests[1])
         self.assertEqual(requests[0], requests[2])
+
+    def test_report_introduction_and_headings_are_reviewed_and_revised(self):
+        self.plan["delivery"] = dict(kind="implementation", outcome="实现 alpha")
+        self.drafts = ["下面是步骤。\n\n## 接下来怎么做\n\n接入【E1】",
+                       json.dumps(dict(replacements=["alpha 通过索引定位文档【E1】。", "## 文档索引的构建与检索"]))]
+        self.verdicts = [dict(verdict="REWORK", issues=[
+            dict(block=1, goal=1, reason="缺少结论", suggestion="说明 alpha 的作用机制"),
+            dict(block=2, goal=2, reason="标题没有概括本节", suggestion="提炼实现机制")])]
+        self.assertEqual(self.execute(), ("已完成", "alpha 通过索引定位文档【E1】。\n\n## 文档索引的构建与检索\n\n接入【E1】"))
+        draft, edit = [s for s, _ in self.calls if "综合子任务" in s]
+        for prompt in (draft, edit):
+            self.assertIn("首句点明原问的研究对象", prompt)
+            self.assertIn("小标题从本节正文提炼", prompt)
+        self.assertIn("通过什么核心机制", draft)
+        self.assertIn("保留 Markdown 层级", edit)
+        audit = next(s for s, _ in self.calls if "独立审查最终草稿" in s)
+        self.assertIn("只读原问和首段", audit)
+        self.assertIn("对照各节正文检查小标题", audit)
 
     def test_large_skill_only_reaches_coordinator_with_relevant_reference(self):
         key = "method.creator"
@@ -188,18 +206,18 @@ class ResearchLoopTests(unittest.TestCase):
         self.assertIn("alpha 的原理和接入", calls[2][-1]["content"])
         self.assertEqual(self.audits[0]["subject"], "alpha 的原理和接入")
 
-    def test_rework_only_repeats_author_and_review(self):
+    def test_rework_only_repeats_author(self):
         self.verdicts = [dict(verdict="REWORK", reason="补上接入步骤")]
         self.drafts.insert(0, "有遗漏【E1】")
         self.assertEqual(self.execute()[0], "已完成")
-        self.assertEqual(len(self.audits), 2)
-        self.assertNotEqual(self.audits[0]["blocks"], self.audits[1]["blocks"])
+        self.assertEqual(len(self.audits), 1)
+        self.assertEqual(sum("综合子任务" in s for s, _ in self.calls), 2)
+        self.assertEqual(self.run["workflow"]["publication"]["verdict"], "REVISED")
         self.assertEqual(sum("制定研究计划" in s for s, _ in self.calls), 1)
         self.assertEqual(self.run["workflow"]["revision_count"], 1)
-        self.assertEqual(trace_payload(self.run)["transitions"][-5:], [
+        self.assertEqual(trace_payload(self.run)["transitions"][-4:], [
             dict(target="draft", sources=["check-1"]), dict(target="audit", sources=["draft"]),
-            dict(target="draft", sources=["audit"]), dict(target="audit", sources=["draft"]),
-            dict(target="result", sources=["audit"])])
+            dict(target="draft", sources=["audit"]), dict(target="result", sources=["draft"])])
         # Validate the live snapshots too. A completed run alone cannot prove
         # which arrow animated while the author was revising.
         steps = []
@@ -213,36 +231,26 @@ class ResearchLoopTests(unittest.TestCase):
             if not steps or steps[-1] != step:
                 steps.append(step)
         self.assertEqual(steps, [("draft", ["check-1"], 0), ("audit", ["draft"], 0),
-                                 ("draft", ["audit"], 1), ("audit", ["draft"], 1),
-                                 ("result", ["audit"], 1)])
+                                 ("draft", ["audit"], 1), ("result", ["draft"], 1)])
 
-    def test_denied_rework_is_not_a_return_and_resume_has_no_stale_edges(self):
-        for limit in (0, 2):
-            run = prepare_run(self.space, self.sources, "教我实现 alpha", self.config,
-                              paper_search=True, history="private conversation", policy=dict(max_revisions=limit))
-            self.run, self.limit = run, RunLimit()
-            self.verdicts = [dict(verdict="REWORK", reason=f"意见 {i}") for i in range(limit+1)]
-            self.drafts = [f"草稿第 {i} 版【E1】" for i in range(limit+1)]
-            self.assertEqual(self.execute()[0], "未发布")
-            state = run["workflow"]
-            if limit:
-                self.assertIn("连续两轮", state["withheld"])
-            transitions = state["path_transitions"]
-            self.assertEqual(sum(t["sources"] == ["audit"] for t in transitions), limit)
-            self.assertNotIn("result", [t["target"] for t in transitions])
-            for legacy in (False, True):
-                snapshot = deepcopy(state)
-                if legacy:
-                    snapshot.pop("path_transitions")
-                cards, returns = dependency_view(execution_path(dict(run, status="未发布", workflow=snapshot)))
-                self.assertEqual(cards[-2][0]["status"], "未通过")
-                self.assertEqual(len(returns), int(limit > 0))
-                if limit:
-                    self.assertIn("第 2 次", returns[0]["caption"])
-                    self.assertNotIn("意见 2", returns[0]["detail"])
-            resumed = prepare_run(self.space, self.sources, run["question"], self.config, old=run,
-                                  paper_search=True, history="private conversation")
-            self.assertNotIn("path_transitions", resumed["workflow"])
+    def test_disabled_edit_and_legacy_limit_preserve_one_review_per_run(self):
+        for cap in (0, 1, 2, 10):
+            with self.subTest(cap=cap):
+                run = prepare_run(self.space, self.sources, "教我实现 alpha", self.config,
+                                  paper_search=True, history="private conversation", policy=dict(max_revisions=cap))
+                self.run, self.limit = run, RunLimit()
+                self.verdicts = [dict(verdict="REWORK", reason="初稿缺少依据")]
+                self.drafts = ["旧稿【E1】", "改稿【E1】"]
+                self.assertEqual(self.execute()[0], "已完成" if cap else "未发布")
+                state = run["workflow"]
+                self.assertEqual(run["policy"]["max_revisions"], min(cap, 1))
+                self.assertEqual(len(state["final_reviews"]), 1)
+                self.assertEqual(len(state.get("revision_history", [])), min(cap, 1))
+                self.assertEqual(len(self.drafts), 0 if cap else 1)
+                resumed = prepare_run(self.space, self.sources, run["question"], self.config, old=run,
+                                      paper_search=True, history="private conversation")
+                for key in ("path_transitions", "revision_count", "final_reviews", "revision_history"):
+                    self.assertNotIn(key, resumed["workflow"])
 
     def test_review_patches_only_flagged_block_and_preserves_contract(self):
         self.verdicts = [dict(verdict="REWORK", issues=[
@@ -251,24 +259,27 @@ class ResearchLoopTests(unittest.TestCase):
                        json.dumps(dict(patches=[dict(block=2, text="已修正【E1】")]))]
         status, answer = self.execute()
         self.assertEqual((status, answer), ("已完成", "保留内容【E1】\n\n已修正【E1】"))
-        self.assertEqual(self.audits[0]["contract"], self.audits[1]["contract"])
-        self.assertEqual(self.audits[1]["changed_blocks"], [2])
-        self.assertEqual(self.run["workflow"]["issue_ledger"][0]["status"], "已解决")
+        edit, = [json.loads(u) for s, u in self.calls if "局部修订" in s]
+        self.assertEqual(edit["contract"]["request"], self.run["question"])
+        self.assertEqual(edit["editable"], ["B2"])
+        self.assertEqual(len(self.audits), 1)
+        self.assertEqual(self.run["workflow"]["issue_ledger"][0]["status"], "已修改，未复审")
 
-    def test_repeated_issue_stops_and_appears_in_report(self):
-        from paperreader.research_agent.outcome import outcome_sections
+    def test_repeated_issue_is_consolidated_and_revised_output_is_labeled(self):
+        from lumileaf.research_agent.outcome import outcome_sections
         self.verdicts = [dict(verdict="REWORK", issues=[dict(block=2, goal=2, reason="顺序错误")]*2),
                          dict(verdict="REWORK", issues=[dict(id="I01", block=2, goal=2,
                                                               reason="执行次序颠倒", suggestion="核对原文")])]
         self.drafts.append(json.dumps(dict(patches=[dict(block=2, text="改后仍有误【E1】")])))
         status, answer = self.execute()
-        self.assertEqual(status, "未发布")
+        self.assertEqual(status, "已完成")
+        self.assertEqual(len(self.verdicts), 1)
         self.assertEqual(self.run["workflow"]["revision_count"], 1)
         ledger = self.run["workflow"]["issue_ledger"]
-        self.assertEqual([i["rounds"] for i in ledger], [[1, 2]])
+        self.assertEqual([i["rounds"] for i in ledger], [[1]])
         sections = outcome_sections(dict(self.run, status=status, answer=answer))
-        self.assertTrue(any("执行次序颠倒" in s["question"] for s in sections))
-        self.assertNotIn("改后仍有误", str(sections))
+        self.assertTrue(any("未复审" in s["title"] and s["area"] == "answer" for s in sections))
+        self.assertNotIn("已核实结论", str(sections))
 
     def test_reject_edit_outside_review_scope(self):
         self.verdicts = [dict(verdict="REWORK", issues=[dict(block=1, goal=1, reason="数字错误")])]
@@ -319,18 +330,18 @@ class ResearchLoopTests(unittest.TestCase):
             self.assertIsNone(validate(case, goals, ["alpha【E1】"], {1}, [1] if mutate == "conflict" else []))
 
     def test_legacy_partition_requires_separate_conflict_check_without_rewriting(self):
-        from paperreader.research_agent.evidence_context import quality_text
-        from paperreader.research_agent.outcome import outcome_sections
+        from lumileaf.research_agent.evidence_context import quality_text
+        from lumileaf.research_agent.outcome import outcome_sections
         self.evaluations = [dict(claims=[dict(task=1, claim="上下游表述冲突", refs=[1], support="冲突")])]
         self.check.update(approved_blocks=[1, 2])
         self.check["checks"][1]["refs"] = [2]
-        self.repair = dict(mapping=[], resolutions=[dict(id="C01", blocks=["B2"], reason="按 E1 限定范围")])
+        self.check.update(resolutions=[dict(id="C01", blocks=["B2"], reason="按 E1 限定范围")])
         expected = self.drafts[0]
         status, answer = self.execute()
         self.assertEqual((status, answer), ("已完成", expected))
         state = self.run["workflow"]
         audit = state["final_reviews"][0]
-        self.assertTrue(audit["corrected"])
+        self.assertNotIn("corrected", audit)
         self.assertEqual(audit["normalized"], "完整段落分组")
         self.assertEqual(audit["checks"][1]["refs"], [1])
         self.assertEqual(audit["checks"][1]["blocks"], ["B2"])
@@ -339,7 +350,7 @@ class ResearchLoopTests(unittest.TestCase):
         self.assertEqual(state["issue_ledger"][0]["status"], "已解决")
         self.assertIn("2/2 项验收目标已满足", quality_text(state))
         self.assertEqual(state.get("revision_count", 0), 0)
-        self.assertEqual(sum("仅补正独立审查" in s for s, u in self.calls), 1)
+        self.assertEqual(sum("仅补正独立审查" in s for s, u in self.calls), 0)
         report = outcome_sections(dict(self.run, status=status, answer=answer))
         self.assertIn("C01 · 已核对", str(report))
         self.assertNotIn("不宜采信", str(report))
@@ -367,12 +378,12 @@ class ResearchLoopTests(unittest.TestCase):
         self.assertIsNone(validate(self.check, goals, blocks, {1, 2}, [dict(conflict, refs=[2, 3])]))
         self.assertIsNotNone(validate(self.check, goals, blocks, {1, 2}, [conflict]))
 
-    def test_metadata_repair_changes_only_block_mapping(self):
+    def test_invalid_mapping_does_not_dispatch_another_review(self):
         self.check["checks"] = [dict(goal=i, status="met", blocks=[f"E{i}"]) for i in (1, 2)]
-        self.repair = dict(mapping=[dict(goal=i, blocks=[f"B{i}"]) for i in (1, 2)])
-        self.assertEqual(self.execute()[0], "已完成")
+        self.assertEqual(self.execute()[0], "未发布")
         self.assertEqual(self.audits[0]["citations"], {"B1": ["E1"], "B2": ["E1"]})
-        self.assertEqual(self.run["workflow"]["publication"]["cited"], [1])
+        self.assertNotIn("publication", self.run["workflow"])
+        self.assertFalse(any("仅补正独立审查" in s for s, _ in self.calls))
         self.assertEqual(len(self.audits), 1)
 
     def test_review_form_binds_revisions_and_inputs_without_copying_ids(self):
@@ -383,22 +394,17 @@ class ResearchLoopTests(unittest.TestCase):
         self.assertEqual(self.audits[-1]["form"], dict(verdict=None, covers_request=None, coverage=[[], []]))
         state = self.run["workflow"]
         self.assertEqual(state["revision_history"][0]["blocks"], [2])
-        self.assertEqual(state["issue_ledger"][0]["status"], "已解决")
-        audit = state["final_reviews"][-1]
-        self.assertEqual(audit["protocol"], "form")
-        self.assertEqual([c["blocks"] for c in audit["checks"]], [["B1"], ["B2"]])
-        self.assertNotIn("correction", audit)
+        self.assertEqual(state["issue_ledger"][0]["status"], "已修改，未复审")
+        audit, = state["final_reviews"]
+        self.assertEqual(audit["verdict"], "REWORK")
+        self.assertNotIn("checks", audit)
+        self.assertEqual(state["publication"]["verdict"], "REVISED")
 
-    def test_form_repair_cannot_change_valid_rows_or_close_a_conflict(self):
+    def test_invalid_form_is_rejected_without_metadata_call(self):
         self.check = dict(verdict="PASS", covers_request=True, coverage=[[1], ["E2"]])
-        self.repair = dict(coverage=[[2]], resolutions=[dict(id="I01", blocks=[1])])
-        self.assertEqual(self.execute()[0], "已完成")
-        payload, = [json.loads(u) for s, u in self.calls if "仅补正独立审查" in s]
-        self.assertEqual([g["id"] for g in payload["goals"]], [2])
-        self.assertFalse({"previous", "conflicts", "ledger", "verdict"} & payload.keys())
-        audit = self.run["workflow"]["final_reviews"][-1]
-        self.assertEqual([c["blocks"] for c in audit["checks"]], [["B1"], ["B2"]])
-        self.assertEqual(audit["resolutions"], {})
+        self.assertEqual(self.execute()[0], "未发布")
+        self.assertFalse(any("仅补正独立审查" in s for s, _ in self.calls))
+        self.assertNotIn("publication", self.run["workflow"])
 
     def test_form_conflict_uses_local_id_and_requires_related_sources(self):
         self.evaluations = [dict(claims=[dict(task=1, claim="口径冲突", refs=[1], support="冲突")])]
@@ -434,11 +440,10 @@ class ResearchLoopTests(unittest.TestCase):
                            resolutions=[dict(id="I01", blocks=["B2"], reason="已修正")])
         self.assertEqual(self.execute(), ("已完成", "原理【E1】\n\n修正范围【E1】"))
         state = self.run["workflow"]
-        self.assertEqual(state["final_reviews"][-1]["resolutions"], {})
-        self.assertTrue(state["final_reviews"][-1]["corrected"])
-        self.assertEqual(state["issue_ledger"][0]["status"], "已解决")
-        prompt, = [s for s, _ in self.calls if "仅补正独立审查" in s]
-        self.assertNotIn("resolutions", prompt)
+        self.assertEqual(len(state["final_reviews"]), 1)
+        self.assertNotIn("corrected", state["final_reviews"][0])
+        self.assertEqual(state["issue_ledger"][0]["status"], "已修改，未复审")
+        self.assertFalse(any("仅补正独立审查" in s for s, _ in self.calls))
 
     def test_only_registered_conflicts_can_be_closed(self):
         goals = [dict(id=1), dict(id=2)]
@@ -467,7 +472,7 @@ class ResearchLoopTests(unittest.TestCase):
         status, answer = self.execute()
         self.assertEqual(status, "未发布")
         self.assertNotIn("替换正文", answer)
-        self.assertEqual(sum("仅补正独立审查" in s for s, u in self.calls), 1)
+        self.assertEqual(sum("仅补正独立审查" in s for s, u in self.calls), 0)
         self.assertEqual(execution_path(dict(self.run, status=status))[-2][0]["status"], "记录异常")
         self.assertNotIn("publication", self.run["workflow"])
 
@@ -490,7 +495,7 @@ class ResearchLoopTests(unittest.TestCase):
         self.verdicts = [dict(verdict="REWORK", issues=[dict(block="B2", goal=2, reason="范围过宽")])]
         self.drafts.append(json.dumps(dict(patches=[dict(block="B2", text="修正范围【E1】")])))
         self.assertEqual(self.execute(), ("已完成", "原理【E1】\n\n修正范围【E1】"))
-        self.assertEqual(self.audits[1]["blocks"]["B2"], "修正范围【E1】")
+        self.assertEqual(self.run["workflow"]["draft_blocks"][1], "修正范围【E1】")
 
     def test_late_scope_change_invalidates_pass_and_discards_layout(self):
         self.limit.current_scope = lambda: False
@@ -565,7 +570,7 @@ class ResearchLoopTests(unittest.TestCase):
     def test_worker_round_trip_has_tagged_events(self):
         def mock_execute(*args):
             return execute(*args, model=self.model, academic=self.external)
-        with patch("paperreader.research_agent.service.execute", side_effect=mock_execute):
+        with patch("lumileaf.research_agent.service.execute", side_effect=mock_execute):
             execute_run(self.run, self.sources, self.config, "", "dark", self.limit,
                         lambda _, v: self.events.append(v))
         self.assertEqual(self.events[-1]["value"][0], "已完成")
@@ -583,7 +588,7 @@ class RuntimeTests(unittest.TestCase):
         self.limit.reserve_review = True
 
     def test_policy_intersection_including_explicit_empty_and_invalid(self):
-        from paperreader.research_agent.policy import policy_guard
+        from lumileaf.research_agent.policy import policy_guard
         with TemporaryDirectory() as root:
             path = Path(root) / "research-policy.json"
             path.write_text(json.dumps(dict(
@@ -619,7 +624,7 @@ class RuntimeTests(unittest.TestCase):
             budget.search("X", ["other"], request)
 
     def test_migration_titles_use_each_sessions_first_question(self):
-        from paperreader.research_agent.storage import ensure_session
+        from lumileaf.research_agent.storage import ensure_session
         space = dict(sessions=[dict(id=str(i), name="默认会话") for i in range(3)],
                      runs=[dict(question="请问，怎么用 ACE？"), dict(session_id="1", question="如何评估？"),
                            dict(session_id="0", question="后续问题")])

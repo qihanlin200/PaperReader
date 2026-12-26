@@ -3,7 +3,7 @@ import json
 from unittest import TestCase
 from unittest.mock import Mock
 
-from paperreader.research_agent.nodes.plan import plan_node
+from lumileaf.research_agent.nodes.plan import plan_node
 
 
 class PlanScopeTests(TestCase):

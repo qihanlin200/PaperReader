@@ -4,16 +4,16 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from paperreader.research_agent import capabilities as cap
-from paperreader.research_agent.operations import RunLimit, match_source_titles, tool_passages
-from paperreader.research_agent.policy import resolve
-from paperreader.research_agent.service import prepare_run
-from paperreader.research_agent.text_tools import (
+from lumileaf.research_agent import capabilities as cap
+from lumileaf.research_agent.operations import RunLimit, match_source_titles, tool_passages
+from lumileaf.research_agent.policy import resolve
+from lumileaf.research_agent.service import prepare_run
+from lumileaf.research_agent.text_tools import (
     bibliography, chart, check_design, flow_source, similar_titles,
 )
-from paperreader.research_agent.tool_samples import EXAMPLES, run_example
-from paperreader.research_agent.workflow import execute
-from paperreader.services.research_import import read_knowledge_file
+from lumileaf.research_agent.tool_samples import EXAMPLES, run_example
+from lumileaf.research_agent.workflow import execute
+from lumileaf.services.research_import import read_knowledge_file
 
 
 class TextToolsTests(unittest.TestCase):

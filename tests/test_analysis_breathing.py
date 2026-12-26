@@ -9,10 +9,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import fitz
 from PySide6.QtWidgets import QApplication
-from paperreader.services.library import Library
-from paperreader.ui.breathing import AnalysisBreathingFrame
-from paperreader.ui.theme import apply_theme
-from paperreader.ui.window import Window
+from lumileaf.services.library import Library
+from lumileaf.ui.breathing import AnalysisBreathingFrame
+from lumileaf.ui.theme import apply_theme
+from lumileaf.ui.window import Window
 
 
 class AnalysisBreathingTests(unittest.TestCase):
@@ -57,8 +57,8 @@ class AnalysisBreathingTests(unittest.TestCase):
             try:
                 window.reload(paper["id"])
                 window.show()
-                with patch("paperreader.ui.window.keyring.get_password", return_value="key"), \
-                     patch("paperreader.ui.window.run_analysis", side_effect=analyze):
+                with patch("lumileaf.ui.window.keyring.get_password", return_value="key"), \
+                     patch("lumileaf.ui.window.run_analysis", side_effect=analyze):
                     window.analyze()
                     self.assertTrue(window.analysis_frame.active)
                     self.assertEqual(window.analysis_frame.animation.state(),

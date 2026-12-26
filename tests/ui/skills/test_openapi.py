@@ -6,8 +6,8 @@ from unittest.mock import patch
 from PySide6.QtCore import QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton
-from paperreader.research_agent import capabilities, openapi_client as client, openapi_tools as api
-from paperreader.ui.openapi_dialogs import ImportTools, GetParameters
+from lumileaf.research_agent import capabilities, openapi_client as client, openapi_tools as api
+from lumileaf.ui.openapi_dialogs import ImportTools, GetParameters
 from tests.test_openapi import SAMPLE, sample
 from tests.ui.base import WindowTestCase
 
@@ -29,7 +29,7 @@ class OpenAPIWindowTests(WindowTestCase):
 
     def test_file_selection_and_url_refresh(self):
         dialog = ImportTools(self.page)
-        with patch("paperreader.ui.openapi_dialogs.QFileDialog.getOpenFileName", return_value=(str(SAMPLE), "")):
+        with patch("lumileaf.ui.openapi_dialogs.QFileDialog.getOpenFileName", return_value=(str(SAMPLE), "")):
             dialog.choose_file()
             self.wait_until(dialog.submit.isEnabled)
         self.assertEqual(len(dialog.selected), 1)
@@ -93,7 +93,7 @@ class OpenAPIWindowTests(WindowTestCase):
                                         for w in p.panel.findChildren(QLabel)))
         for suffix in ("json", "yaml"):
             target = Path(self.temp.name) / ("test." + suffix)
-            with patch("paperreader.ui.capability_page.QFileDialog.getSaveFileName", return_value=(str(target), "")):
+            with patch("lumileaf.ui.capability_page.QFileDialog.getSaveFileName", return_value=(str(target), "")):
                 next(w for w in p.panel.findChildren(QPushButton) if w.isVisible() and w.text() == "导出").click()
             self.assertEqual(api.parse_document(target.read_bytes())[0][0][2], entry.operation)
         data = capabilities.load_profiles(p.data_root)
@@ -182,7 +182,7 @@ class OpenAPIWindowTests(WindowTestCase):
 
 
     def test_equal_heights_and_live_openapi_preview(self):
-        from paperreader.ui.capability_widgets import ProfileEditor
+        from lumileaf.ui.capability_widgets import ProfileEditor
         editor = ProfileEditor(self.page, "tool", self.page.items)
         editor.resize(1120, 636)
         editor.show()
@@ -215,7 +215,7 @@ class OpenAPIWindowTests(WindowTestCase):
         self.assertEqual(api.export_document(editor.entry), preview)
 
     def test_imported_media_type_preserved_during_edit(self):
-        from paperreader.ui.capability_widgets import ProfileEditor
+        from lumileaf.ui.capability_widgets import ProfileEditor
         entry = sample()
         entry.operation["mime"] = "application/ld+json"
         editor = ProfileEditor(self.page, "tool", self.page.items, entry)
@@ -224,12 +224,12 @@ class OpenAPIWindowTests(WindowTestCase):
         self.assertEqual(editor.entry.operation, entry.operation)
 
     def test_long_response_zoom_and_copy_use_full_text(self):
-        from paperreader.ui.openapi_views import PayloadView
+        from lumileaf.ui.openapi_views import PayloadView
         view = PayloadView("响应正文")
         data = '{"text":"' + "测试" * 9000 + '"}'
         view.display(data, status="JSON")
         self.assertIn("放大查看完整内容", view.editor.toPlainText())
-        with patch("paperreader.ui.openapi_views.QApplication") as app:
+        with patch("lumileaf.ui.openapi_views.QApplication") as app:
             view.copy.click()
             app.clipboard.return_value.setText.assert_called_once_with(data)
         captured = []

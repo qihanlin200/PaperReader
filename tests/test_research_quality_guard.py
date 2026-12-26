@@ -2,12 +2,12 @@
 from unittest import TestCase
 from unittest.mock import Mock
 
-from paperreader.research_agent.evidence_context import evidence_view
-from paperreader.research_agent.implementation_sources import review_sources
-from paperreader.research_agent.operations import RunLimit
-from paperreader.research_agent.paper_reading import Paper
-from paperreader.research_agent.synthesis import decision_materials, first_passages
-from paperreader.services.retrieval import Passage
+from lumileaf.research_agent.evidence_context import evidence_view
+from lumileaf.research_agent.implementation_sources import review_sources
+from lumileaf.research_agent.operations import RunLimit
+from lumileaf.research_agent.paper_reading import Paper
+from lumileaf.research_agent.synthesis import decision_materials, first_passages
+from lumileaf.services.retrieval import Passage
 
 
 class ResearchQualityGuardTests(TestCase):

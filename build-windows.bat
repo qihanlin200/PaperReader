@@ -14,15 +14,15 @@ if errorlevel 1 exit /b 1
 
 set "PYINSTALLER_CONFIG_DIR=%CD%\build\pyinstaller-cache"
 set "MPLCONFIGDIR=%CD%\build\matplotlib-cache"
-".venv\Scripts\python.exe" -m PyInstaller --noconfirm PaperReader-windows.spec
+".venv\Scripts\python.exe" -m PyInstaller --noconfirm LumiLeaf-windows.spec
 if errorlevel 1 exit /b 1
 
 set "QT_QPA_PLATFORM=offscreen"
-"dist\PaperReader\PaperReader.exe" --smoke-test
+"dist\LumiLeaf\LumiLeaf.exe" --smoke-test
 if errorlevel 1 exit /b 1
 
-powershell -NoProfile -Command "Compress-Archive -Path 'dist\PaperReader' -DestinationPath 'dist\PaperReader-Windows-x64.zip' -Force"
+powershell -NoProfile -Command "Compress-Archive -Path 'dist\LumiLeaf' -DestinationPath 'dist\LumiLeaf-Windows-x64.zip' -Force"
 if errorlevel 1 exit /b 1
 
-echo Build complete: dist\PaperReader-Windows-x64.zip
+echo Build complete: dist\LumiLeaf-Windows-x64.zip
 exit /b 0

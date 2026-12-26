@@ -7,12 +7,12 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
-from paperreader.research_agent import agent_skills as skills, capabilities as cap, domain_registry
-from paperreader.research_agent import skill_library as library, skill_packages as packages
-from paperreader.research_agent.operations import RunLimit
-from paperreader.research_agent.policy import resolve
-from paperreader.research_agent.service import prepare_run
-from paperreader.research_agent.workflow import execute
+from lumileaf.research_agent import agent_skills as skills, capabilities as cap, domain_registry
+from lumileaf.research_agent import skill_library as library, skill_packages as packages
+from lumileaf.research_agent.operations import RunLimit
+from lumileaf.research_agent.policy import resolve
+from lumileaf.research_agent.service import prepare_run
+from lumileaf.research_agent.workflow import execute
 
 
 class AgentSkillTests(unittest.TestCase):
@@ -127,7 +127,7 @@ class AgentSkillTests(unittest.TestCase):
         self.assertEqual(packages.directory_files(data["folder"])["assets/review_template.md"],
                          files["assets/review_template.md"])
 
-    def test_plain_markdown_does_not_require_paperreader_fields_or_execute_scripts(self):
+    def test_plain_markdown_does_not_require_lumileaf_fields_or_execute_scripts(self):
         raw = b"---\nname: check-facts\ndescription: >\n  Verify claims\n  against original sources.\n---\n# Check\n\nArbitrary body."
         package = self.root / "plain.zip"
         with zipfile.ZipFile(package, "w") as z:

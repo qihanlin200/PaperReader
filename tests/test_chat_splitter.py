@@ -11,10 +11,10 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget
 import fitz
 
-from paperreader.services.library import Library
-from paperreader.ui.splitter import ChatResizeHandle, ChatVerticalSplitter
-from paperreader.ui.theme import apply_theme
-from paperreader.ui.window import Window
+from lumileaf.services.library import Library
+from lumileaf.ui.splitter import ChatResizeHandle, ChatVerticalSplitter
+from lumileaf.ui.theme import apply_theme
+from lumileaf.ui.window import Window
 
 
 class ChatSplitterTests(unittest.TestCase):
@@ -57,7 +57,7 @@ class ChatSplitterTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as root:
             library = Library(root)
             document = fitz.open()
-            document.new_page().insert_text((72, 72), "PaperReader")
+            document.new_page().insert_text((72, 72), "LumiLeaf")
             paper = library.import_pdf(document.tobytes(), "Chat resize")
             document.close()
             window = Window(library=library)

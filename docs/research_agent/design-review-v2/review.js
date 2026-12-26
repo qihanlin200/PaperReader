@@ -1,5 +1,5 @@
 
-const base='../../../paperreader/themes/naruto/';
+const base='../../../lumileaf/themes/naruto/';
 const shapes={
 lab:'M9 3h6M10 3v7L4 19q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8M11 17h1',
 chat:'M4 4h16v13H9l-5 4zM8 9h8M8 12h5',book:'M12 6Q7 2 2 5v14q5-3 10 1 5-4 10-1V5q-5-3-10 1v14',cube:'M12 2 2 7v10l10 5 10-5V7zM2 7l10 5 10-5M12 12v10',folder:'M3 6q0-2 2-2h5l2 3h8q2 0 2 2v9q0 2-2 2H5q-2 0-2-2z',history:'M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v6l4 2',map:'M9 3h6v5H9zM3 16h6v5H3zm12 0h6v5h-6zM12 8v4H6v4m6-4h6v4',table:'M3 4h18v16H3zM3 10h18M3 15h18M10 4v16',check:'M4 12l5 5L20 6',arrow:'M4 12h16m-6-6 6 6-6 6',next:'M10 6l6 6-6 6',home:'M3 11l9-8 9 8M5 10v11h14V10M10 21v-7h4v7',aim:'M12 3a9 9 0 1 1-9 9 9 9 0 0 1 9-9M12 8a4 4 0 1 0 4 4m-4 0 9-9',code:'M7 6l-5 6 5 6m10-12 5 6-5 6M14 4l-4 16',star:'M12 2l2 8 8 2-8 2-2 8-2-8-8-2 8-2z',branch:'M6 7a2 2 0 1 0 0-4 2 2 0 1 0 0 4v10a2 2 0 1 0 0 4 2 2 0 1 0 0-4m0-3q12 0 12-7a2 2 0 1 0 0-4 2 2 0 1 0 0 4',time:'M12 3a9 9 0 1 0 .01 0M12 7v6l4 2',plus:'M12 5v14M5 12h14',gear:'M12 3a9 9 0 1 0 .01 0M12 9a3 3 0 1 0 .01 0',pause:'M8 5v14M16 5v14',scroll:'M5 3h14v18H5zM9 8h6M9 12h6M9 16h4',flash:'M14 2 4 14h7l-1 8 10-13h-7z'};

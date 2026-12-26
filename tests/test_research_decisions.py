@@ -4,12 +4,12 @@ import json
 from unittest import TestCase
 from unittest.mock import Mock
 
-from paperreader.research_agent.execution_path import execution_path
-from paperreader.research_agent.inquiry import apply_updates
-from paperreader.research_agent.interactions import receive
-from paperreader.research_agent.operations import RunLimit
-from paperreader.research_agent.service import prepare_run
-from paperreader.research_agent.workflow import execute
+from lumileaf.research_agent.execution_path import execution_path
+from lumileaf.research_agent.inquiry import apply_updates
+from lumileaf.research_agent.interactions import receive
+from lumileaf.research_agent.operations import RunLimit
+from lumileaf.research_agent.service import prepare_run
+from lumileaf.research_agent.workflow import execute
 
 
 def sufficient(number=1, ref=1):
@@ -52,6 +52,9 @@ class ResearchDecisionTests(TestCase):
 
     def model(self, config, key, messages, **kwargs):
         system, prompt = messages[0]["content"], messages[-1]["content"]
+        if system.startswith("你是 Answer Layout"):
+            # Track research calls separately from the new presentation pass.
+            return json.dumps(dict(engine="native", groups=[]))
         self.prompts.append((system, prompt))
         if "仅定位用户" in system:
             return json.dumps(dict(source=self.source, documents=self.scope, purpose=self.purpose))
@@ -411,7 +414,7 @@ class ResearchDecisionTests(TestCase):
         self.assertNotIn("旧方案", decision[1])
         for system, _ in (plan, decision):
             self.assertIn("下一次使用", system)
-            self.assertIn("增量编辑", system)
+            self.assertIn("前后两轮的变化", system)
         audit = self.state["final_reviews"][-1]["question_checks"][0]
         self.assertEqual((audit["research"], audit["release"]), ("不足", "已满足"))
         self.assertTrue(audit["blocks"])

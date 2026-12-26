@@ -2,9 +2,9 @@
 from unittest import TestCase
 from unittest.mock import patch
 
-from paperreader.research_agent.operations import RunLimit, request_usage, traced_model
-from paperreader.research_agent.workflow import stage_config
-from paperreader.services.network import complete
+from lumileaf.research_agent.operations import RunLimit, request_usage, traced_model
+from lumileaf.research_agent.workflow import stage_config
+from lumileaf.services.network import complete
 
 
 FLASH = dict(model="deepseek-flash", endpoint="https://api.deepseek.com/v1")
@@ -37,7 +37,7 @@ class InferenceTests(TestCase):
                     '"completion_tokens_details":{"reasoning_tokens":0}}}')
 
         limit = RunLimit()
-        with patch("paperreader.services.network.cancellable_stream", fake_stream):
+        with patch("lumileaf.services.network.cancellable_stream", fake_stream):
             local = stage_config(FLASH, {}, "local_scope")
             for cfg in (local, dict(local, endpoint="https://example.com"),
                         dict(FLASH, reasoning_effort="max"), dict(local, reasoning_effort="low")):

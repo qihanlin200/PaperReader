@@ -3,13 +3,14 @@ from copy import deepcopy
 import json
 from unittest import TestCase
 
-from paperreader.services.analysis import ModelContextLimitError
-from paperreader.research_agent.materials import segment
-from paperreader.research_agent.nodes.review import review_node
-from paperreader.research_agent.operations import RunLimit
-from paperreader.research_agent.policy import Allowance, resolve
-from paperreader.research_agent.review_materials import review_plan, review_sources
-from paperreader.research_agent.workflow import deliver_node
+from lumileaf.services.analysis import ModelContextLimitError
+from lumileaf.research_agent.materials import segment
+from lumileaf.research_agent.nodes.review import review_node
+from lumileaf.research_agent.nodes.summarize import summarize_node
+from lumileaf.research_agent.operations import RunLimit
+from lumileaf.research_agent.policy import Allowance, resolve
+from lumileaf.research_agent.review_materials import review_plan, review_sources
+from lumileaf.research_agent.workflow import deliver_node
 
 
 def paper(text, **fields):
@@ -60,6 +61,29 @@ class FinalReviewTests(TestCase):
         status, text = deliver_node(result, **self.common)["result"]
         self.assertEqual((status, text), ("已完成", "\n\n".join(self.blocks)))
 
+    def test_fragmented_article_is_rewritten_once_then_delivered(self):
+        self.state.update(tasks=[dict(answer="已有发现", goals=[1])], contract={})
+        self.blocks = ["材料清单【E1】。", "篇目二【E2】。"]
+        def reject(system, text):
+            self.assertIn("rewrite_article", system)
+            return json.dumps(dict(verdict="REWORK", rewrite_article=True, remaining_checked=True,
+                                   reason="没有解题主线", issues=[dict(block=2, goal=1, reason="没有说明衔接",
+                                                                     suggestion="解释前一步的结果如何使用")]))
+        self.assertEqual(self.review(reject)["route"], "summarize")
+        self.assertNotIn("baseline_id", self.audit)
+        def write(system, text, progress):
+            self.assertIn("解释前一步的结果如何使用", text)
+            self.assertIn(self.blocks[0], text)
+            return "先收集轨迹【E1】，再按轨迹中的位置写入【E2】。"
+        result = summarize_node({}, state=self.state, run=self.run, evidence=self.rows, publish=lambda *_: None,
+                                emit=lambda *_: None, call=write)
+        self.assertEqual(result["route"], "deliver")
+        self.blocks = self.state["draft_blocks"]
+        self.assertEqual(len(self.blocks), 1)
+        self.assertEqual(len(self.state["final_reviews"]), 1)
+        self.assertEqual(self.state["approval"]["verdict"], "REVISED")
+        self.assertEqual(self.state["issue_ledger"][0]["status"], "已修改，未复审")
+
     def test_scope_uses_existing_purpose_and_keeps_counterevidence(self):
         self.rows.extend([paper("negative"), paper("baseline")])
         self.state["claims"] = [dict(refs=[3], support="冲突"), dict(refs=[4], support="直接支持")]
@@ -67,6 +91,7 @@ class FinalReviewTests(TestCase):
                                       ("paper_review", [1, 2, 3, 4], "基线可比性"),
                                       ("general", [1, 2, 3], "解释是否清楚")):
             with self.subTest(mode=mode):
+                self.state.pop("final_reviews", None)
                 self.state["purpose"] = mode
                 self.assertEqual(self.review()["route"], "deliver")
                 self.assertEqual(self.audit["visible"], expected)
@@ -104,18 +129,14 @@ class FinalReviewTests(TestCase):
         self.assertNotIn("filler", body)
         self.assertEqual(len(self.audit["excerpts"][0]["spans"]), 2)
 
-    def test_overflow_replans_once_and_uses_no_consolidation_call(self):
+    def test_overflow_does_not_dispatch_more_reviews(self):
         def reject_once(system, text):
-            response = self.assess(system, text)
-            if len(self.calls) == 1:
-                raise ModelContextLimitError("overflow")
-            return response
-        self.assertEqual(self.review(reject_once)["route"], "deliver")
-        self.assertTrue(self.audit["context_retry"])
-        self.assertEqual(len(self.calls), 3)
-        self.assertEqual(self.calls[1][1]["batch"], self.calls[2][1]["prechecked"])
-        self.assertEqual(sorted(self.audit["visible"]), [1, 2])
-        self.assertEqual(self.audit["skipped"], [])
+            self.assess(system, text)
+            raise ModelContextLimitError("overflow")
+        self.assertEqual(self.review(reject_once)["route"], "end")
+        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(self.audit["visible"], [])
+        self.assertEqual(self.audit["skipped"], [1, 2])
 
     def test_section_title_cannot_displace_cited_numbers(self):
         intro = "Limitations\nThe alpha procedure prevents repeated updates to prior knowledge."
@@ -131,18 +152,14 @@ class FinalReviewTests(TestCase):
         self.assertIn(intro, actual)
         self.assertNotIn("filler", actual)
 
-    def test_overflow_never_retries_identical_unbreakable_batch(self):
+    def test_known_overflow_stops_before_dispatch(self):
         self.config.update(max_input_tokens=5800)
-        def reject(system, text):
-            self.assess(system, text)
-            raise ModelContextLimitError("overflow")
-        self.assertEqual(self.review(reject)["route"], "end")
-        self.assertEqual(len(self.calls), 1)
+        self.assertEqual(self.review()["route"], "end")
+        self.assertEqual(len(self.calls), 0)
         self.assertEqual(self.audit["visible"], [])
         self.assertEqual(self.audit["skipped"], [1, 2])
 
-    def test_batch_rejection_returns_for_local_repair_without_global_pass(self):
-        self.config.update(max_input_tokens=5800)
+    def test_rejection_covers_all_originals_in_one_call(self):
         def rework(system, text):
             self.assess(system, text)
             return json.dumps(dict(verdict="REWORK", issues=[
@@ -150,7 +167,7 @@ class FinalReviewTests(TestCase):
         self.assertEqual(self.review(rework)["route"], "summarize")
         self.assertEqual(len(self.calls), 1)
         self.assertEqual(self.audit["batches"][0]["verdict"], "REWORK")
-        self.assertEqual(len(self.audit["skipped"]), 1)
+        self.assertEqual(self.audit["skipped"], [])
         self.assertNotIn("approval", self.state)
 
     def test_all_blocks_contain_invalid_references(self):
@@ -159,15 +176,13 @@ class FinalReviewTests(TestCase):
         self.assertEqual(self.calls, [])
         self.assertEqual(self.audit["invalid_blocks"], [1])
 
-    def test_split_checks_are_explicit_and_must_cover_every_batch(self):
-        self.config.update(max_input_tokens=5800)
+    def test_invalid_record_does_not_request_repair(self):
         def incomplete(system, text):
             self.assess(system, text)
             return '{"verdict":"PASS","checked":[]}'
         self.assertEqual(self.review(incomplete)["route"], "end")
         self.assertEqual(len(self.calls), 1)
-        self.assertIn("分批核对", self.audit["error"])
-        self.assertEqual(len(self.audit["skipped"]), 1)
+        self.assertEqual(self.audit["failure"], "记录校验")
         self.assertNotIn("approval", self.state)
 
     def test_unaffordable_batches_fail_before_any_model_call(self):
@@ -176,7 +191,7 @@ class FinalReviewTests(TestCase):
         self.assertEqual(self.review()["route"], "end")
         self.assertEqual(self.calls, [])
         self.assertEqual(self.audit["skipped"], [1, 2])
-        self.assertIn("2 批", self.audit["error"])
+        self.assertIn("一次审核", self.audit["error"])
 
     def test_context_uses_serialized_payload_and_preserves_indivisible_evidence(self):
         self.config.update(context_window=4096)

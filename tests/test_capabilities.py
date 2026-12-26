@@ -5,12 +5,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from paperreader.research_agent import capabilities as cap
-from paperreader.research_agent.local_tools import column_summary
-from paperreader.research_agent.operations import RunLimit
-from paperreader.research_agent.policy import resolve
-from paperreader.research_agent.service import prepare_run
-from paperreader.research_agent.workflow import execute
+from lumileaf.research_agent import capabilities as cap
+from lumileaf.research_agent.local_tools import column_summary
+from lumileaf.research_agent.operations import RunLimit
+from lumileaf.research_agent.policy import resolve
+from lumileaf.research_agent.service import prepare_run
+from lumileaf.research_agent.workflow import execute
 
 
 class CapabilityTests(unittest.TestCase):
@@ -19,7 +19,7 @@ class CapabilityTests(unittest.TestCase):
         self.assertEqual(len(cap.CATALOG), len(cap.BUILTINS))
         self.assertEqual({path.parent for path in cap.agent_skills.BUNDLED.glob("*/SKILL.md")},
                          {cap.method_folder(a.id) for a in cap.BUILTINS if a.skill})
-        self.assertEqual((cap.LIVE_TOOLS - {"openapi"}) | set(cap.SYSTEM_CATEGORIES),
+        self.assertEqual((cap.LIVE_TOOLS - {"openapi"}) | set(cap.SYSTEM_CATEGORIES) | {cap.MCP_SERVER},
                          {a.id for a in cap.BUILTINS if a.system or (not a.skill and not a.preview)})
         for entry in cap.BUILTINS:
             self.assertFalse(set(entry.deps.split()) - cap.CATALOG.keys(), entry.id)
@@ -35,6 +35,20 @@ class CapabilityTests(unittest.TestCase):
         self.assertEqual(cap.report_tools(policy), {"local.mer"})
         self.assertEqual(cap.report_access(self.config, "p", resolve()), {"local.mer", "local.quarto"})
         self.assertEqual(cap.report_access(self.config, "p", resolve({"local_tools": []})), set())
+
+    def test_legacy_report_recovers_only_planned_automatic_output_tools(self):
+        legacy = ["local.pdf", "local.table", "local.chart", "local.html",
+                  "local.check", "local.stat", "local.mer"]
+        run = dict(policy=resolve(dict(local_tools=legacy)), answer_layout={"blocks": ["结论"]},
+                   trace=[["time", "排版选择 · Visual Explainer 论文引用分布、Quarto 目录与章节"]])
+        self.assertEqual(cap.saved_report_tools(run, set(cap.REPORT_TOOLS)), set(cap.REPORT_TOOLS))
+        self.assertEqual(cap.saved_report_tools(run, {"local.quarto"}), {"local.mer", "local.quarto"})
+        self.assertEqual(run["policy"]["local_tools"], sorted(legacy))
+        for restrictions in (dict(skills=[]), dict(local_tools=[]), dict(tools=[])):
+            run_copy = dict(run, policy=dict(run["policy"], **restrictions))
+            self.assertFalse(cap.saved_report_tools(run_copy, set(cap.REPORT_TOOLS)) - {"local.mer"})
+        run["trace"] = []
+        self.assertEqual(cap.saved_report_tools(run, set(cap.REPORT_TOOLS)), {"local.mer"})
 
     def setUp(self):
         tmp = TemporaryDirectory()
@@ -132,7 +146,7 @@ class CapabilityTests(unittest.TestCase):
 
     def test_pdf_table_retains_page_and_bounds_and_can_be_switched_off(self):
         import fitz
-        from paperreader.research_agent.operations import find_passages
+        from lumileaf.research_agent.operations import find_passages
 
         path = self.root / "grid.pdf"
         with fitz.open() as doc:

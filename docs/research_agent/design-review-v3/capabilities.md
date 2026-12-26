@@ -8,12 +8,12 @@
 
 | 能力与源码 | 当前可复用的部分 | 用户今天可以改什么 |
 | --- | --- | --- |
-| [任务技能与展示](../../../paperreader/research_agent/skills.py) | `library_qa` 知识库问答、`literature_compare` 论文比较。另有 `research_card` 与 `answer_layout` 两个展示能力 | 系统定义只读，可导出查看。不能把系统导出包作为领域技能导入 |
-| [领域技能](../../../paperreader/research_agent/domain_skills/README.md) · [技能库界面](../../../paperreader/ui/skill_library.py) | 计算机科学、建筑、游戏、医学与生命科学。先读清单，选中再加载五段指令 | 新建、编辑、导入和导出原生 ZIP。编辑内置项写入同 ID 用户覆盖，可停用和恢复内置项、删除自建项 |
-| [目录与指代](../../../paperreader/research_agent/catalog.py) · [原文定位](../../../paperreader/research_agent/operations.py) | `catalog_answer` 直接列目录，`find_passages` 在 PDF 或文本内取证 | 可限定课题和资料范围。尚无逐个本地函数的权限编辑器 |
-| [论文检索](../../../paperreader/research_agent/operations.py) · [原文下载](../../../paperreader/services/research_pdf.py) | `search_academic` 调用 [Crossref REST](https://www.crossref.org/documentation/retrieve-metadata/rest-api/) 查题录，已有 DOI 和部分 arXiv 链接处理 | [输入区](../../../paperreader/ui/research.py)可开关论文检索。题录不保证有可读取的全文 |
-| [网页检索与读取](../../../paperreader/research_agent/search.py) | `search_web` 通过 Bright Data 发现候选，`retrieve_web_evidence` 与 `read_public_source` 尝试取原文 | [设置页](../../../paperreader/ui/settings.py)可设置 Key、SERP Zone、Bing 或 Google。输入区单独开关网页搜索，费用取决于用户账户 |
-| 通用工具与 MCP | [现有依赖](../../../requirements.txt)及[研究工作流](../../../paperreader/research_agent/workflow.py)中未发现通用 MCP 客户端和用户注册任意工具的入口 | 目前不能粘贴 MCP 配置直接启用，也没有跨课题、逐工具的统一授权面板 |
+| [任务技能与展示](../../../lumileaf/research_agent/skills.py) | `library_qa` 知识库问答、`literature_compare` 论文比较。另有 `research_card` 与 `answer_layout` 两个展示能力 | 系统定义只读，可导出查看。不能把系统导出包作为领域技能导入 |
+| [领域技能](../../../lumileaf/research_agent/domain_skills/README.md) · [技能库界面](../../../lumileaf/ui/skill_library.py) | 计算机科学、建筑、游戏、医学与生命科学。先读清单，选中再加载五段指令 | 新建、编辑、导入和导出原生 ZIP。编辑内置项写入同 ID 用户覆盖，可停用和恢复内置项、删除自建项 |
+| [目录与指代](../../../lumileaf/research_agent/catalog.py) · [原文定位](../../../lumileaf/research_agent/operations.py) | `catalog_answer` 直接列目录，`find_passages` 在 PDF 或文本内取证 | 可限定课题和资料范围。尚无逐个本地函数的权限编辑器 |
+| [论文检索](../../../lumileaf/research_agent/operations.py) · [原文下载](../../../lumileaf/services/research_pdf.py) | `search_academic` 调用 [Crossref REST](https://www.crossref.org/documentation/retrieve-metadata/rest-api/) 查题录，已有 DOI 和部分 arXiv 链接处理 | [输入区](../../../lumileaf/ui/research.py)可开关论文检索。题录不保证有可读取的全文 |
+| [网页检索与读取](../../../lumileaf/research_agent/search.py) | `search_web` 通过 Bright Data 发现候选，`retrieve_web_evidence` 与 `read_public_source` 尝试取原文 | [设置页](../../../lumileaf/ui/settings.py)可设置 Key、SERP Zone、Bing 或 Google。输入区单独开关网页搜索，费用取决于用户账户 |
+| 通用工具与 MCP | [现有依赖](../../../requirements.txt)及[研究工作流](../../../lumileaf/research_agent/workflow.py)中未发现通用 MCP 客户端和用户注册任意工具的入口 | 目前不能粘贴 MCP 配置直接启用，也没有跨课题、逐工具的统一授权面板 |
 
 **迁移原则**　保留现有调用函数、技能库与用户覆盖。为现有工具增加可校验的参数、结果和费用声明，接入统一派发。现有工作流最多选两个领域，主领域给出步骤数与补查参数。迁移后把旧步骤范围作为规划建议，不能为了凑最低数量创建 Agent。补查上限仍须遵守。用户未授权的外部来源始终不可用。
 
@@ -23,7 +23,7 @@
 
 这是本次独立编写的原生示例。进入「技能库 → 导入技能」，选择 ZIP 即可添加。示例问题为“只依据我给出的论文和源码片段，定位入口，并列出还需要实测的行为”。导入只让技能参与候选选择，不保证每次模型都会选中。它不会安装依赖、连接 GitHub、执行代码或自动更改检索开关。
 
-[当前导入器](../../../paperreader/research_agent/skill_library.py)只接受根目录恰有 `manifest.json`、`instructions.json` 的 ZIP，每个文件至多 1 MiB。技能 ID 以小写字母开头，其余为小写字母、数字和下划线。要求 `plan / draft / answer / evaluate / summary` 五段指令。工作流支持 1～5 个任务、0～3 轮补查和默认外部源类别。扩展元数据单独存放，不能增加第三个文件或未知字段。
+[当前导入器](../../../lumileaf/research_agent/skill_library.py)只接受根目录恰有 `manifest.json`、`instructions.json` 的 ZIP，每个文件至多 1 MiB。技能 ID 以小写字母开头，其余为小写字母、数字和下划线。要求 `plan / draft / answer / evaluate / summary` 五段指令。工作流支持 1～5 个任务、0～3 轮补查和默认外部源类别。扩展元数据单独存放，不能增加第三个文件或未知字段。
 
 **验证记录**　用临时用户目录执行导入、同名保护、发现、加载、导出与 JSON 回读。模拟模型选中后，现有工作流加载了样包的回答指令。只含 `SKILL.md` 的 ZIP 被当前导入器拒绝。未向真实用户目录安装，未验证真实模型的选中率或回答质量。
 

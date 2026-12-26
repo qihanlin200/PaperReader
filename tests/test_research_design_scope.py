@@ -1,8 +1,8 @@
 """Offline scope checks for prospective decisions and actual experimentation."""
 from unittest import TestCase
 
-from paperreader.research_agent.decisions import contract
-from paperreader.research_agent.publication import release
+from lumileaf.research_agent.decisions import contract
+from lumileaf.research_agent.publication import release
 
 
 class DesignScopeTests(TestCase):

@@ -7,8 +7,8 @@ import unittest
 
 from PySide6.QtWidgets import QApplication, QLabel
 
-from paperreader.ui.research_evidence import EvidenceMatrix
-from paperreader.ui.theme import apply_theme
+from lumileaf.ui.research_evidence import EvidenceMatrix
+from lumileaf.ui.theme import apply_theme
 
 
 def sample_groups():

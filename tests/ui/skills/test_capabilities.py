@@ -6,8 +6,9 @@ from PySide6.QtCore import QPoint, Qt, QTimer
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QComboBox, QLabel, QLineEdit, QPushButton
 from tests.ui.base import WindowTestCase
-from paperreader.research_agent.capabilities import load_profiles, runtime_settings
-from paperreader.ui.capability_widgets import Header, ProfileEditor
+from lumileaf.research_agent.capabilities import CATALOG, DOMAIN_NAMES, load_profiles, runtime_settings
+from lumileaf.ui.capability_labels import LABELS, display_entry, matches, search_key, subtitle
+from lumileaf.ui.capability_widgets import Header, ProfileEditor, RelatedTools
 
 
 class SkillPanelTests(WindowTestCase):
@@ -89,6 +90,73 @@ class SkillPanelTests(WindowTestCase):
             with self.subTest(entry=key):
                 self.check_catalog_card(self.panel.items[key])
 
+    def test_all_builtin_names_and_descriptions_in_the_library(self):
+        p = self.panel
+        self.assertEqual(set(LABELS), set(CATALOG) | set(DOMAIN_NAMES))
+        for tab in ("method", "tool", "mcp"):
+            p.open_tab(tab)
+            self.app.processEvents()
+            for i in range(p.catalog.count()):
+                item = p.catalog.item(i)
+                key = item.data(Qt.ItemDataRole.UserRole)[1]
+                row = p.catalog.itemWidget(item)
+                title, summary = LABELS[key]
+                self.assertTrue(title.replace("·", "").isascii(), key)
+                self.assertRegex(title, "[A-Za-z]", key)
+                self.assertRegex(summary, "[\u4e00-\u9fff]", key)
+                self.assertEqual(row.title.text(), title)
+                self.assertEqual(row.subtitle.accessibleName(), summary)
+                self.assertEqual(item.data(Qt.ItemDataRole.AccessibleTextRole), title)
+                self.assertTrue(matches(p.items[key], search_key(title)))
+                self.assertTrue(matches(p.items[key], search_key(summary)))
+                old = CATALOG[key].name if key in CATALOG else DOMAIN_NAMES[key]
+                self.assertTrue(matches(p.items[key], search_key(old)))
+        custom = replace(CATALOG["method.impl"], id="user." + "a"*32, name="我的检查", description="核对原文")
+        self.assertIs(display_entry(custom), custom)
+        self.assertEqual(subtitle(custom), "核对原文")
+
+    def test_catalog_search_accepts_english_chinese_and_original_names(self):
+        p = self.panel
+        for tab, key, queries in (
+                ("method", "method.critical", ["Scientific Critical Thinking", "核查论据", "科学批判性思维"]),
+                ("method", "answer_layout", ["ＡＮＳＷＥＲ Layout", "回答排版"]),
+                ("tool", "local.visual_explainer", ["visualexplainer", "比较指标", "Visual Explainer 条形图"]),
+                ("mcp", "mcp.ctx", ["context7", "指定版本的示例"])):
+            p.open_tab(tab)
+            for query in queries:
+                p.search.setText(query)
+                self.app.processEvents()
+                self.assertEqual(p.current_key, ("entry", key), query)
+                self.assertEqual(p.catalog.itemWidget(p.catalog.currentItem()).title.text(), LABELS[key][0])
+
+    def test_large_type_wraps_titles_clear_of_switches(self):
+        p = self.panel
+        self.window.change_typography("system", "extra-large")
+        self.window.resize(1000, 720)
+        p.open_tab("method", ("entry", "method.model"))
+        for width in (1000, 1500, 1000):
+            self.window.resize(width, 720)
+            QTest.qWait(60)
+            row = p.catalog.itemWidget(p.catalog.currentItem())
+            self.assertGreaterEqual(row.title.height(), row.title.heightForWidth(row.title.width()))
+            self.assertLess(row.title.geometry().right(), row.toggle.x())
+            self.assertLess(row.title.geometry().bottom(), row.subtitle.y())
+            self.assertLess(row.subtitle.geometry().bottom(), row.height())
+
+    def test_related_tool_chips_wrap_without_truncating_names(self):
+        p = self.panel
+        p.open_tab("method", ("entry", "method.eval"))
+        for width in (1050, 1470):
+            self.window.resize(width, 740)
+            QTest.qWait(50)
+            related = p.panel_box.itemAt(0).widget().findChild(RelatedTools)
+            chips = related.findChildren(QPushButton)
+            self.assertEqual([b.text()[2:] for b in chips],
+                             ["Experiment Design Check", "Descriptive Statistics", "Matplotlib"])
+            for i, chip in enumerate(chips):
+                self.assertTrue(related.rect().contains(chip.geometry()))
+                self.assertFalse(any(other.geometry().intersects(chip.geometry()) for other in chips[:i]))
+
     def check_catalog_card(self, entry):
         p = self.panel
         p.open_tab(entry.category, ("entry", entry.id))
@@ -97,14 +165,16 @@ class SkillPanelTests(WindowTestCase):
             for _ in range(4):
                 self.app.processEvents()
             row = p.catalog.itemWidget(p.catalog.currentItem())
-            self.assertEqual(row.subtitle.accessibleName(), entry.description)
-            self.assertTrue(entry.description.startswith(row.subtitle.text().rstrip("…")))
+            self.assertEqual(row.subtitle.accessibleName(), subtitle(entry))
+            self.assertTrue(subtitle(entry).startswith(row.subtitle.text().rstrip("…")))
             self.assertEqual(p.catalog.currentItem().toolTip(), entry.name + "\n" + entry.description)
             self.assertLess(row.x() + row.toggle.geometry().right(), p.catalog.viewport().width())
             header = p.panel_box.itemAt(0).widget().findChild(Header)
             labels = {w.text(): w for w in header.findChildren(QLabel)}
             self.assertEqual(set(labels), {header.status.text(), entry.name, entry.description})
-            self.assertEqual(header.status.text(), "●  已启用" if entry.default else "●  已停用")
+            self.assertTrue(header.status.text().startswith("●  已启用" if entry.default else "●  已停用"))
+            self.assertIn({"method": "技能", "tool": "工具", "mcp": "MCP 服务"}[entry.category],
+                          header.status.text())
             if entry.address:
                 self.assertNotIn(entry.address, [w.text() for w in header.parentWidget().findChildren(QLabel)])
             if entry.category == "mcp":
@@ -267,7 +337,7 @@ class SkillPanelTests(WindowTestCase):
         self.assertTrue(p.grants["搜索公开仓库~search_repositories"].isChecked())
         for key, check in p.grants.items():
             check.setChecked(key.endswith("~search_repositories"))
-        with patch("paperreader.ui.capability_page.probe", return_value="ok") as call:
+        with patch("lumileaf.ui.capability_page.probe", return_value="ok") as call:
             p.run_service(p.items["mcp.git"], 1)
             for _ in range(100):
                 QTest.qWait(10)
@@ -304,8 +374,8 @@ class SkillPanelTests(WindowTestCase):
                 raise RuntimeError("Authorization not resumed")
             progress("received")
 
-        with patch("paperreader.research_agent.openalex_auth.login", side_effect=authorize) as login, \
-             patch("paperreader.ui.capability_page.probe", return_value="ok") as probe:
+        with patch("lumileaf.research_agent.openalex_auth.login", side_effect=authorize) as login, \
+             patch("lumileaf.ui.capability_page.probe", return_value="ok") as probe:
             click("登录并启用")
             click("继续授权")
             self.assertFalse(p.options(entry)["enabled"])
@@ -326,7 +396,7 @@ class SkillPanelTests(WindowTestCase):
         self.assertFalse(p.options(p.items[key])["enabled"])
         self.assertEqual(list(p.grants), ["读取网页正文~web_fetch"])
         self.assertFalse(p.panel.findChildren(QLineEdit))
-        with patch("paperreader.ui.capability_page.probe", return_value="W3C") as probe:
+        with patch("lumileaf.ui.capability_page.probe", return_value="W3C") as probe:
             p.run_service(p.items[key], 0)
             for _ in range(100):
                 QTest.qWait(10)
@@ -341,8 +411,8 @@ class SkillPanelTests(WindowTestCase):
         p = self.panel
         p.open_tab("mcp", ("entry", "mcp.hf"))
         from PySide6.QtWidgets import QPushButton
-        from paperreader.research_agent.mcp_client import MCPError
-        self.assertEqual(p.catalog.count(), 6)
+        from lumileaf.research_agent.mcp_client import MCPError
+        self.assertEqual(p.catalog.count(), 7)
         self.assertNotIn("mcp.zot", p.items)
         self.assertTrue(p.options(p.items["mcp.hf"])["enabled"])
         self.app.processEvents()
@@ -350,7 +420,7 @@ class SkillPanelTests(WindowTestCase):
         self.assertIn("测试调用", buttons)
         self.assertNotIn("模拟调用", buttons)
         p.open_related("mcp.git")
-        with patch("paperreader.ui.capability_page.probe", side_effect=MCPError("验证出错")):
+        with patch("lumileaf.ui.capability_page.probe", side_effect=MCPError("验证出错")):
             p.run_service(p.items["mcp.git"], 0)
             for _ in range(100):
                 QTest.qWait(10)
@@ -680,7 +750,7 @@ class SkillPanelTests(WindowTestCase):
 
     def test_report_tools_are_searchable_linked_and_testable(self):
         from time import monotonic
-        from paperreader.research_agent.report_tools import executable
+        from lumileaf.research_agent.report_tools import executable
         p = self.panel
         for key, name in (("local.mer", "Mermaid"), ("local.visual_explainer", "Visual Explainer"),
                           ("local.quarto", "Quarto")):

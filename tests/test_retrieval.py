@@ -1,6 +1,6 @@
 import unittest
 import fitz
-from paperreader.services.retrieval import Passage, PassageIndex
+from lumileaf.services.retrieval import Passage, PassageIndex
 
 
 class RetrievalTests(unittest.TestCase):
@@ -32,7 +32,7 @@ class RetrievalTests(unittest.TestCase):
 
 class ResearchDefinitionRetrievalTests(unittest.TestCase):
     def test_chinese_definition_query_finds_english_plural_before_reference(self):
-        from paperreader.research_agent.operations import RunLimit, find_passages
+        from lumileaf.research_agent.operations import RunLimit, find_passages
         import tempfile
         from pathlib import Path
 
@@ -58,7 +58,7 @@ class ResearchDefinitionRetrievalTests(unittest.TestCase):
 
 class ResearchSectionRetrievalTests(unittest.TestCase):
     def test_definition_read_covers_formalization_and_later_levels(self):
-        from paperreader.research_agent.operations import answer_question, RunLimit
+        from lumileaf.research_agent.operations import answer_question, RunLimit
         from pathlib import Path
         import tempfile
 

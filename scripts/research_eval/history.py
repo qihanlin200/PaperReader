@@ -2,10 +2,10 @@
 import json
 from pathlib import Path
 
-from paperreader.research_agent.materials import segment
-from paperreader.research_agent.memory import current_record
-from paperreader.research_agent.operations import RunLimit, answer_question
-from paperreader.research_agent.storage import content_id
+from lumileaf.research_agent.materials import segment
+from lumileaf.research_agent.memory import current_record
+from lumileaf.research_agent.operations import RunLimit, answer_question
+from lumileaf.research_agent.storage import content_id
 from .metrics import performance, quality, ratio
 
 

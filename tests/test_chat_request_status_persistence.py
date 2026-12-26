@@ -12,8 +12,8 @@ import fitz
 from PySide6.QtCore import QUrl
 from PySide6.QtWidgets import QApplication
 
-from paperreader.services.library import Library
-from paperreader.ui.window import Window
+from lumileaf.services.library import Library
+from lumileaf.ui.window import Window
 
 
 class ChatRequestStatusPersistenceTests(unittest.TestCase):
@@ -33,8 +33,8 @@ class ChatRequestStatusPersistenceTests(unittest.TestCase):
                 on_chunk("测试答复")
                 return "测试答复"
 
-            with patch("paperreader.ui.window.keyring.get_password", return_value="test"), \
-                    patch("paperreader.ui.window.complete", side_effect=answer):
+            with patch("lumileaf.ui.window.keyring.get_password", return_value="test"), \
+                    patch("lumileaf.ui.window.complete", side_effect=answer):
                 window = Window(library=library)
                 window.reload(paper["id"])
                 window.question.setPlainText("请解释本文")
@@ -61,7 +61,7 @@ class ChatRequestStatusPersistenceTests(unittest.TestCase):
                     self.assertIn("已完成", reopened.chat.toPlainText())
                     self.assertIn("已接收 4 字符", reopened.chat.toPlainText())
                     self.assertEqual(len(reopened.chat_status.records), 1)
-                    reopened.chat.anchorClicked.emit(QUrl("paperreader-status:toggle?message=0"))
+                    reopened.chat.anchorClicked.emit(QUrl("lumileaf-status:toggle?message=0"))
                     self.assertIn("正在调用模型", reopened.chat.toPlainText())
                 finally:
                     reopened.close()

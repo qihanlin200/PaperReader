@@ -6,11 +6,11 @@ from unittest.mock import Mock, patch
 
 import httpx
 
-from paperreader.research_agent import brightdata as bd, capabilities, mcp_client, mcp_research
-from paperreader.research_agent.operations import RunLimit
-from paperreader.research_agent.policy import Allowance, resolve
-from paperreader.research_agent.service import prepare_run
-from paperreader.research_agent.workflow import execute
+from lumileaf.research_agent import brightdata as bd, capabilities, mcp_client, mcp_research
+from lumileaf.research_agent.operations import RunLimit
+from lumileaf.research_agent.policy import Allowance, resolve
+from lumileaf.research_agent.service import prepare_run
+from lumileaf.research_agent.workflow import execute
 
 
 class BrightDataTests(unittest.TestCase):
@@ -29,7 +29,7 @@ class BrightDataTests(unittest.TestCase):
     def lookup(self, question, tools, search):
         run = prepare_run(dict(id="p"), [], question, {"model": "test"}, web_search=True, policy=resolve({"tools": tools}))
         responses = iter(['@ACT {"action":"lookup"}', '{"source":"web"}', '答案【E1】'])
-        with patch("paperreader.research_agent.workflow.search_web", search):
+        with patch("lumileaf.research_agent.workflow.search_web", search):
             status, answer = execute(run, [], {"model": "test"}, "", "dark", self.limit, self.send,
                                      model=lambda *args, **kwargs: next(responses), academic=self.fail)
         self.assertEqual(status, "已完成")
@@ -113,21 +113,21 @@ class BrightDataTests(unittest.TestCase):
 
         client = httpx.Client(transport=httpx.MockTransport(handle))
         with patch.object(httpx, "Client", return_value=client), \
-             patch("paperreader.research_agent.search.search_key", return_value="sample-key") as key:
+             patch("lumileaf.research_agent.search.search_key", return_value="sample-key") as key:
             self.assertIn("4 字符", mcp_research.probe(bd.SERVICE, self.opt))
             key.assert_called_once_with("Bright Data")
         with self.assertRaises(mcp_client.MCPError):
             with mcp_client.session(bd.SERVICE, dict(tools=["search_engine"])):
                 self.fail()
 
-    def test_snapshot_failure_keeps_prior_text_and_cjk_excerpt(self):
+    def test_snapshot_failure_keeps_complete_prior_cjk_text(self):
         text = "甲乙丙。" * 1500 + "关键发现是新数据。"
         invoke = Mock(side_effect=[json.dumps(dict(content=text, next=dict(snapshot_id="sid", start=len(text)))),
                                    mcp_client.MCPError("timeout")])
         with patch.object(bd, "session", return_value=nullcontext(({}, invoke))):
             rows = bd.read_pages([self.entry], "关键发现", self.opt, self.limit, self.send)
         self.assertIn("关键发现是新数据", rows[0]["text"])
-        self.assertLess(len(rows[0]["text"].encode()), 3700)
+        self.assertEqual(rows[0]["text"], text)
 
     def test_empty_response_does_not_pass_verification(self):
         with patch.object(bd, "session", return_value=nullcontext(({}, lambda *_: '{"content":""}'))):

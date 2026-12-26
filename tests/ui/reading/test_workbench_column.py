@@ -38,7 +38,7 @@ class WorkbenchColumnTests(WindowTestCase):
         self.assertIn("<h2", editor.preview.browsers[0].document().toHtml())
 
     def test_analysis_status_isolated_by_paper_and_mode(self):
-        with patch('paperreader.ui.window.complete', side_effect=self.model):
+        with patch('lumileaf.ui.window.complete', side_effect=self.model):
             self.window.analyze(); self.wait()
         self.assertIn('已完成', self.window.summary.toPlainText())
         self.window.analysis_mode.setCurrentIndex(2)
@@ -57,7 +57,7 @@ class WorkbenchColumnTests(WindowTestCase):
         from PySide6.QtCore import QUrl
         from PySide6.QtGui import QTextCursor
         from PySide6.QtTest import QTest
-        from paperreader.services.analysis import AnalysisStopped
+        from lumileaf.services.analysis import AnalysisStopped
 
         window = self.window
         requests = []
@@ -70,7 +70,7 @@ class WorkbenchColumnTests(WindowTestCase):
             on_chunk("续读完成。")
             return "续读完成。"
 
-        with patch('paperreader.ui.window.complete', side_effect=model):
+        with patch('lumileaf.ui.window.complete', side_effect=model):
             for index in (1, 2):
                 self.assertEqual(window.send_button.text(), "发送 ↑")
                 window.read_button.click()
@@ -93,7 +93,7 @@ class WorkbenchColumnTests(WindowTestCase):
             link.setPosition(link.selectionStart())
             link.movePosition(QTextCursor.MoveOperation.NextCharacter)
             href = link.charFormat().anchorHref()
-            self.assertEqual(href, "paperreader-analysis:continue")
+            self.assertEqual(href, "lumileaf-analysis:continue")
             window.summary.anchorClicked.emit(QUrl(href))
             self.wait()
         self.assertEqual(requests[2][-2]["content"], "第2次的部分内容。")
@@ -120,7 +120,7 @@ class WorkbenchColumnTests(WindowTestCase):
             return dict(scope='全部原文', text='最终内容', report='最终内容',
                         segments_text='分段内容', segments=22)
         self.window.analysis_mode.setCurrentIndex(2)
-        with patch('paperreader.ui.window.run_analysis', side_effect=staged):
+        with patch('lumileaf.ui.window.run_analysis', side_effect=staged):
             try:
                 self.window.analyze()
                 deadline = time.monotonic() + 2
@@ -141,7 +141,7 @@ class WorkbenchColumnTests(WindowTestCase):
         self.assertEqual(self.errors, [])
 
     def test_deep_stream_updates_do_not_rebuild_completed_segments(self):
-        from paperreader.ui.markdown import MarkdownBrowser
+        from lumileaf.ui.markdown import MarkdownBrowser
         self.window.analysis_mode.setCurrentIndex(2)
         self.window.select_deep_view('segments')
         browser = self.window.analysis_browsers['deep_segments']
@@ -158,7 +158,7 @@ class WorkbenchColumnTests(WindowTestCase):
             self.assertLessEqual(replace.call_count, 2)
             self.assertEqual(browser.toPlainText().count('已完成证据'), 1)
             self.assertIn('正在生成。' * 39, browser.toPlainText())
-            self.assertIn('paperreader-page://open', browser.document().toHtml())
+            self.assertIn('lumileaf-page://open', browser.document().toHtml())
 
     def test_deep_index_is_saved_but_not_shown_in_segment_view(self):
         calls = 0
@@ -173,7 +173,7 @@ class WorkbenchColumnTests(WindowTestCase):
             on_chunk(answer)
             return answer
         self.window.analysis_mode.setCurrentIndex(2)
-        with patch('paperreader.ui.window.complete', side_effect=model):
+        with patch('lumileaf.ui.window.complete', side_effect=model):
             self.window.analyze()
             self.wait()
         saved = self.library.get(self.paper['id'])['analyses']['deep']
@@ -270,7 +270,7 @@ class WorkbenchColumnTests(WindowTestCase):
     def test_add_qa_to_notes_keeps_markdown_and_unsaved_notes(self):
         from PySide6.QtCore import QUrl
         from PySide6.QtWidgets import QTabWidget
-        from paperreader.services.sessions import ensure_sessions
+        from lumileaf.services.sessions import ensure_sessions
         session = ensure_sessions(self.window.paper)
         prompt = '引用选区：原文\n\n**为什么？**'
         answer = '## 解释\n\n- 要点\n\n```python\nprint(1)\n```\n\n\\(x_i^2\\)'
@@ -287,7 +287,7 @@ class WorkbenchColumnTests(WindowTestCase):
         self.assertGreater(bar.maximum(), 0)
         bar.setValue(0)
         self.window.render_chat()
-        url = QUrl(f"paperreader-note://add?paper={self.window.paper['id']}&session={session['id']}&message=1")
+        url = QUrl(f"lumileaf-note://add?paper={self.window.paper['id']}&session={session['id']}&message=1")
         button = self.window.chat.document().find('添加到笔记')
         self.assertEqual(QUrl(button.charFormat().anchorHref()), url)
         self.window.chat.anchorClicked.emit(url)
@@ -309,7 +309,7 @@ class WorkbenchColumnTests(WindowTestCase):
         self.assertNotIn("noted_answers", session)
 
     def test_top_note_action_uses_selected_question_and_separator(self):
-        from paperreader.services.sessions import ensure_sessions
+        from lumileaf.services.sessions import ensure_sessions
         session = ensure_sessions(self.window.paper)
         session['messages'] += [
             {'role': 'user', 'content': 'question one'}, {'role': 'assistant', 'content': '**answer one**'},
@@ -324,10 +324,10 @@ class WorkbenchColumnTests(WindowTestCase):
         menu = MagicMock(); action = QAction('添加到笔记', self.window)
         menu.addAction.return_value = action
         menu.exec.side_effect = lambda position: action.trigger()
-        with patch('paperreader.ui.window_parts.sessions_notes.QMenu', return_value=menu):
+        with patch('lumileaf.ui.window_parts.sessions_notes.QMenu', return_value=menu):
             self.window.question_context_menu(0, QPoint(10,10))
         notes = self.window.notes.toPlainText()
-        self.assertIn('existing notes\n\n<!-- paperreader-note ', notes)
+        self.assertIn('existing notes\n\n<!-- lumileaf-note ', notes)
         self.assertIn('question one', notes); self.assertIn('**answer one**', notes)
         self.assertNotIn('question two', notes)
         self.assertNotIn("noted_answers", session)
@@ -355,7 +355,7 @@ class WorkbenchColumnTests(WindowTestCase):
             self.assertEqual(bar.value(), 0)
 
     def test_streamed_report_status_stays_after_body(self):
-        from paperreader.ui.markdown import MarkdownBrowser
+        from lumileaf.ui.markdown import MarkdownBrowser
         browser = MarkdownBrowser()
         browser.set_markdown('## 已完成分段\n\n稳定正文')
         browser.set_status_html('<p>执行状态一</p>')
@@ -373,7 +373,7 @@ class WorkbenchColumnTests(WindowTestCase):
         browser.deleteLater()
 
     def test_quick_and_deep_reports_are_separate_and_streamed(self):
-        with patch('paperreader.ui.window.complete', side_effect=self.model):
+        with patch('lumileaf.ui.window.complete', side_effect=self.model):
             self.window.analyze(); self.wait()
             self.assertTrue(self.window.paper['analyses']['quick']['complete'])
             quick = self.window.paper['analyses']['quick']['text']

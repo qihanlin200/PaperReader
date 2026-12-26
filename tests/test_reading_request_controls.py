@@ -13,9 +13,9 @@ import fitz
 from PySide6.QtCore import QUrl
 from PySide6.QtWidgets import QApplication
 
-from paperreader.services.analysis import AnalysisStopped
-from paperreader.services.library import Library
-from paperreader.ui.window import Window
+from lumileaf.services.analysis import AnalysisStopped
+from lumileaf.services.library import Library
+from lumileaf.ui.window import Window
 
 
 class ReadingRequestControlsTests(unittest.TestCase):
@@ -43,12 +43,12 @@ class ReadingRequestControlsTests(unittest.TestCase):
 
     def test_analysis_call_usage_is_saved_and_expandable(self):
         with tempfile.TemporaryDirectory() as root, \
-                patch('paperreader.ui.window.keyring.get_password', return_value='test'):
+                patch('lumileaf.ui.window.keyring.get_password', return_value='test'):
             def model(config, key, messages, on_chunk=None, *, cancel=None, on_usage=None):
                 on_chunk('一句话概括：测试。')
                 on_usage({'prompt_tokens': 123, 'completion_tokens': 45, 'total_tokens': 168})
                 return '一句话概括：测试。'
-            with patch('paperreader.ui.window.complete', side_effect=model):
+            with patch('lumileaf.ui.window.complete', side_effect=model):
                 window, library, paper_id = self.make_window(root)
                 try:
                     window.analyze()
@@ -64,7 +64,7 @@ class ReadingRequestControlsTests(unittest.TestCase):
             try:
                 reopened.reload(paper_id)
                 self.assertIn('调用 1 次', reopened.summary.toPlainText())
-                reopened.summary.anchorClicked.emit(QUrl('paperreader-status:toggle'))
+                reopened.summary.anchorClicked.emit(QUrl('lumileaf-status:toggle'))
                 self.assertIn('输入 123 tokens', reopened.summary.toPlainText())
             finally:
                 reopened.close()
@@ -72,14 +72,14 @@ class ReadingRequestControlsTests(unittest.TestCase):
 
     def test_chat_send_button_stops_stream_and_keeps_partial_answer(self):
         with tempfile.TemporaryDirectory() as root, \
-                patch('paperreader.ui.window.keyring.get_password', return_value='test'):
+                patch('lumileaf.ui.window.keyring.get_password', return_value='test'):
             def model(config, key, messages, on_chunk=None, *, cancel=None):
                 on_chunk('部分回答')
                 if cancel.wait(2):
                     raise AnalysisStopped()
                 return '部分回答后继续'
-            with patch('paperreader.ui.window.complete', side_effect=model), \
-                    patch('paperreader.ui.window_parts.followup.complete',
+            with patch('lumileaf.ui.window.complete', side_effect=model), \
+                    patch('lumileaf.ui.window_parts.followup.complete',
                           return_value='{"intent":"followup","target":"auto"}'):
                 window, library, paper_id = self.make_window(root)
                 try:
@@ -101,7 +101,7 @@ class ReadingRequestControlsTests(unittest.TestCase):
 
     def test_deep_reading_progress_advances_and_retains_completion(self):
         with tempfile.TemporaryDirectory() as root, \
-                patch('paperreader.ui.window.keyring.get_password', return_value='test'):
+                patch('lumileaf.ui.window.keyring.get_password', return_value='test'):
             phase_release = Event()
             release = Event()
             def analysis(pages, config, key, mode, complete, emit, **kwargs):
@@ -113,7 +113,7 @@ class ReadingRequestControlsTests(unittest.TestCase):
                 release.wait(2)
                 return {'scope': '全文', 'text': '报告', 'report': '报告',
                         'segments_text': '分段', 'segments': 1}
-            with patch('paperreader.ui.window.run_analysis', side_effect=analysis):
+            with patch('lumileaf.ui.window.run_analysis', side_effect=analysis):
                 window, library, _ = self.make_window(root)
                 try:
                     window.show()

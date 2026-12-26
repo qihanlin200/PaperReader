@@ -1,6 +1,6 @@
 import unittest
 
-from paperreader.ui.selection import paragraph_words, without_page_folios
+from lumileaf.ui.selection import paragraph_words, without_page_folios
 
 
 class ParagraphSelectionTests(unittest.TestCase):

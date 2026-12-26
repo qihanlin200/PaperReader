@@ -1,4 +1,4 @@
-# PaperReader 研究 Agent 架构设计稿 V5
+# LumiLeaf 研究 Agent 架构设计稿 V5
 
 第一版方案 · 待评审 · [离线阅读版](index.html) · [架构图](architecture.svg) · [研究 Agent 演进讨论稿](../研究%20Agent%20演进讨论稿.md) · [V4](../design-review-v4/README.md)
 
@@ -190,7 +190,7 @@
 
 **为什么先用增量更新。** ACE 第 20 页表 18 中，DeepSeek-V3.1 在 AppWorld 离线适配的 test-normal 条件下，关闭和开启增量更新的均分分别为 56.9 和 70.3，相差 13.4 分。这是选择局部更新的直接实验线索。保留旧条目、便于定位和回滚，是本方案的工程理由。本地任务仍应对照整体重写。
 
-**参数从哪里来。** ACE 第 21 页表 19 的 1、3、5、10 轮对应 61.3、65.8、67.6、65.2。曲线在 10 轮回落。建议本地先比较 1、3、5 轮，在相同模型和任务上同时记录质量、时间与费用，选择满足目标的最少轮数。不能据此给 PaperReader 的终审设置 5 轮。
+**参数从哪里来。** ACE 第 21 页表 19 的 1、3、5、10 轮对应 61.3、65.8、67.6、65.2。曲线在 10 轮回落。建议本地先比较 1、3、5 轮，在相同模型和任务上同时记录质量、时间与费用，选择满足目标的最少轮数。不能据此给 LumiLeaf 的终审设置 5 轮。
 
 **历史太长怎么办。** 参考 MUSE 第 27 页附录 G，保留可回放历史和当前工作链。超过总预算后先压缩中间较大的节点，必要时再合并中段。表 11 的 60% 到 74% 来自记忆系统整体开关。要判断压缩本身的贡献，需要在同一记忆系统中只切换压缩策略。这一组合尚未验证。
 
@@ -233,7 +233,7 @@
 | 无法补读或新材料仍不足 | 只有审查明确认可的可独立段落和有效引用才能限定发布，列出缺口与影响 | 单纯 `REWORK` 不能自动变成 `LIMITED`。无合格内容则不发布 |
 | 缺来源、用户停止、版本已变或审查失败 | 保留中间工作，说明具体原因。修复授权或版本后重新检查 | 不把未核实草稿当成正式报告 |
 
-**复用当前发布约束。** [publication.release](../../../paperreader/research_agent/publication.py) 要求每个已满足的正式目标所关联段落合计有可回读原文，限定交付逐段需要有效引用。工程推导可以依附有原文支撑的目标，允许明确标注的新判断。未实测的执行目标不能标记满足。更新审查指纹时加入目标、发现、来源及草稿版本，保留未解决争议的阻断关系。
+**复用当前发布约束。** [publication.release](../../../lumileaf/research_agent/publication.py) 要求每个已满足的正式目标所关联段落合计有可回读原文，限定交付逐段需要有效引用。工程推导可以依附有原文支撑的目标，允许明确标注的新判断。未实测的执行目标不能标记满足。更新审查指纹时加入目标、发现、来源及草稿版本，保留未解决争议的阻断关系。
 
 ### 多个出处能算几份独立支持
 
@@ -267,19 +267,19 @@
 
 记录排队、索引、查找、阅读、上下文组装、网络首字、生成、工具、审查、修订、落盘的起止时刻，按请求 ID 关联阶段、目标与依赖。并行段按实际墙钟和关键路径统计，费用和 Token 逐次求和。服务商未披露的用量或思考时间记为未知。前端进度来自已有事件，无需为展示再调用模型。
 
-## 10　怎样接入现有 PaperReader
+## 10　怎样接入现有 LumiLeaf
 
 下表以当前工作区为设计基线。文件是拟改动边界。本稿没有执行迁移。每一步用独立开关与原路径对比，先打通一条可回放的本地研究，再扩到通用请求。
 
 | 接入位置 | 当前需要处理的约束 | 建议的最小变更 |
 |---|---|---|
-| [intent](../../../paperreader/research_agent/nodes/intent.py)、[plan](../../../paperreader/research_agent/nodes/plan.py)、[catalog](../../../paperreader/research_agent/catalog.py)、[decisions](../../../paperreader/research_agent/decisions.py) | 入口、候选与校验有前 24 篇截断。首选集合可能成为后续上限 | 用稳定文献 ID 和分页目录贯穿全链。在 `load_skill` 保留完整授权集，另存首选与必读集 |
-| [retrieval](../../../paperreader/services/retrieval.py)、[operations](../../../paperreader/research_agent/operations.py)、[local_tools](../../../paperreader/research_agent/local_tools.py) | 固定片段和少量命中页无法表达全文、整表与上下文。PDF 访问有共享锁 | 先在现有读取边界增加版本化页索引、目录和对象展开。缓存不可变结果，实测锁等待后再优化并发 |
-| [subtask](../../../paperreader/research_agent/nodes/subtask.py)、[evidence_context](../../../paperreader/research_agent/evidence_context.py)、[storage](../../../paperreader/research_agent/storage.py) | 上游材料继承、字节与字符截断、去重口径分散 | 统一请求预算和实际可见清单，沿用稳定证据标识，避免相同文本吞掉不同页 |
-| [dispatch](../../../paperreader/research_agent/nodes/dispatch.py)、[evaluate](../../../paperreader/research_agent/nodes/evaluate.py)、[workflow](../../../paperreader/research_agent/workflow.py) | 依赖调度已有，判断下一步偏晚，补查目标易丢失 | 复用当前调度。每批后一次更新和选动作，缺口独立于旧主张。定向动作强制校验文献 ID |
-| [review](../../../paperreader/research_agent/nodes/review.py)、[publication](../../../paperreader/research_agent/publication.py) | 当前终审可回综合，缺少带问题的阅读回路 | 增加退回类型与有界补读路径，集中管理修订计数，扩展审批指纹，继续走原发布校验 |
-| [policy](../../../paperreader/research_agent/policy.py)、[service](../../../paperreader/research_agent/service.py)、[network](../../../paperreader/services/network.py) | 研究调用预留和新目标版本需要贯穿全程 | 在原额度管理中加入阶段预留，动作带代次，记录取消、重连及真实用量。按提供方能力测试输出限制 |
-| [研究界面](../../../paperreader/ui/research.py) | 已有追踪、引用与报告展示 | 首屏优先回答，过程和逐项目标按需展开。展示正在核对什么、改变了什么、为什么收尾。导出与发布范围一致 |
+| [intent](../../../lumileaf/research_agent/nodes/intent.py)、[plan](../../../lumileaf/research_agent/nodes/plan.py)、[catalog](../../../lumileaf/research_agent/catalog.py)、[decisions](../../../lumileaf/research_agent/decisions.py) | 入口、候选与校验有前 24 篇截断。首选集合可能成为后续上限 | 用稳定文献 ID 和分页目录贯穿全链。在 `load_skill` 保留完整授权集，另存首选与必读集 |
+| [retrieval](../../../lumileaf/services/retrieval.py)、[operations](../../../lumileaf/research_agent/operations.py)、[local_tools](../../../lumileaf/research_agent/local_tools.py) | 固定片段和少量命中页无法表达全文、整表与上下文。PDF 访问有共享锁 | 先在现有读取边界增加版本化页索引、目录和对象展开。缓存不可变结果，实测锁等待后再优化并发 |
+| [subtask](../../../lumileaf/research_agent/nodes/subtask.py)、[evidence_context](../../../lumileaf/research_agent/evidence_context.py)、[storage](../../../lumileaf/research_agent/storage.py) | 上游材料继承、字节与字符截断、去重口径分散 | 统一请求预算和实际可见清单，沿用稳定证据标识，避免相同文本吞掉不同页 |
+| [dispatch](../../../lumileaf/research_agent/nodes/dispatch.py)、[evaluate](../../../lumileaf/research_agent/nodes/evaluate.py)、[workflow](../../../lumileaf/research_agent/workflow.py) | 依赖调度已有，判断下一步偏晚，补查目标易丢失 | 复用当前调度。每批后一次更新和选动作，缺口独立于旧主张。定向动作强制校验文献 ID |
+| [review](../../../lumileaf/research_agent/nodes/review.py)、[publication](../../../lumileaf/research_agent/publication.py) | 当前终审可回综合，缺少带问题的阅读回路 | 增加退回类型与有界补读路径，集中管理修订计数，扩展审批指纹，继续走原发布校验 |
+| [policy](../../../lumileaf/research_agent/policy.py)、[service](../../../lumileaf/research_agent/service.py)、[network](../../../lumileaf/services/network.py) | 研究调用预留和新目标版本需要贯穿全程 | 在原额度管理中加入阶段预留，动作带代次，记录取消、重连及真实用量。按提供方能力测试输出限制 |
+| [研究界面](../../../lumileaf/ui/research.py) | 已有追踪、引用与报告展示 | 首屏优先回答，过程和逐项目标按需展开。展示正在核对什么、改变了什么、为什么收尾。导出与发布范围一致 |
 
 ### 五阶段与 15 个议题
 

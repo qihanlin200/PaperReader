@@ -3,7 +3,8 @@ import os
 import json
 from unittest.mock import patch
 from PySide6.QtWidgets import QPushButton
-from paperreader.ui.window import Window
+from lumileaf.services.identity import KEYRING_SERVICE
+from lumileaf.ui.window import Window
 
 
 class SettingsPageTests(WindowTestCase):
@@ -32,7 +33,7 @@ class SettingsPageTests(WindowTestCase):
                     picker.hidePopup()
 
     def test_model_switch_persistence_and_inset_controls(self):
-        from paperreader.services.profiles import new_profile
+        from lumileaf.services.profiles import new_profile
         self.window.show(); self.app.processEvents()
         second = new_profile(); second.update(name='备用服务', model='second-model')
         self.window.profile_config['profiles'].append(second); self.window.refresh_models()
@@ -48,8 +49,8 @@ class SettingsPageTests(WindowTestCase):
         from PySide6.QtGui import QPixmap
         from PySide6.QtTest import QTest
         from PySide6.QtWidgets import QListWidget, QStackedWidget
-        from paperreader.ui.settings import ThemeChoice
-        from paperreader.services.themes import THEMES
+        from lumileaf.ui.settings import ThemeChoice
+        from lumileaf.services.themes import THEMES
 
         self.window.show()
         QTest.mouseClick(self.window.settings_rail_button, Qt.MouseButton.LeftButton)
@@ -60,7 +61,7 @@ class SettingsPageTests(WindowTestCase):
         self.assertTrue(self.window.settings_rail_button.property("active"))
         navigation = panel.findChild(QListWidget, "SettingsNavigation")
         self.assertEqual([navigation.item(i).text() for i in range(navigation.count())],
-                         ["常规设置", "模型设置", "搜索 API"])
+                         ["常规设置", "模型设置", "搜索 API", "连接器"])
         choices = panel.findChild(QStackedWidget).widget(0).findChildren(ThemeChoice)
         self.assertEqual({b.property("theme") for b in choices}, set(THEMES))
         self.assertEqual([b.property("theme") for b in choices if b.isChecked()], ["dark"])
@@ -84,8 +85,8 @@ class SettingsPageTests(WindowTestCase):
 
     def test_typography_settings_update_interface_without_reloading_pdf(self):
         from PySide6.QtWidgets import QComboBox
-        from paperreader.ui.theme import document_stylesheet
-        from paperreader.ui.typography import FONT_OPTIONS, SIZE_OPTIONS
+        from lumileaf.ui.theme import document_stylesheet
+        from lumileaf.ui.typography import FONT_OPTIONS, SIZE_OPTIONS
 
         original_doc = self.window.doc
         panel = self.window.settings()
@@ -115,16 +116,18 @@ class SettingsPageTests(WindowTestCase):
             self.assertIs(self.window.doc, original_doc)
             font_picker.setCurrentIndex(font_picker.findData("system"))
             flush_typography()
-            self.assertIsNone(self.app.property("paperreaderFontFamily"))
+            self.assertIsNone(self.app.property("lumileafFontFamily"))
             sizes["standard"].click()
             flush_typography()
+            self.assertEqual(self.window.read_button.font().pixelSize(), 12)
+            self.assertIn("font-size: 13px", document_stylesheet())
             self.assertEqual(self.window.read_button.height(), 36)
         finally:
             panel.back.click()
 
     def test_model_page_tracks_reader_selection_without_overwriting_edits(self):
         from PySide6.QtWidgets import QLineEdit, QListWidget
-        from paperreader.services.profiles import new_profile
+        from lumileaf.services.profiles import new_profile
 
         second = new_profile()
         second.update(name="备用模型", model="second")
@@ -146,7 +149,7 @@ class SettingsPageTests(WindowTestCase):
     def test_search_api_card_keeps_credentials_and_engine_settings(self):
         from PySide6.QtWidgets import QComboBox, QLineEdit, QListWidget, QPushButton, QStackedWidget
 
-        with patch("paperreader.ui.settings.keyring.get_password", return_value="test") as read:
+        with patch("lumileaf.ui.settings.keyring.get_password", return_value="test") as read:
             panel = self.window.settings()
             read.assert_not_called()
             panel.findChild(QListWidget, "SettingsNavigation").setCurrentRow(2)
@@ -159,7 +162,7 @@ class SettingsPageTests(WindowTestCase):
             key.setText("new-key")
             zone.setText("new-zone")
             saves = page.findChildren(QPushButton, "SettingsInlineSave")
-            with patch('paperreader.ui.settings.keyring.set_password') as save_secret:
+            with patch('lumileaf.ui.settings.keyring.set_password') as save_secret:
                 for button in saves:
                     button.click()
             self.assertEqual(save_secret.call_count, 2)
@@ -171,7 +174,7 @@ class SettingsPageTests(WindowTestCase):
 
     def test_settings_add_and_save_multiple_profiles(self):
         from PySide6.QtWidgets import QLineEdit, QListWidget, QPushButton, QDialogButtonBox, QSpinBox
-        from paperreader.ui.settings import ThemeChoice
+        from lumileaf.ui.settings import ThemeChoice
         saved_keys = {}
         def edit(panel):
             navigation = panel.findChild(QListWidget, 'SettingsNavigation')
@@ -188,7 +191,7 @@ class SettingsPageTests(WindowTestCase):
             self.assertTrue(theme.isChecked())
             navigation.setCurrentRow(1)
             panel.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Save).click()
-        with patch('paperreader.ui.window.keyring.set_password', side_effect=lambda service, account, secret: saved_keys.update({account: secret})):
+        with patch('lumileaf.ui.window.keyring.set_password', side_effect=lambda service, account, secret: saved_keys.update({account: secret})):
             panel = self.window.settings()
             edit(panel)
         config = self.library.config()
@@ -206,7 +209,7 @@ class SettingsPageTests(WindowTestCase):
         field = panel.findChild(QLineEdit, "ModelName")
         buttons = panel.findChild(QDialogButtonBox)
         field.setText("saved")
-        with patch("paperreader.ui.settings.keyring.set_password"):
+        with patch("lumileaf.ui.settings.keyring.set_password"):
             buttons.button(QDialogButtonBox.StandardButton.Save).click()
         self.assertIs(self.window.workspace_stack.currentWidget(), panel)
         field.setText("draft")
@@ -221,7 +224,7 @@ class SettingsPageTests(WindowTestCase):
 
     def test_model_settings_import_stays_draft_until_save(self):
         from PySide6.QtWidgets import QDialog, QFormLayout, QLineEdit
-        from paperreader.services.profiles import export_profiles, new_profile
+        from lumileaf.services.profiles import export_profiles, new_profile
         profile = new_profile()
         profile.update(name='导入模型', endpoint='http://localhost:8000/v1', model='local-model')
         document = export_profiles({'profiles': [profile], 'active_id': profile['id']})
@@ -235,12 +238,13 @@ class SettingsPageTests(WindowTestCase):
         export_button = dialog.findChild(QPushButton, 'ExportModelConfig')
         self.assertIsNotNone(import_button)
         self.assertIsNotNone(export_button)
-        with patch('paperreader.ui.window.QFileDialog.getOpenFileName', return_value=(path, 'JSON 文件 (*.json)')):
+        with patch('lumileaf.ui.window.QFileDialog.getOpenFileName', return_value=(path, 'JSON 文件 (*.json)')):
             import_button.click()
         self.assertEqual(dialog.findChild(QLineEdit, 'ModelName').text(), 'local-model')
         self.assertNotEqual(self.library.config().get('model'), 'local-model')
-        with patch('paperreader.ui.window.keyring.set_password'):
-            save()
+        self.mock_delete_password.assert_not_called()
+        save()
+        self.mock_delete_password.assert_called_once_with(KEYRING_SERVICE, "api")
         self.assertEqual(self.library.config()['profiles'][0]['model'], 'local-model')
         self.assertFalse(self.errors)
 
@@ -252,7 +256,7 @@ class SettingsPageTests(WindowTestCase):
         def choose_default(message):
             message.defaultButton().click()
         with patch.object(QMessageBox, 'exec', choose_default), \
-             patch('paperreader.ui.window.QFileDialog.getSaveFileName', return_value=(path, 'JSON 文件 (*.json)')):
+             patch('lumileaf.ui.window.QFileDialog.getSaveFileName', return_value=(path, 'JSON 文件 (*.json)')):
             dialog.findChild(QPushButton, 'ExportModelConfig').click()
         with open(path, encoding='utf-8') as file:
             document = json.load(file)
@@ -261,8 +265,8 @@ class SettingsPageTests(WindowTestCase):
         self.assertFalse(self.errors)
 
     def test_theme_switch_preserves_document_and_restores_on_restart(self):
-        from paperreader.ui.theme import ACCENT, theme_color
-        from paperreader.services.themes import get_theme
+        from lumileaf.ui.theme import ACCENT, theme_color
+        from lumileaf.services.themes import get_theme
         self.window.show(); self.app.processEvents()
         background = self.window.centralWidget()
         self.assertEqual(background._background_path, get_theme('dark').workspace_background)

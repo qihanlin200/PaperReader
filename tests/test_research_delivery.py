@@ -4,13 +4,13 @@ from pathlib import Path
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-from paperreader.research_agent.delivery import expands_scope, delivery_for
-from paperreader.research_agent.nodes.plan import plan_node
-from paperreader.research_agent.operations import RunLimit
-from paperreader.research_agent.publication import release
-from paperreader.research_agent.revisions import patch_draft
-from paperreader.research_agent.service import prepare_run, execute_run
-from paperreader.research_agent.workflow import execute
+from lumileaf.research_agent.delivery import expands_scope, delivery_for
+from lumileaf.research_agent.nodes.plan import plan_node
+from lumileaf.research_agent.operations import RunLimit
+from lumileaf.research_agent.publication import release
+from lumileaf.research_agent.revisions import patch_draft
+from lumileaf.research_agent.service import prepare_run, execute_run
+from lumileaf.research_agent.workflow import execute
 
 
 class DeliveryTests(TestCase):
@@ -30,7 +30,7 @@ class DeliveryTests(TestCase):
                 on_chunk(part)
             return "".join(parts)
 
-        with patch("paperreader.research_agent.service.execute",
+        with patch("lumileaf.research_agent.service.execute",
                    side_effect=lambda *args: execute(*args, model=model)):
             execute_run(run, sources, self.config, "", "dark", RunLimit(),
                         lambda k, event: self.events.append((event["kind"], event["value"])))
@@ -42,7 +42,7 @@ class DeliveryTests(TestCase):
         with patch.object(Path, "open", side_effect=AssertionError("unexpected file read")):
             run = prepare_run(space, sources, "再讲简单点", self.config, defer_versions=True,
                               policy=dict(max_model_calls=1), web_search=True, preferences="给例子")
-        with patch("paperreader.research_agent.service.snapshot", side_effect=AssertionError("unexpected snapshot")):
+        with patch("lumileaf.research_agent.service.snapshot", side_effect=AssertionError("unexpected snapshot")):
             chunks = ["举例", "说明。", '@ACT {"action":"research"}']
             result = self.run_turn(run, sources, [chunks])
         self.assertEqual(result, ("已完成", "".join(chunks)))
@@ -199,7 +199,7 @@ class DeliveryTests(TestCase):
         self.assertNotIn("publication", run["workflow"])
 
     def test_map_needs_explicit_request_and_available_material(self):
-        from paperreader.research_agent.mindmap import mindmap_request
+        from lumileaf.research_agent.mindmap import mindmap_request
         for question in ("不要生成思维脑图", "如何生成思维脑图？", "取消生成脑图", "请分析思维导图的实现",
                          "报告里提到 /mindmap", "/mindmapper", "生成研究报告，不要画脑图"):
             self.assertIsNone(mindmap_request(question), question)

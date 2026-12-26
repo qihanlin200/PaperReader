@@ -4,9 +4,9 @@ import json
 from unittest import TestCase
 from unittest.mock import Mock
 
-from paperreader.research_agent.publication import ReviewFormatError, release, GoalMappingError, ConflictFormatError
-from paperreader.research_agent.review_protocol import bind_review, read_record, repair_metadata
-from paperreader.research_agent.revisions import patch_draft
+from lumileaf.research_agent.publication import ReviewFormatError, release, GoalMappingError, ConflictFormatError
+from lumileaf.research_agent.review_protocol import bind_review, read_record, repair_metadata
+from lumileaf.research_agent.revisions import patch_draft
 
 
 class ReviewProtocolTests(TestCase):

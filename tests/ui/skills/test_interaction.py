@@ -12,11 +12,11 @@ from PySide6.QtCore import QByteArray, QBuffer, QIODevice, Qt
 from PySide6.QtGui import QColor, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication, QLabel, QMessageBox, QPushButton
 
-from paperreader.research_agent import domain_registry
-from paperreader.services.library import Library
-from paperreader.ui.capability_widgets import Header
-from paperreader.ui.window import Window
-from paperreader.ui.work_rail import draw_symbol
+from lumileaf.research_agent import domain_registry
+from lumileaf.services.library import Library
+from lumileaf.ui.capability_widgets import Header
+from lumileaf.ui.window import Window
+from lumileaf.ui.work_rail import draw_symbol
 
 
 class SkillLibraryInteractionTests(unittest.TestCase):
@@ -30,8 +30,8 @@ class SkillLibraryInteractionTests(unittest.TestCase):
         self.root_patch = patch.object(domain_registry, "USER_DOMAIN_ROOT", self.root / "skills")
         self.root_patch.start()
         self.library = Library(self.root / "library")
-        self.lib_patch = patch("paperreader.ui.window.Library", return_value=self.library)
-        self.key_patch = patch("paperreader.ui.window.keyring.get_password", return_value="test")
+        self.lib_patch = patch("lumileaf.ui.window.Library", return_value=self.library)
+        self.key_patch = patch("lumileaf.ui.window.keyring.get_password", return_value="test")
         self.lib_patch.start()
         self.key_patch.start()
         self.window = Window()
@@ -85,7 +85,7 @@ class SkillLibraryInteractionTests(unittest.TestCase):
             button("停用").click()
         self.app.processEvents()
         self.assertFalse(p.options(p.items["game"])["enabled"])
-        self.assertIn("●  已停用 · 待恢复", texts())
+        self.assertTrue(any(text.startswith("●  已停用 · 待恢复") and "领域技能" in text for text in texts()))
         self.assertIn("执行步骤", texts())
         self.assertIn("05", texts())
         button("恢复").click()

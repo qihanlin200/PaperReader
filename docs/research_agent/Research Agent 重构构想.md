@@ -145,7 +145,7 @@
 
 ### 单个学习问题的交互草图
 
-以 MemEvolve 为例，沿用 PaperReader 的深棕橙色主题。三栏是本次讨论的起点。
+以 MemEvolve 为例，沿用 LumiLeaf 的深棕橙色主题。三栏是本次讨论的起点。
 
 | 左侧 · 学习路径 | 中间 · 当前问题 | 右侧 · 随堂助教与依据 |
 | --- | --- | --- |
@@ -160,9 +160,9 @@
 
 ## 从 DeepTutor 借鉴什么
 
-参考 [DeepTutor v1.7.7 源码](https://github.com/HKUDS/DeepTutor/commit/1961fbe95a16f03c9e0b79834c4b9344454e42a0)。下表把源码中已有的机制与 PaperReader 的设计建议分开记录。右栏供后续讨论，尚未确定实施范围。
+参考 [DeepTutor v1.7.7 源码](https://github.com/HKUDS/DeepTutor/commit/1961fbe95a16f03c9e0b79834c4b9344454e42a0)。下表把源码中已有的机制与 LumiLeaf 的设计建议分开记录。右栏供后续讨论，尚未确定实施范围。
 
-| 设计问题 | DeepTutor 的做法 | PaperReader 可以怎么用 |
+| 设计问题 | DeepTutor 的做法 | LumiLeaf 可以怎么用 |
 | --- | --- | --- |
 | 谁决定研究深度？ | [调度器](https://github.com/HKUDS/DeepTutor/blob/1961fbe95a16f03c9e0b79834c4b9344454e42a0/deeptutor/runtime/orchestrator.py#L103-L123)沿用指定模式，[研究配置](https://github.com/HKUDS/DeepTutor/blob/1961fbe95a16f03c9e0b79834c4b9344454e42a0/deeptutor/agents/research/request_config.py#L16-L34)分别描述产物与投入深度。 | 主 Agent 保留用户明确选择的模式。把“想理解原理、跑通示例还是复现论文”和“愿意投入多少时间”分开，避免同一句提问反复切换流程。 |
 | 何时请用户参与？ | [澄清阶段](https://github.com/HKUDS/DeepTutor/blob/1961fbe95a16f03c9e0b79834c4b9344454e42a0/deeptutor/agents/research/pipeline.py#L771-L851)可用 `ask_user` 追问；[大纲确认](https://github.com/HKUDS/DeepTutor/blob/1961fbe95a16f03c9e0b79834c4b9344454e42a0/deeptutor/agents/research/pipeline.py#L590-L654)后从执行阶段继续。 | 只有答案会改变交付目标时才追问。需要较长时间的研究先展示可编辑计划，保留用户改动，续跑时沿用。 |

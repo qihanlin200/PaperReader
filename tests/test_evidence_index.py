@@ -3,8 +3,8 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 import unittest
 from unittest.mock import patch
 from PySide6.QtWidgets import QApplication
-from paperreader.services.evidence_index import evidence_tree, split_segment_index
-from paperreader.ui.markdown import MarkdownBrowser
+from lumileaf.services.evidence_index import evidence_tree, split_segment_index
+from lumileaf.ui.markdown import MarkdownBrowser
 
 
 class EvidenceIndexTests(unittest.TestCase):

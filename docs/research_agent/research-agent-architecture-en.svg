@@ -1,112 +1,78 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1520" height="1600" viewBox="0 0 1520 1600" role="img" aria-labelledby="title desc">
-<title id="title">PaperReader v1.2.0 · Research agent architecture</title>
-<desc id="desc">Quick answers and research take separate paths. Research can revisit evidence and revise a draft before independent review and release. The right column lists available capabilities.</desc>
-<rect x="0" y="0" width="1520" height="1600" rx="0" fill="#F4F8FA" stroke="none" stroke-width="2"/>
-<rect x="0" y="0" width="1520" height="148" rx="0" fill="#103345" stroke="none" stroke-width="2"/>
-<path d="M56 48L74 30L92 48L74 66ZM67 48L74 41L81 48L74 55Z" fill="none" stroke="#5EE3CF" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"/>
-<text x="110" y="57" font-family="Helvetica Neue, Arial, sans-serif" font-size="29" font-weight="700" text-anchor="start" fill="#5EE3CF">PaperReader</text>
-<text x="54" y="119" font-family="Helvetica Neue, Arial, sans-serif" font-size="47" font-weight="700" text-anchor="start" fill="#FFFFFF">Research agent architecture</text>
-<text x="1460" y="56" font-family="Helvetica Neue, Arial, sans-serif" font-size="28" font-weight="700" text-anchor="end" fill="#5EE3CF">v1.2.0</text>
-<text x="1460" y="113" font-family="Helvetica Neue, Arial, sans-serif" font-size="26" font-weight="500" text-anchor="end" fill="#D2E9EA">LangGraph  /  Main agent</text>
-<text x="52" y="204" font-family="Helvetica Neue, Arial, sans-serif" font-size="30" font-weight="700" text-anchor="start" fill="#103345">Execution path</text>
-<text x="1030" y="204" font-family="Helvetica Neue, Arial, sans-serif" font-size="30" font-weight="700" text-anchor="start" fill="#103345">Capabilities and controls</text>
-<rect x="50" y="232" width="554" height="146" rx="18" fill="#FFFFFF" stroke="#D4E1E6" stroke-width="2"/>
-<rect x="72" y="252" width="50" height="44" rx="11" fill="#E6F6F2" stroke="none" stroke-width="2"/>
-<text x="97" y="283" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="700" text-anchor="middle" fill="#00796F">01</text>
-<text x="140" y="285" font-family="Helvetica Neue, Arial, sans-serif" font-size="31" font-weight="700" text-anchor="start" fill="#142F42">Route the question</text>
-<text x="76" y="333" font-family="Helvetica Neue, Arial, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#405C6D">Identify the goal, sources and format.</text>
-<path d="M604 305H654m-10 -9l10 9 -10 9" fill="none" stroke="#265C93" stroke-linecap="round" stroke-linejoin="round" stroke-width="4"/>
-<rect x="656" y="232" width="328" height="146" rx="18" fill="#E9F1FA" stroke="#CCDFEF" stroke-width="2"/>
-<text x="680" y="282" font-family="Helvetica Neue, Arial, sans-serif" font-size="29" font-weight="700" text-anchor="start" fill="#265C93">Quick answer</text>
-<text x="680" y="326" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#142F42">Answer directly or look</text>
-<text x="680" y="357" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#142F42">up a fact and return.</text>
-<path d="M322 379V432m-9 -10l9 10 9 -10" fill="none" stroke="#00796F" stroke-linecap="round" stroke-linejoin="round" stroke-width="4"/>
-<text x="347" y="414" font-family="Helvetica Neue, Arial, sans-serif" font-size="23" font-weight="600" text-anchor="start" fill="#00796F">Multi-step research</text>
-<rect x="50" y="436" width="934" height="164" rx="18" fill="#FFFFFF" stroke="#D4E1E6" stroke-width="2"/>
-<rect x="72" y="456" width="50" height="44" rx="11" fill="#E6F6F2" stroke="none" stroke-width="2"/>
-<text x="97" y="487" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="700" text-anchor="middle" fill="#00796F">02</text>
-<text x="140" y="489" font-family="Helvetica Neue, Arial, sans-serif" font-size="31" font-weight="700" text-anchor="start" fill="#142F42">Plan tasks and collect evidence</text>
-<text x="76" y="537" font-family="Helvetica Neue, Arial, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#405C6D">Independent tasks can run in parallel. Later tasks reuse findings</text>
-<text x="76" y="573" font-family="Helvetica Neue, Arial, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#405C6D">and citations. Keep page references and label search snippets.</text>
-<path d="M322 601V643m-9 -10l9 10 9 -10" fill="none" stroke="#00796F" stroke-linecap="round" stroke-linejoin="round" stroke-width="4"/>
-<rect x="50" y="647" width="554" height="184" rx="18" fill="#FFFFFF" stroke="#D4E1E6" stroke-width="2"/>
-<rect x="72" y="667" width="50" height="44" rx="11" fill="#E6F6F2" stroke="none" stroke-width="2"/>
-<text x="97" y="698" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="700" text-anchor="middle" fill="#00796F">03</text>
-<text x="140" y="700" font-family="Helvetica Neue, Arial, sans-serif" font-size="31" font-weight="700" text-anchor="start" fill="#142F42">Assess evidence</text>
-<text x="76" y="748" font-family="Helvetica Neue, Arial, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#405C6D">Check each goal for gaps or conflicts.</text>
-<text x="76" y="784" font-family="Helvetica Neue, Arial, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#405C6D">Reassess after new evidence arrives.</text>
-<rect x="656" y="647" width="328" height="184" rx="15" fill="#FFF4E3" stroke="#EAC998" stroke-width="2"/>
-<text x="678" y="689" font-family="Helvetica Neue, Arial, sans-serif" font-size="27" font-weight="700" text-anchor="start" fill="#A04F12">Targeted lookup</text>
-<text x="678" y="728" font-family="Helvetica Neue, Arial, sans-serif" font-size="23" font-weight="400" text-anchor="start" fill="#142F42">Collection only → add data</text>
-<text x="678" y="762" font-family="Helvetica Neue, Arial, sans-serif" font-size="23" font-weight="400" text-anchor="start" fill="#142F42">Analysis → redo affected</text>
-<text x="678" y="796" font-family="Helvetica Neue, Arial, sans-serif" font-size="23" font-weight="400" text-anchor="start" fill="#142F42">tasks, then reassess</text>
-<path d="M656 799h-46m10 -8l-10 8 10 8" fill="none" stroke="#A04F12" stroke-linecap="round" stroke-linejoin="round" stroke-width="4"/>
-<path d="M610 682h46m-10 -8l10 8 -10 8" fill="none" stroke="#A04F12" stroke-linecap="round" stroke-linejoin="round" stroke-width="4"/>
-<path d="M322 832V895m-9 -10l9 10 9 -10" fill="none" stroke="#00796F" stroke-linecap="round" stroke-linejoin="round" stroke-width="4"/>
-<text x="347" y="872" font-family="Helvetica Neue, Arial, sans-serif" font-size="23" font-weight="600" text-anchor="start" fill="#00796F">Enough evidence or a stop condition</text>
-<rect x="50" y="899" width="554" height="126" rx="18" fill="#FFFFFF" stroke="#D4E1E6" stroke-width="2"/>
-<rect x="72" y="919" width="50" height="44" rx="11" fill="#E6F6F2" stroke="none" stroke-width="2"/>
-<text x="97" y="950" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="700" text-anchor="middle" fill="#00796F">04</text>
-<text x="140" y="952" font-family="Helvetica Neue, Arial, sans-serif" font-size="31" font-weight="700" text-anchor="start" fill="#142F42">Draft the report</text>
-<text x="76" y="1000" font-family="Helvetica Neue, Arial, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#405C6D">Link each claim to its sources and limits.</text>
-<path d="M322 1026V1064m-9 -10l9 10 9 -10" fill="none" stroke="#00796F" stroke-linecap="round" stroke-linejoin="round" stroke-width="4"/>
-<rect x="50" y="1068" width="554" height="137" rx="18" fill="#FFFFFF" stroke="#D4E1E6" stroke-width="2"/>
-<rect x="72" y="1088" width="50" height="44" rx="11" fill="#E6F6F2" stroke="none" stroke-width="2"/>
-<text x="97" y="1119" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="700" text-anchor="middle" fill="#00796F">05</text>
-<text x="140" y="1121" font-family="Helvetica Neue, Arial, sans-serif" font-size="31" font-weight="700" text-anchor="start" fill="#142F42">Independent review</text>
-<text x="76" y="1169" font-family="Helvetica Neue, Arial, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#405C6D">Verify the draft against goals and sources.</text>
-<rect x="656" y="930" width="328" height="238" rx="15" fill="#FFF4E3" stroke="#EAC998" stroke-width="2"/>
-<text x="678" y="978" font-family="Helvetica Neue, Arial, sans-serif" font-size="27" font-weight="700" text-anchor="start" fill="#A04F12">Request edits</text>
-<text x="678" y="1023" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#142F42">Flag omissions or</text>
-<text x="678" y="1058" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#142F42">incorrect citations.</text>
-<text x="678" y="1093" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#142F42">Reread the sources,</text>
-<text x="678" y="1128" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#142F42">revise and resubmit.</text>
-<path d="M604 1133H655m-10 -9l10 9 -10 9M655 966H605m10 -9l-10 9 10 9" fill="none" stroke="#A04F12" stroke-linecap="round" stroke-linejoin="round" stroke-width="4"/>
-<path d="M322 1206V1245m-9 -10l9 10 9 -10" fill="none" stroke="#00796F" stroke-linecap="round" stroke-linejoin="round" stroke-width="4"/>
-<rect x="50" y="1249" width="934" height="108" rx="18" fill="#FFFFFF" stroke="#D4E1E6" stroke-width="2"/>
-<text x="78" y="1315" font-family="Helvetica Neue, Arial, sans-serif" font-size="29" font-weight="700" text-anchor="start" fill="#142F42">Decision</text>
-<rect x="260" y="1274" width="194" height="58" rx="29" fill="#E6F6F2" stroke="none" stroke-width="2"/>
-<text x="357" y="1310" font-family="Helvetica Neue, Arial, sans-serif" font-size="23" font-weight="600" text-anchor="middle" fill="#00796F">Full report</text>
-<rect x="468" y="1274" width="224" height="58" rx="29" fill="#E9F1FA" stroke="none" stroke-width="2"/>
-<text x="580" y="1310" font-family="Helvetica Neue, Arial, sans-serif" font-size="23" font-weight="600" text-anchor="middle" fill="#265C93">Verified parts</text>
-<rect x="706" y="1274" width="252" height="58" rx="29" fill="#FFF4E3" stroke="none" stroke-width="2"/>
-<text x="832" y="1310" font-family="Helvetica Neue, Arial, sans-serif" font-size="22" font-weight="600" text-anchor="middle" fill="#A04F12">Withhold and explain</text>
-<rect x="1028" y="232" width="442" height="1125" rx="18" fill="#FFFFFF" stroke="#D4E1E6" stroke-width="2"/>
-<rect x="1028" y="232" width="442" height="102" rx="16" fill="#103345" stroke="none" stroke-width="2"/>
-<text x="1054" y="274" font-family="Helvetica Neue, Arial, sans-serif" font-size="27" font-weight="700" text-anchor="start" fill="#FFFFFF">14 built-in tools</text>
-<text x="1054" y="311" font-family="Helvetica Neue, Arial, sans-serif" font-size="25" font-weight="600" text-anchor="start" fill="#80E3D5">6 MCP services</text>
-<text x="1058" y="392" font-family="Helvetica Neue, Arial, sans-serif" font-size="28" font-weight="700" text-anchor="start" fill="#265C93">Permissions and limits</text>
-<text x="1058" y="432" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#405C6D">Global → project → turn</text>
-<text x="1058" y="465" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#405C6D">Check access, time and call</text>
-<text x="1058" y="498" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#405C6D">budgets before each call.</text>
-<text x="1058" y="581" font-family="Helvetica Neue, Arial, sans-serif" font-size="28" font-weight="700" text-anchor="start" fill="#265C93">Skills and local sources</text>
-<text x="1058" y="621" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#405C6D">Method and domain skills</text>
-<text x="1058" y="654" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#405C6D">PDFs, tables and library notes</text>
-<text x="1058" y="740" font-family="Helvetica Neue, Arial, sans-serif" font-size="28" font-weight="700" text-anchor="start" fill="#265C93">External sources</text>
-<text x="1058" y="780" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#405C6D">Papers and citations</text>
-<text x="1058" y="813" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#405C6D">Crossref · OpenAlex · arXiv</text>
-<text x="1058" y="846" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#405C6D">Code, docs and models</text>
-<text x="1058" y="879" font-family="Helvetica Neue, Arial, sans-serif" font-size="22" font-weight="400" text-anchor="start" fill="#405C6D">GitHub · Context7 · Hugging Face</text>
-<text x="1058" y="912" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#405C6D">Web search and page text</text>
-<text x="1058" y="945" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#405C6D">Bright Data · SERP API / MCP</text>
-<text x="1058" y="978" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#405C6D">Custom OpenAPI GET requests</text>
-<text x="1058" y="1065" font-family="Helvetica Neue, Arial, sans-serif" font-size="28" font-weight="700" text-anchor="start" fill="#265C93">Trace and recovery</text>
-<text x="1058" y="1105" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#405C6D">Keep task dependencies, branch</text>
-<text x="1058" y="1138" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#405C6D">progress, evidence and usage.</text>
-<text x="1058" y="1171" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#405C6D">Recheck scope before resuming.</text>
-<path d="M1056 529H1440" fill="none" stroke="#D4E1E6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
-<path d="M1056 683H1440" fill="none" stroke="#D4E1E6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
-<path d="M1056 1013H1440" fill="none" stroke="#D4E1E6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
-<path d="M1056 1223H1440" fill="none" stroke="#D4E1E6" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"/>
-<text x="1058" y="1271" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="600" text-anchor="start" fill="#265C93">Find and test tools in the</text>
-<text x="1058" y="1308" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="600" text-anchor="start" fill="#265C93">capability library.</text>
-<rect x="50" y="1395" width="1420" height="164" rx="18" fill="#103345" stroke="none" stroke-width="2"/>
-<text x="80" y="1443" font-family="Helvetica Neue, Arial, sans-serif" font-size="30" font-weight="700" text-anchor="start" fill="#FFFFFF">Approved content  /  Report layout and export</text>
-<text x="1440" y="1442" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="500" text-anchor="end" fill="#BBE4E0">Markdown   ·   HTML</text>
-<text x="80" y="1493" font-family="Helvetica Neue, Arial, sans-serif" font-size="26" font-weight="700" text-anchor="start" fill="#66E0CB">Mermaid</text>
-<text x="80" y="1531" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#FFFFFF">Flowcharts and sequences</text>
-<text x="524" y="1493" font-family="Helvetica Neue, Arial, sans-serif" font-size="26" font-weight="700" text-anchor="start" fill="#66E0CB">Visual Explainer</text>
-<text x="524" y="1531" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#FFFFFF">Metric and citation bar charts</text>
-<text x="1008" y="1493" font-family="Helvetica Neue, Arial, sans-serif" font-size="26" font-weight="700" text-anchor="start" fill="#66E0CB">Quarto  ·  Optional</text>
-<text x="1008" y="1531" font-family="Helvetica Neue, Arial, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#FFFFFF">Contents and section numbers</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="1470" viewBox="0 0 1360 1470" role="img" aria-labelledby="title desc" font-family="Arial, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+<title id="title">LumiLeaf · Research agent workflow</title><desc id="desc">LangGraph routes requests, schedules tasks and reassesses evidence. Independent review allows one revision.</desc>
+<defs><marker id="a" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="14" refX="12" refY="7" orient="auto"><path fill="#587884" d="M0 0L13 7 0 14Z"/></marker></defs>
+<rect x="0" y="0" width="1360" height="1470" rx="0" fill="#F2F7F8" stroke="none" stroke-width="2"/>
+<rect x="0" y="0" width="1360" height="110" rx="0" fill="#112F40" stroke="none" stroke-width="2"/>
+<path d="M49 77Q35 33 103 25Q106 89 49 77Z" fill="#6CE3C4"/><path d="M40 86L88 42M64 62V46M65 61H83" stroke="#112F40" stroke-width="4" fill="none"/>
+<text x="123" y="69" font-size="40" font-weight="700" fill="#FFFFFF" text-anchor="start" data-width="200">LumiLeaf</text>
+<path d="M345 32V78" stroke="#517484" stroke-width="3" stroke-linejoin="round" fill="none"/>
+<text x="378" y="70" font-size="41" font-weight="700" fill="#FFFFFF" text-anchor="start" data-width="740">Research agent workflow</text>
+<text x="1315" y="65" font-size="22" font-weight="700" fill="#85E2CD" text-anchor="end" data-width="180">02   /   02</text>
+<rect x="40" y="146" width="693" height="153" rx="18" fill="#FFFFFF" stroke="#CBDADE" stroke-width="2"/>
+<rect x="64" y="166" width="50" height="40" rx="11" fill="#087664" stroke="none" stroke-width="2"/>
+<text x="89" y="194" font-size="22" font-weight="700" fill="#FFFFFF" text-anchor="middle" data-width="48">01</text>
+<text x="130" y="195" font-size="29" font-weight="700" fill="#087664" text-anchor="start" data-width="588">Route the request</text>
+<text x="66" y="236" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="651">LangGraph routes by intent and waits for missing input.</text>
+<text x="66" y="270" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="651">Select enabled skills for multi-step research.</text>
+<rect x="789" y="146" width="531" height="153" rx="18" fill="#E9F2FC" stroke="#CBDADE" stroke-width="2"/>
+<text x="814" y="195" font-size="29" font-weight="700" fill="#245B9F" text-anchor="start" data-width="491">Short paths end here</text>
+<text x="815" y="236" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="489">Answer simple questions directly.</text>
+<text x="815" y="270" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="489">Look up a specific fact when needed.</text>
+<path d="M733 222H788" stroke="#587884" stroke-width="3" stroke-linejoin="round" fill="none" marker-end="url(#a)"/>
+<path d="M386 299V342" stroke="#587884" stroke-width="3" stroke-linejoin="round" fill="none" marker-end="url(#a)"/>
+<rect x="40" y="343" width="693" height="186" rx="18" fill="#FFFFFF" stroke="#CBDADE" stroke-width="2"/>
+<rect x="64" y="363" width="50" height="40" rx="11" fill="#087664" stroke="none" stroke-width="2"/>
+<text x="89" y="391" font-size="22" font-weight="700" fill="#FFFFFF" text-anchor="middle" data-width="48">02</text>
+<text x="130" y="392" font-size="29" font-weight="700" fill="#087664" text-anchor="start" data-width="588">Plan and schedule tasks</text>
+<text x="66" y="433" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="651">Run independent tasks in parallel.</text>
+<text x="66" y="467" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="651">Pass findings and citations to dependent tasks.</text>
+<text x="66" y="501" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="651">Save checkpoints and usage as work proceeds.</text>
+<rect x="789" y="343" width="531" height="186" rx="18" fill="#E6F6F1" stroke="#CBDADE" stroke-width="2"/>
+<text x="814" y="392" font-size="29" font-weight="700" fill="#087664" text-anchor="start" data-width="491">Before each call</text>
+<text x="815" y="433" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="489">Check global, project and turn settings.</text>
+<text x="815" y="467" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="489">Check time and call budgets.</text>
+<text x="815" y="501" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="489">16 method skills and 14 built-in tools.</text>
+<path d="M789 436H734" stroke="#587884" stroke-width="3" stroke-linejoin="round" fill="none" marker-end="url(#a)"/>
+<path d="M386 529V572" stroke="#587884" stroke-width="3" stroke-linejoin="round" fill="none" marker-end="url(#a)"/>
+<rect x="40" y="573" width="693" height="186" rx="18" fill="#FFFFFF" stroke="#CBDADE" stroke-width="2"/>
+<rect x="64" y="593" width="50" height="40" rx="11" fill="#087664" stroke="none" stroke-width="2"/>
+<text x="89" y="621" font-size="22" font-weight="700" fill="#FFFFFF" text-anchor="middle" data-width="48">03</text>
+<text x="130" y="622" font-size="29" font-weight="700" fill="#087664" text-anchor="start" data-width="588">Collect and assess evidence</text>
+<text x="66" y="663" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="651">Distinguish snippets, web text and PDF pages.</text>
+<text x="66" y="697" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="651">Fill evidence gaps and reassess.</text>
+<text x="66" y="731" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="651">Rerun affected analyses and their dependents.</text>
+<rect x="789" y="573" width="531" height="186" rx="18" fill="#E6F6F1" stroke="#CBDADE" stroke-width="2"/>
+<text x="814" y="622" font-size="29" font-weight="700" fill="#087664" text-anchor="start" data-width="491">Authorized sources</text>
+<text x="815" y="663" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="489">Library, PDFs, tables and scholarly search.</text>
+<text x="815" y="697" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="489">SERP API and six outbound MCP services.</text>
+<text x="815" y="731" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="489">Opt in to read-only OpenAPI operations.</text>
+<path d="M789 666H734" stroke="#587884" stroke-width="3" stroke-linejoin="round" fill="none" marker-end="url(#a)"/>
+<path d="M386 759V802" stroke="#587884" stroke-width="3" stroke-linejoin="round" fill="none" marker-end="url(#a)"/>
+<rect x="40" y="803" width="693" height="186" rx="18" fill="#FFFFFF" stroke="#CBDADE" stroke-width="2"/>
+<rect x="64" y="823" width="50" height="40" rx="11" fill="#245B9F" stroke="none" stroke-width="2"/>
+<text x="89" y="851" font-size="22" font-weight="700" fill="#FFFFFF" text-anchor="middle" data-width="48">04</text>
+<text x="130" y="852" font-size="29" font-weight="700" fill="#245B9F" text-anchor="start" data-width="588">Draft and review independently</text>
+<text x="66" y="893" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="651">Check claims, sources and scope in a fresh context.</text>
+<text x="66" y="927" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="651">Approve the full draft or a verified subset.</text>
+<text x="66" y="961" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="651">If withheld, explain why and stop.</text>
+<rect x="789" y="803" width="531" height="186" rx="18" fill="#FFF1E6" stroke="#CBDADE" stroke-width="2"/>
+<text x="814" y="852" font-size="29" font-weight="700" fill="#A74A1B" text-anchor="start" data-width="491">At most one revision</text>
+<text x="815" y="893" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="489">Revise and locally validate citations,</text>
+<text x="815" y="927" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="489">scope, evidence and permissions. Label</text>
+<text x="815" y="961" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="489">the revision as not reviewed again.</text>
+<path d="M733 896H788" stroke="#587884" stroke-width="3" stroke-linejoin="round" fill="none" marker-end="url(#a)"/>
+<path d="M386 989V1032" stroke="#587884" stroke-width="3" stroke-linejoin="round" fill="none" marker-end="url(#a)"/>
+<path d="M1054 989V1032" stroke="#587884" stroke-width="3" stroke-linejoin="round" fill="none" marker-end="url(#a)"/>
+<rect x="40" y="1033" width="1280" height="185" rx="18" fill="#FFFFFF" stroke="#CBDADE" stroke-width="2"/>
+<rect x="64" y="1053" width="50" height="40" rx="11" fill="#245B9F" stroke="none" stroke-width="2"/>
+<text x="89" y="1081" font-size="22" font-weight="700" fill="#FFFFFF" text-anchor="middle" data-width="48">05</text>
+<text x="130" y="1082" font-size="29" font-weight="700" fill="#245B9F" text-anchor="start" data-width="1175">Lay out the final text and verify sources</text>
+<text x="66" y="1123" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="1238">Optional Answer Layout binds the design to the final text. Check chart sources and fall back to plain text.</text>
+<text x="66" y="1157" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="1238">Use Visual Explainer, Mermaid or a restricted Quarto document as needed.</text>
+<text x="66" y="1191" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="1238">Recheck permissions, text ranges and data sources when reopening the report.</text>
+<path d="M680 1218V1261" stroke="#587884" stroke-width="3" stroke-linejoin="round" fill="none" marker-end="url(#a)"/>
+<rect x="40" y="1262" width="1280" height="166" rx="18" fill="#112F40" stroke="none" stroke-width="2"/>
+<text x="70" y="1319" font-size="32" font-weight="700" fill="#FFFFFF" text-anchor="start" data-width="440">Delivery and export</text>
+<text x="1285" y="1319" font-size="28" font-weight="700" fill="#85E2CD" text-anchor="end" data-width="720">Markdown     /     HTML     /     A4 PDF</text>
+<text x="70" y="1376" font-size="24" font-weight="400" fill="#FFFFFF" text-anchor="start" data-width="1210">Follow citations back to evidence. Preview and HTML export share a document and check permissions.</text>
 </svg>

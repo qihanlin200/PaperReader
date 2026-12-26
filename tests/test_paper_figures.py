@@ -1,6 +1,6 @@
 import unittest
 
-from paperreader.ui.paper_figures import insert_figure_markers
+from lumileaf.ui.paper_figures import insert_figure_markers
 
 
 class PaperFigurePlacementTests(unittest.TestCase):

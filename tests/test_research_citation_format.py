@@ -3,16 +3,16 @@ import json
 from unittest import TestCase
 from unittest.mock import Mock, patch
 
-from paperreader.research_agent.citation_format import (
+from lumileaf.research_agent.citation_format import (
     CITATION_RULE, UNVERIFIED, mask_unbound_markers, normalize_page_citations, supply_pdf_pages,
 )
-from paperreader.research_agent.nodes.review import review_node
-from paperreader.research_agent.nodes.subtask import commit_result
-from paperreader.research_agent.nodes.summarize import branch_originals, summarize_node
-from paperreader.research_agent.operations import RunLimit, answer_question
-from paperreader.research_agent.policy import resolve
-from paperreader.research_agent.revisions import patch_draft
-from paperreader.research_agent.workflow import deliver_node
+from lumileaf.research_agent.nodes.review import review_node
+from lumileaf.research_agent.nodes.subtask import commit_result
+from lumileaf.research_agent.nodes.summarize import branch_originals, summarize_node
+from lumileaf.research_agent.operations import RunLimit, answer_question
+from lumileaf.research_agent.policy import resolve
+from lumileaf.research_agent.revisions import patch_draft
+from lumileaf.research_agent.workflow import deliver_node
 
 
 def papers():
@@ -124,7 +124,7 @@ class RereadTests(TestCase):
 
     def write(self, text):
         writer = Mock(return_value=text)
-        with patch("paperreader.research_agent.nodes.summarize.evidence_view",
+        with patch("lumileaf.research_agent.nodes.summarize.evidence_view",
                    return_value=("first", dict(visible=[1], skipped=[2]))):
             draft = summarize_node(None, **self.common, call=writer)
         self.assertIn(CITATION_RULE, writer.call_args.args[0])
