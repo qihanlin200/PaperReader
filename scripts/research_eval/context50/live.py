@@ -23,11 +23,15 @@ def prepare(root, pdfs, ids, model):
          runner=sha(Path(__file__)), gpt_model=model, prompts={i:digest(prompt(i).encode()) for i in ids}))
 
 
-def validate(root):
+def validate(root, regrade=False):
     b = load(root/"batch.json")
     ids = b["cases"]
     require(ids and len(set(ids)) == len(ids) and set(ids) <= INDEX.keys(), "批次题号异常")
-    require(b["suite"] == fingerprint() and b["prompts"] == {i:digest(prompt(i).encode()) for i in ids},
+    expected = fingerprint()
+    if regrade:
+        # Explicit offline rubric correction only. Still require all prompt and corpus digests.
+        expected["cases.jsonl"] = b["suite"]["cases.jsonl"]
+    require(b["suite"] == expected and b["prompts"] == {i:digest(prompt(i).encode()) for i in ids},
             "题库、语料或输入协议变化")
     return b
 
@@ -65,7 +69,12 @@ def duanyan(folder, wd, question, cid, resume):
             print(cid, "仅回查已提交的会话", flush=True)
     deadline = time.monotonic()+1800
     while time.monotonic() < deadline:
-        result = du("session", "wait", "--session", sid, "--timeout", "40")
+        try:
+            result = du("session", "wait", "--session", sid, "--timeout", "40")
+        except (RuntimeError, subprocess.TimeoutExpired):
+            print(cid, "等待回执中断，仅回查原会话", flush=True)
+            time.sleep(4)
+            continue
         if result.get("reason") == "input" or result.get("state") == "needs_input":
             raise RuntimeError("needs_input "+sid)
         if result.get("state") not in ("running", "timeout") and result.get("reason") != "timeout":

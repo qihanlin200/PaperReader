@@ -1,0 +1,22 @@
+name: Context50 offline checks
+on:
+  push:
+    paths: ["scripts/research_eval/context50/**", "scripts/research_eval/context18/cases/corpus.json", "tests/test_context50.py", ".github/workflows/context50.yml"]
+  pull_request:
+    paths: ["scripts/research_eval/context50/**", "scripts/research_eval/context18/cases/corpus.json", "tests/test_context50.py", ".github/workflows/context50.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -B -m scripts.research_eval.context50 check
+      - run: python -B -m unittest discover -s tests -p test_context50.py
