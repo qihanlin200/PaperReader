@@ -1,67 +1,93 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1360" height="1204" viewBox="0 0 1360 1204" role="img" aria-labelledby="title desc" font-family="Arial, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif">
-<title id="title">LumiLeaf · Paper reading</title><desc id="desc">Three reading paths produce reports. Follow-up questions can also use the PDF directly.</desc>
-<defs><marker id="a" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="14" refX="12" refY="7" orient="auto"><path fill="#587884" d="M0 0L13 7 0 14Z"/></marker></defs>
-<rect x="0" y="0" width="1360" height="1204" rx="0" fill="#F2F7F8" stroke="none" stroke-width="2"/>
-<rect x="0" y="0" width="1360" height="110" rx="0" fill="#112F40" stroke="none" stroke-width="2"/>
-<path d="M49 77Q35 33 103 25Q106 89 49 77Z" fill="#6CE3C4"/><path d="M40 86L88 42M64 62V46M65 61H83" stroke="#112F40" stroke-width="4" fill="none"/>
-<text x="123" y="69" font-size="40" font-weight="700" fill="#FFFFFF" text-anchor="start" data-width="200">LumiLeaf</text>
-<path d="M345 32V78" stroke="#517484" stroke-width="3" stroke-linejoin="round" fill="none"/>
-<text x="378" y="70" font-size="41" font-weight="700" fill="#FFFFFF" text-anchor="start" data-width="740">Paper reading</text>
-<text x="1315" y="65" font-size="22" font-weight="700" fill="#85E2CD" text-anchor="end" data-width="180">01   /   02</text>
-<rect x="40" y="144" width="1280" height="148" rx="18" fill="#FFFFFF" stroke="#CBDADE" stroke-width="2"/>
-<rect x="64" y="164" width="50" height="40" rx="11" fill="#087664" stroke="none" stroke-width="2"/>
-<text x="89" y="192" font-size="22" font-weight="700" fill="#FFFFFF" text-anchor="middle" data-width="48">01</text>
-<text x="130" y="193" font-size="29" font-weight="700" fill="#087664" text-anchor="start" data-width="1175">PDF import and reading settings</text>
-<text x="66" y="234" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="1238">PyMuPDF extracts text by page and preserves page numbers. Image-only pages need OCR first.</text>
-<text x="66" y="268" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="1238">Select a model and a reading mode. Optional Codex skills supply authorized instructions per paper.</text>
-<path d="M246 340V316H1114V340" stroke="#587884" stroke-width="3" stroke-linejoin="round" fill="none"/>
-<path d="M246 316V351" stroke="#587884" stroke-width="3" stroke-linejoin="round" fill="none" marker-end="url(#a)"/>
-<path d="M680 292V351" stroke="#587884" stroke-width="3" stroke-linejoin="round" fill="none" marker-end="url(#a)"/>
-<path d="M1114 316V351" stroke="#587884" stroke-width="3" stroke-linejoin="round" fill="none" marker-end="url(#a)"/>
-<rect x="40" y="352" width="412" height="338" rx="18" fill="#FFFFFF" stroke="#CBDADE" stroke-width="2"/>
-<text x="64" y="403" font-size="32" font-weight="700" fill="#087664" text-anchor="start" data-width="367">Quick reading</text>
-<text x="64" y="446" font-size="24" font-weight="600" fill="#112F40" text-anchor="start" data-width="368">Full text or key pages</text>
-<text x="64" y="494" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="368">Use all text when it fits.</text>
-<text x="64" y="530" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="368">Otherwise select key pages</text>
-<text x="64" y="566" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="368">and state what was covered.</text>
-<path d="M64 603h364" stroke="#D7E3E6" stroke-width="3" stroke-linejoin="round" fill="none"/>
-<text x="64" y="654" font-size="24" font-weight="700" fill="#087664" text-anchor="start" data-width="368">Findings and reading advice</text>
-<rect x="474" y="352" width="412" height="338" rx="18" fill="#FFFFFF" stroke="#CBDADE" stroke-width="2"/>
-<text x="498" y="403" font-size="32" font-weight="700" fill="#245B9F" text-anchor="start" data-width="367">Full-text reading</text>
-<text x="498" y="446" font-size="24" font-weight="600" fill="#112F40" text-anchor="start" data-width="368">All extractable text</text>
-<text x="498" y="494" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="368">One request covers the paper.</text>
-<text x="498" y="530" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="368">If it exceeds the context limit,</text>
-<text x="498" y="566" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="368">switch modes or models.</text>
-<path d="M498 603h364" stroke="#D7E3E6" stroke-width="3" stroke-linejoin="round" fill="none"/>
-<text x="498" y="654" font-size="24" font-weight="700" fill="#245B9F" text-anchor="start" data-width="368">Methods, findings and limits</text>
-<rect x="908" y="352" width="412" height="338" rx="18" fill="#FFFFFF" stroke="#CBDADE" stroke-width="2"/>
-<text x="932" y="403" font-size="32" font-weight="700" fill="#664594" text-anchor="start" data-width="367">Segmented reading</text>
-<text x="932" y="446" font-size="24" font-weight="600" fill="#112F40" text-anchor="start" data-width="368">Page ranges</text>
-<text x="932" y="494" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="368">Create notes and page citations.</text>
-<text x="932" y="530" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="368">Index neighboring summaries.</text>
-<text x="932" y="566" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="368">Use notes too if space permits.</text>
-<path d="M932 603h364" stroke="#D7E3E6" stroke-width="3" stroke-linejoin="round" fill="none"/>
-<text x="932" y="654" font-size="24" font-weight="700" fill="#664594" text-anchor="start" data-width="368">Segment and synthesis reports</text>
-<path d="M246 690V716H1114V690" stroke="#587884" stroke-width="3" stroke-linejoin="round" fill="none"/>
-<path d="M680 690V743" stroke="#587884" stroke-width="3" stroke-linejoin="round" fill="none" marker-end="url(#a)"/>
-<rect x="40" y="744" width="1280" height="150" rx="18" fill="#FFFFFF" stroke="#CBDADE" stroke-width="2"/>
-<rect x="64" y="764" width="50" height="40" rx="11" fill="#245B9F" stroke="none" stroke-width="2"/>
-<text x="89" y="792" font-size="22" font-weight="700" fill="#FFFFFF" text-anchor="middle" data-width="48">02</text>
-<text x="130" y="793" font-size="29" font-weight="700" fill="#245B9F" text-anchor="start" data-width="1175">Reading workspace and follow-up questions</text>
-<text x="66" y="834" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="1238">Stream reports and save progress. Ask the PDF directly or quote a selection or part of a report.</text>
-<text x="66" y="868" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="1238">Retrieve passages and recent messages. Follow page links to check, highlight and annotate the PDF.</text>
-<path d="M353 952V924H1007V952" stroke="#587884" stroke-width="3" stroke-linejoin="round" fill="none"/>
-<path d="M680 894V924" stroke="#587884" stroke-width="3" stroke-linejoin="round" fill="none"/>
-<path d="M353 924V959" stroke="#587884" stroke-width="3" stroke-linejoin="round" fill="none" marker-end="url(#a)"/>
-<path d="M1007 924V959" stroke="#587884" stroke-width="3" stroke-linejoin="round" fill="none" marker-end="url(#a)"/>
-<rect x="40" y="960" width="626" height="206" rx="18" fill="#E6F6F1" stroke="#CBDADE" stroke-width="2"/>
-<text x="65" y="1009" font-size="29" font-weight="700" fill="#087664" text-anchor="start" data-width="586">Local data and model requests</text>
-<text x="66" y="1050" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="584">Local PDFs and SQLite hold reading history.</text>
-<text x="66" y="1084" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="584">The system keyring holds credentials. Requests</text>
-<text x="66" y="1118" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="584">send relevant text to the configured provider.</text>
-<rect x="694" y="960" width="626" height="206" rx="18" fill="#E9F2FC" stroke="#CBDADE" stroke-width="2"/>
-<text x="719" y="1009" font-size="29" font-weight="700" fill="#245B9F" text-anchor="start" data-width="586">External access controls</text>
-<text x="720" y="1050" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="584">The CLI and local MCP server share permissions.</text>
-<text x="720" y="1084" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="584">Six permission scopes cover ten MCP tools.</text>
-<text x="720" y="1118" font-size="24" font-weight="400" fill="#355365" text-anchor="start" data-width="584">Model calls also require use_model=true.</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1560" height="1250" viewBox="0 0 1560 1250" role="img" aria-labelledby="title desc" font-family="Arial, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+<title id="title">LumiLeaf · Reading architecture</title><desc id="desc">The reading workspace uses library, analysis and Q&amp;A services. Segmented reading indexes summaries. Questions retrieve PDF passages. Both use the model service.</desc>
+<defs>
+<marker id="call" markerUnits="userSpaceOnUse" markerWidth="15" markerHeight="16" refX="14" refY="8" orient="auto"><path fill="#395977" d="M0 0L15 8 0 16Z"/></marker>
+<marker id="back" markerUnits="userSpaceOnUse" markerWidth="15" markerHeight="16" refX="14" refY="8" orient="auto"><path fill="#06715C" d="M0 0L15 8 0 16Z"/></marker>
+<marker id="redo" markerUnits="userSpaceOnUse" markerWidth="15" markerHeight="16" refX="14" refY="8" orient="auto"><path fill="#AB4C16" d="M0 0L15 8 0 16Z"/></marker>
+<marker id="light" markerUnits="userSpaceOnUse" markerWidth="15" markerHeight="16" refX="14" refY="8" orient="auto"><path fill="#AFCCDB" d="M0 0L15 8 0 16Z"/></marker>
+</defs>
+<rect x="0" y="0" width="1560" height="1250" rx="0" fill="#FBFCFE" stroke="none" stroke-width="2"/>
+<rect x="0" y="0" width="1560" height="102" rx="0" fill="#132F42" stroke="none" stroke-width="2"/>
+<path d="M45 73Q32 28 96 22Q100 82 45 73Z" fill="#71E2BF"/><path d="M37 81L82 38M59 59V42M59 59H79" stroke="#132F42" stroke-width="4" fill="none"/>
+<text x="113" y="66" fill="#FFFFFF" font-size="39" text-anchor="start" font-weight="700" data-width="190">LumiLeaf</text>
+<text x="335" y="66" fill="#FFFFFF" font-size="38" text-anchor="start" font-weight="700" data-width="703">Reading architecture</text>
+<path d="M1010 52h62" stroke="#AFCCDB" fill="none" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#light)"/>
+<text x="1090" y="60" fill="#D9E6F2" font-size="23" text-anchor="start" font-weight="500" data-width="169">Call or route</text>
+<path d="M1280 52h60" stroke="#71E2BF" stroke-width="3" stroke-dasharray="9 7"/><path d="M1335 44l15 8-15 8Z" fill="#71E2BF"/>
+<text x="1368" y="60" fill="#9AECDA" font-size="23" text-anchor="start" font-weight="500" data-width="160">Return path</text>
+<rect x="42" y="150" width="1052" height="234" rx="24" fill="#EDF4FF" stroke="#BDD2EA" stroke-width="2"/>
+<rect x="66" y="173" width="7" height="27" rx="3" fill="#265798" stroke="none" stroke-width="2"/>
+<text x="88" y="197" fill="#265798" font-size="28" text-anchor="start" font-weight="700" data-width="992">Reading workspace</text>
+<rect x="71" y="237" width="285" height="100" rx="14" fill="#FFFFFF" stroke="#A5BBD0" stroke-width="2.4"/>
+<text x="213.5" y="296.632" fill="#183D54" font-size="28" text-anchor="middle" font-weight="600" data-width="261">PDF viewer</text>
+<rect x="397" y="237" width="321" height="100" rx="14" fill="#FFFFFF" stroke="#A5BBD0" stroke-width="2.4"/>
+<text x="557.5" y="296.632" fill="#183D54" font-size="28" text-anchor="middle" font-weight="600" data-width="297">Reports and notes</text>
+<rect x="759" y="237" width="306" height="100" rx="14" fill="#FFFFFF" stroke="#A5BBD0" stroke-width="2.4"/>
+<text x="912.0" y="296.632" fill="#183D54" font-size="28" text-anchor="middle" font-weight="600" data-width="282">PDF questions</text>
+<rect x="1221" y="151" width="300" height="91" rx="14" fill="#E6F6F0" stroke="#80BEAA" stroke-width="2.4"/>
+<text x="1371.0" y="206.132" fill="#06715C" font-size="28" text-anchor="middle" font-weight="600" data-width="276">Library service</text>
+<path d="M1094 197H1219" stroke="#395977" fill="none" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#call)"/>
+<rect x="1221" y="332" width="300" height="90" rx="14" fill="#FFFFFF" stroke="#9DCDBF" stroke-width="2.4"/>
+<text x="1371.0" y="386.288" fill="#06715C" font-size="27" text-anchor="middle" font-weight="600" data-width="276">PDFs and records</text>
+<path d="M1371 242V330" stroke="#395977" fill="none" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#call)"/>
+<text x="1445" y="294" fill="#395977" font-size="21" text-anchor="middle" font-weight="500" data-width="132">Read/write</text>
+<rect x="42" y="514" width="307" height="95" rx="14" fill="#FFFFFF" stroke="#A5BBD0" stroke-width="2.4"/>
+<text x="195.5" y="571.132" fill="#183D54" font-size="28" text-anchor="middle" font-weight="600" data-width="283">Render and locate</text>
+<path d="M195 337V512" stroke="#395977" fill="none" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#call)"/>
+<rect x="409" y="499" width="654" height="106" rx="14" fill="#265798" stroke="#265798" stroke-width="2.4"/>
+<text x="736.0" y="562.664" fill="#FFFFFF" font-size="31" text-anchor="middle" font-weight="600" data-width="630">Reading task controller</text>
+<path d="M531 337V497" stroke="#395977" fill="none" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#call)"/>
+<text x="483" y="451" fill="#395977" font-size="23" text-anchor="middle" font-weight="500" data-width="86">Read</text>
+<path d="M928 337V497" stroke="#395977" fill="none" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#call)"/>
+<text x="984" y="451" fill="#395977" font-size="23" text-anchor="middle" font-weight="500" data-width="84">Ask</text>
+<path d="M733 499V386" stroke="#06715C" fill="none" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#back)" stroke-dasharray="9 7"/>
+<text x="628" y="448" fill="#06715C" font-size="22" text-anchor="middle" font-weight="500" data-width="179">Updates</text>
+<rect x="42" y="705" width="666" height="313" rx="24" fill="#E6F6F0" stroke="#AED9CA" stroke-width="2"/>
+<rect x="66" y="728" width="7" height="27" rx="3" fill="#06715C" stroke="none" stroke-width="2"/>
+<text x="88" y="752" fill="#06715C" font-size="28" text-anchor="start" font-weight="700" data-width="606">Paper analysis</text>
+<path d="M558 605V703" stroke="#395977" fill="none" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#call)"/>
+<rect x="72" y="798" width="144" height="79" rx="14" fill="#FFFFFF" stroke="#99CBBB" stroke-width="2.4"/>
+<text x="144.0" y="846.1" fill="#06715C" font-size="25" text-anchor="middle" font-weight="600" data-width="120">Quick</text>
+<rect x="240" y="798" width="190" height="79" rx="14" fill="#FFFFFF" stroke="#99CBBB" stroke-width="2.4"/>
+<text x="335.0" y="846.1" fill="#06715C" font-size="25" text-anchor="middle" font-weight="600" data-width="166">Full text</text>
+<rect x="454" y="798" width="225" height="79" rx="14" fill="#FFFFFF" stroke="#99CBBB" stroke-width="2.4"/>
+<text x="566.5" y="846.1" fill="#06715C" font-size="25" text-anchor="middle" font-weight="600" data-width="201">Segmented</text>
+<rect x="389" y="926" width="290" height="67" rx="14" fill="#FFFFFF" stroke="#99CBBB" stroke-width="2.4"/>
+<text x="534.0" y="968.1" fill="#06715C" font-size="25" text-anchor="middle" font-weight="600" data-width="266">Evidence index</text>
+<path d="M567 877V924" stroke="#395977" fill="none" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#call)"/>
+<rect x="765" y="705" width="329" height="313" rx="24" fill="#E6F6F0" stroke="#AED9CA" stroke-width="2"/>
+<rect x="789" y="728" width="7" height="27" rx="3" fill="#06715C" stroke="none" stroke-width="2"/>
+<text x="811" y="752" fill="#06715C" font-size="28" text-anchor="start" font-weight="700" data-width="269">Question answering</text>
+<path d="M926 605V703" stroke="#395977" fill="none" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#call)"/>
+<rect x="789" y="786" width="280" height="76" rx="14" fill="#FFFFFF" stroke="#99CBBB" stroke-width="2.4"/>
+<text x="929.0" y="832.6" fill="#06715C" font-size="25" text-anchor="middle" font-weight="600" data-width="256">Question context</text>
+<rect x="789" y="921" width="280" height="72" rx="14" fill="#FFFFFF" stroke="#99CBBB" stroke-width="2.4"/>
+<text x="929.0" y="965.6" fill="#06715C" font-size="25" text-anchor="middle" font-weight="600" data-width="256">Passage retrieval</text>
+<path d="M929 862V919" stroke="#395977" fill="none" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#call)"/>
+<rect x="1221" y="515" width="300" height="503" rx="24" fill="#F5F1FB" stroke="#CFBDE4" stroke-width="2"/>
+<rect x="1245" y="538" width="7" height="27" rx="3" fill="#6D5097" stroke="none" stroke-width="2"/>
+<text x="1267" y="562" fill="#6D5097" font-size="28" text-anchor="start" font-weight="700" data-width="240">External access</text>
+<rect x="1244" y="604" width="254" height="83" rx="14" fill="#FFFFFF" stroke="#B8A1D6" stroke-width="2.4"/>
+<text x="1371.0" y="654.444" fill="#6D5097" font-size="26" text-anchor="middle" font-weight="600" data-width="230">MCP server</text>
+<rect x="1244" y="749" width="254" height="83" rx="14" fill="#FFFFFF" stroke="#B8A1D6" stroke-width="2.4"/>
+<text x="1371.0" y="799.444" fill="#6D5097" font-size="26" text-anchor="middle" font-weight="600" data-width="230">CLI dispatch</text>
+<rect x="1244" y="892" width="254" height="83" rx="14" fill="#FFFFFF" stroke="#B8A1D6" stroke-width="2.4"/>
+<text x="1371.0" y="942.444" fill="#6D5097" font-size="26" text-anchor="middle" font-weight="600" data-width="230">Access control</text>
+<path d="M1371 687V747" stroke="#395977" fill="none" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#call)"/>
+<path d="M1371 832V890" stroke="#395977" fill="none" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#call)"/>
+<path d="M926 650v26" stroke="#FBFCFE" stroke-width="9"/>
+<path d="M1244 772H1158V663H645V703" stroke="#395977" fill="none" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#call)"/>
+<path d="M1244 810H1158V957H1071" stroke="#395977" fill="none" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#call)"/>
+<text x="1061" y="650" fill="#395977" font-size="23" text-anchor="middle" font-weight="500" data-width="142">Analyze</text>
+<text x="1202" y="870" fill="#395977" font-size="21" text-anchor="middle" font-weight="500" data-width="75">Find</text>
+<rect x="272" y="1111" width="599" height="98" rx="14" fill="#132F42" stroke="#132F42" stroke-width="2.4"/>
+<text x="571.5" y="1170.32" fill="#FFFFFF" font-size="30" text-anchor="middle" font-weight="600" data-width="575">Model client</text>
+<path d="M415 1018V1109" stroke="#395977" fill="none" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#call)"/>
+<path d="M929 1018V1062H738V1109" stroke="#395977" fill="none" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#call)"/>
+<rect x="1129" y="1111" width="392" height="98" rx="14" fill="#FFFFFF" stroke="#A5BBD0" stroke-width="2.4"/>
+<text x="1325.0" y="1169.632" fill="#183D54" font-size="28" text-anchor="middle" font-weight="600" data-width="368">Model provider</text>
+<path d="M871 1142H1127" stroke="#395977" fill="none" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#call)"/>
+<path d="M1129 1181H873" stroke="#06715C" fill="none" stroke-width="3.3" stroke-linejoin="round" marker-end="url(#back)" stroke-dasharray="9 7"/>
+<text x="996" y="1129" fill="#395977" font-size="23" text-anchor="middle" font-weight="500" data-width="211">Request</text>
+<text x="996" y="1214" fill="#06715C" font-size="23" text-anchor="middle" font-weight="500" data-width="216">Streamed text</text>
 </svg>
