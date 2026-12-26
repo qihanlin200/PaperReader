@@ -14,6 +14,18 @@ LumiLeaf 是面向 macOS 和 Windows 的 AI 论文阅读工作台。在同一个
 
 点击图片可查看完整尺寸。
 
+## 开始使用
+
+新安装的 LumiLeaf 使用自己的数据目录和系统密钥库条目。从旧版升级时，若新目录尚不存在，程序会原地沿用已有资料和凭据。请先退出旧版，避免同时写入同一份资料。若已接入 Codex，请更新技能和 MCP 配置，确认启动路径指向新版本。
+
+1. 从 [最新版本](https://github.com/qihanlin200/LumiLeaf/releases/latest) 下载 macOS Apple Silicon 或 Windows x64 压缩包。macOS 解压后打开 `LumiLeaf.app`；Windows 解压后运行 `LumiLeaf/LumiLeaf.exe`。
+2. 导入 PDF，或粘贴 arXiv 摘要页、PDF 直链。
+3. 在**系统设置 → 模型设置**中填写兼容 OpenAI Chat Completions 的 API 地址、模型名和密钥。
+4. 选择**快读/精读 → 阅读**生成报告；在 PDF 中选中文字追问，或在右侧输入问题。
+5. 用**笔记**保留自己的理解；需要围绕多个来源继续研究时，打开**研究空间**。
+
+AI 结论请结合原文核对。
+
 ## 阅读模式架构
 
 [![LumiLeaf 快读、全文精读、分段精读与原文追问](docs/reading-mode-system-map.png)](docs/reading-mode-system-map.svg)
@@ -104,18 +116,6 @@ Agent 可选择 [Quarto](https://quarto.org/docs/download/) 编排整篇正文�
 笔记、批注、分析报告、问答会话和阅读进度保存在本机，并可按论文导出学习内容。模型配置可切换，API 密钥由系统密钥库保管；发给模型的请求仍会经过所配置的服务商。
 
 论文列表、PDF、AI 分析和追问可同时显示；右下角的四折叠、三折叠、双折叠预设只调整初始分栏状态，切换后仍可拖动宽度。界面提供多种主题，PDF 背景也可选择是否跟随主题。
-
-## 开始使用
-
-新安装的 LumiLeaf 使用自己的数据目录和系统密钥库条目。从旧版升级时，若新目录尚不存在，程序会原地沿用已有资料和凭据。请先退出旧版，避免同时写入同一份资料。若已接入 Codex，请更新技能和 MCP 配置，确认启动路径指向新版本。
-
-1. 从 [最新版本](https://github.com/qihanlin200/LumiLeaf/releases/latest) 下载 macOS Apple Silicon 或 Windows x64 压缩包。macOS 解压后打开 `LumiLeaf.app`；Windows 解压后运行 `LumiLeaf/LumiLeaf.exe`。
-2. 导入 PDF，或粘贴 arXiv 摘要页、PDF 直链。
-3. 在**系统设置 → 模型设置**中填写兼容 OpenAI Chat Completions 的 API 地址、模型名和密钥。
-4. 选择**快读/精读 → 阅读**生成报告；在 PDF 中选中文字追问，或在右侧输入问题。
-5. 用**笔记**保留自己的理解；需要围绕多个来源继续研究时，打开**研究空间**。
-
-AI 结论请结合原文核对。
 
 ## 从源码运行
 

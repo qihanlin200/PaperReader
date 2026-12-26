@@ -14,6 +14,18 @@ LumiLeaf is an AI assisted research paper workspace for macOS and Windows. Read 
 
 Click either image to view it at full size.
 
+## Get started
+
+New installations use a dedicated LumiLeaf data directory and keyring service. If the new directory does not exist, LumiLeaf reuses the previous installation’s data and credentials in place. Close the older app before upgrading to avoid concurrent writes. If you use Codex, update the skill and MCP configuration to point to the new executable.
+
+1. Download the macOS Apple Silicon or Windows x64 ZIP from the [latest release](https://github.com/qihanlin200/LumiLeaf/releases/latest). On macOS, unzip and open `LumiLeaf.app`. On Windows, unzip and run `LumiLeaf/LumiLeaf.exe`.
+2. Import a PDF, or paste an arXiv abstract page or direct PDF link.
+3. In **Settings → Model Settings**, enter an OpenAI Chat Completions compatible API URL, model name, and key.
+4. Select **Quick/Deep → Read** to generate a report. Ask about selected PDF text or type a question in the right pane.
+5. Keep your own understanding in **Notes**. Open the **Research workspace** when you want to investigate a topic across sources.
+
+Check AI conclusions against the source paper.
+
 ## Reading mode architecture
 
 [![LumiLeaf quick, full-text and segmented reading with PDF questions](docs/reading-mode-system-map-en.png)](docs/reading-mode-system-map-en.svg)
@@ -96,18 +108,6 @@ After review, **Answer Layout** uses one available model call to design the enti
 Notes, annotations, analysis reports, conversations, and reading progress stay on your device and can be exported per paper. You can switch model configurations; API keys are stored in the OS keychain, while model requests go through the provider you configure.
 
 The paper list, PDF, AI analysis, and chat can stay visible together. Four-, three-, and two-pane presets set the initial layout; you can still drag pane widths afterward. Choose a theme and decide whether the PDF background follows it.
-
-## Get started
-
-New installations use a dedicated LumiLeaf data directory and keyring service. If the new directory does not exist, LumiLeaf reuses the previous installation’s data and credentials in place. Close the older app before upgrading to avoid concurrent writes. If you use Codex, update the skill and MCP configuration to point to the new executable.
-
-1. Download the macOS Apple Silicon or Windows x64 ZIP from the [latest release](https://github.com/qihanlin200/LumiLeaf/releases/latest). On macOS, unzip and open `LumiLeaf.app`. On Windows, unzip and run `LumiLeaf/LumiLeaf.exe`.
-2. Import a PDF, or paste an arXiv abstract page or direct PDF link.
-3. In **Settings → Model Settings**, enter an OpenAI Chat Completions compatible API URL, model name, and key.
-4. Select **Quick/Deep → Read** to generate a report. Ask about selected PDF text or type a question in the right pane.
-5. Keep your own understanding in **Notes**. Open the **Research workspace** when you want to investigate a topic across sources.
-
-Check AI conclusions against the source paper.
 
 ## Run from source
 
